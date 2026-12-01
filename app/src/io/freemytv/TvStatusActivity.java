@@ -11,8 +11,6 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.net.ConnectivityManager;
-import android.net.LinkAddress;
-import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Build;
@@ -29,23 +27,22 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 
-import java.net.Inet4Address;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * [custom] The owner's addition (see ENHANCED.md): TV Status, a glass panel on the right over the live home screen,
- * after the "TV Status" screen of Weatherglass TV (github.com/faizaldjoo/weatherglass-tv, MIT; the idea and layout,
- * no code). Memory, storage, CPU (sampled through the TV's own ADB every few seconds while open), how long the TV has
+ * drawn as the "TV Status" section of Weatherglass TV's settings drawer (github.com/faizaldjoo/weatherglass-tv, MIT:
+ * its layout, sizes and colors). Memory, storage, CPU (sampled through the TV's own ADB every few seconds while open), how long the TV has
  * been up and its network; and four actions, all through the TV's ADB: Free memory (am kill-all: background processes
  * only), Clear caches (pm trim-caches), Restart home screen, Reboot TV (OK twice); and the Performance mode switch.
  * Opened from the drawer's shortcut, a top button (HomeApps) or a remote button over any app (RemoteKeys). Back closes it. Nothing here may throw into :home (its watchdog counts crashes).
  */
 public class TvStatusActivity extends Activity {
-    private static final float W = 660, H = 1000, MARGIN = 40;
+    // [custom] Weatherglass TV's drawer: 700 × 1008 at 36 from the right and the top edges of a 1920 × 1080 screen.
+    private static final float W = 700, H = 1008, MARGIN = 36;
     private static final String[] ACTIONS = {"Free memory", "Clear caches", "Restart home screen", "Reboot TV", "Performance mode"};
-    /** The last action is the Performance mode switch, as wide as the panel. */
-    private static final int PERF = 4;
+    private static final int REBOOT = 3, PERF = 4;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -53,9 +50,13 @@ public class TvStatusActivity extends Activity {
     private Click click;
     private volatile boolean open = true;
 
-    // What the panel shows, written on the main thread.
-    private String memValue = "…", memNote = "", storeValue = "…", cpuValue = "…", upValue = "…", netValue = "…", message = "";
+    // What the panel shows, written on the main thread (never built while drawing).
+    private String memPct = "…", memNote = "", ours = "", storePct = "…", storeNote = "", cpuPct = "…", cpuNote = "",
+            upValue = "…", netWord = "…", netNote = "";
     private float memFrac, storeFrac, cpuFrac = -1;
+    private int netBars;
+    /** What a row says on its right: its hint, or how its action went ("Freed 120 MB"). */
+    private final String[] rowText = {"stops background apps", "", "", "about 40 s", ""};
     private long[] lastCpu;
     private int focus;
     private boolean rebootArmed, busy;
@@ -69,7 +70,7 @@ public class TvStatusActivity extends Activity {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.gravity = Gravity.TOP | Gravity.END;
         lp.x = Math.round(MARGIN * k);
-        lp.y = Math.round((1080 - H) / 2 * k);
+        lp.y = Math.round(MARGIN * k);
         lp.width = Math.round(W * k);
         lp.height = Math.round(H * k);
         getWindow().setAttributes(lp);
@@ -77,6 +78,7 @@ public class TvStatusActivity extends Activity {
         overridePendingTransition(0, 0);
         view = new PanelView(this, k);
         setContentView(view);
+        perfText();
         refreshLocal();
         sampleCpu();
     }
@@ -115,13 +117,15 @@ public class TvStatusActivity extends Activity {
             am.getMemoryInfo(mi);
             long used = mi.totalMem - mi.availMem;
             memFrac = mi.totalMem > 0 ? used / (float) mi.totalMem : 0;
-            memValue = Math.round(memFrac * 100) + "% · " + gb(used) + " of " + gb(mi.totalMem) + " GB";
+            memPct = Math.round(memFrac * 100) + "%";
+            memNote = gb(used) + " GB of " + gb(mi.totalMem) + " GB" + ours;
             StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
             long total = fs.getTotalBytes(), free = fs.getAvailableBytes();
             storeFrac = total > 0 ? (total - free) / (float) total : 0;
-            storeValue = gb(total - free) + " of " + gb(total) + " GB used";
+            storePct = Math.round(storeFrac * 100) + "%";
+            storeNote = gb(free) + " GB free";
             upValue = duration(SystemClock.elapsedRealtime());
-            netValue = network();
+            network();
         } catch (RuntimeException e) {
             AppLog.w("tv status: " + e.getMessage());
         }
@@ -129,8 +133,8 @@ public class TvStatusActivity extends Activity {
             try {
                 Debug.MemoryInfo d = new Debug.MemoryInfo();
                 Debug.getMemoryInfo(d);
-                String note = "Home screen uses " + Math.round(d.getTotalPss() / 1024f) + " MB";
-                main.post(() -> { memNote = note; view.invalidate(); });
+                String note = "  ·  Free My TV " + Math.round(d.getTotalPss() / 1024f) + " MB";
+                main.post(() -> { ours = note; view.invalidate(); });
             } catch (Throwable ignored) {
             }
         });
@@ -150,15 +154,14 @@ public class TvStatusActivity extends Activity {
             final long[] sample = now;
             main.post(() -> {
                 if (sample == null) {
-                    if (cpuFrac < 0) cpuValue = "Unavailable";
+                    if (cpuFrac < 0) cpuPct = "Unavailable";
                 } else if (lastCpu != null) {
                     long busyD = sample[0] - lastCpu[0], allD = sample[1] - lastCpu[1];
                     if (allD > 0) {
                         cpuFrac = Math.max(0, Math.min(1, busyD / (float) allD));
-                        cpuValue = Math.round(cpuFrac * 100) + "% (last 3 s)";
+                        cpuPct = Math.round(cpuFrac * 100) + "%";
+                        cpuNote = "the whole TV, 3 s";
                     }
-                } else {
-                    cpuValue = "Measuring…";
                 }
                 if (sample != null) lastCpu = sample;
                 view.invalidate();
@@ -180,20 +183,31 @@ public class TvStatusActivity extends Activity {
         return new long[] {total - idle, total};
     }
 
-    private String network() {
+    /** The signal as 0 to 4 bars and a word (Wired, or Wi-Fi with its strength in dBm), as Weatherglass shows it. */
+    private void network() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         Network n = cm == null ? null : cm.getActiveNetwork();
-        if (n == null) return "Not connected";
-        NetworkCapabilities caps = cm.getNetworkCapabilities(n);
-        String kind = caps == null ? "Connected" : caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? "Ethernet"
-                : caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "Wi-Fi" : "Connected";
-        LinkProperties lp = cm.getLinkProperties(n);
-        if (lp != null) {
-            for (LinkAddress a : lp.getLinkAddresses()) {
-                if (a.getAddress() instanceof Inet4Address) return kind + " · " + a.getAddress().getHostAddress();
+        NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
+        netNote = "";
+        if (caps == null) {
+            netBars = 0;
+            netWord = "No network";
+        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+            netBars = 4;
+            netWord = "Wired";
+        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+            netWord = "Wi-Fi";
+            int rssi = Build.VERSION.SDK_INT >= 29 ? caps.getSignalStrength() : Integer.MIN_VALUE;
+            if (rssi == Integer.MIN_VALUE) {   // Android 8 and 9 don't say without another permission
+                netBars = 4;
+            } else {
+                netBars = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
+                netNote = rssi + " dBm";
             }
+        } else {
+            netBars = 4;
+            netWord = "Connected";
         }
-        return kind;
     }
 
     private static String gb(long bytes) {
@@ -202,9 +216,13 @@ public class TvStatusActivity extends Activity {
 
     private static String duration(long ms) {
         long m = ms / 60_000, d = m / 1440, h = m % 1440 / 60;
-        if (d > 0) return d + " d " + h + " h";
+        if (d > 0) return d + (d == 1 ? " day" : " days");
         if (h > 0) return h + " h " + m % 60 + " min";
         return m % 60 + " min";
+    }
+
+    private void perfText() {
+        rowText[PERF] = Prefs.performance() ? "On" : "Off";
     }
 
     // MARK: - Actions
@@ -215,17 +233,18 @@ public class TvStatusActivity extends Activity {
             boolean on = !Prefs.performance();
             Prefs.setPerformance(on);
             Ui.lite = on;
-            rebootArmed = false;
-            message = on ? "Performance mode on: flat panels, no shadows." : "Performance mode off: glass is back.";
+            disarm();
+            perfText();
             click.open();
             view.invalidate();
             return;
         }
-        if (i == 3 && !rebootArmed) {
+        if (i == REBOOT && !rebootArmed) {
             rebootArmed = true;
-            message = "Press OK again to reboot the TV.";
+            rowText[REBOOT] = "OK again to reboot";
             click.open();
             view.invalidate();
+            main.postDelayed(() -> { disarm(); view.invalidate(); }, 5000);
             return;
         }
         rebootArmed = false;
@@ -237,7 +256,7 @@ public class TvStatusActivity extends Activity {
             return;
         }
         busy = true;
-        message = i == 0 ? "Freeing memory…" : i == 1 ? "Clearing caches…" : "Rebooting…";
+        rowText[i] = i == REBOOT ? "Rebooting…" : "One moment…";
         click.open();
         view.invalidate();
         io.execute(() -> {
@@ -247,28 +266,32 @@ public class TvStatusActivity extends Activity {
                     long before = availMem();
                     adb.shell("am kill-all");
                     SystemClock.sleep(1500);
-                    long freed = Math.max(0, availMem() - before);
-                    result = "Freed " + freed / 1048576 + " MB (background apps closed).";
+                    result = "Freed " + Math.max(0, availMem() - before) / 1048576 + " MB";
                 } else if (i == 1) {
                     long before = freeData();
                     adb.shell("pm trim-caches 1024G");
-                    long freed = Math.max(0, freeData() - before);
-                    result = "Cleared " + freed / 1048576 + " MB of app caches.";
+                    result = "Cleared " + Math.max(0, freeData() - before) / 1048576 + " MB";
                 } else {
                     adb.shell("reboot");
                     result = "Rebooting…";
                 }
             } catch (Throwable e) {
                 AppLog.w("tv status action: " + e.getMessage());
-                result = "The TV's ADB didn't answer. Try again.";
+                result = "Couldn't: try again";
             }
             final String r = result;
             main.post(() -> {
                 busy = false;
-                message = r;
+                rowText[i] = r;
                 view.invalidate();
             });
         });
+    }
+
+    private void disarm() {
+        if (!rebootArmed) return;
+        rebootArmed = false;
+        rowText[REBOOT] = "about 40 s";
     }
 
     private long availMem() {
@@ -286,29 +309,20 @@ public class TvStatusActivity extends Activity {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT: {
+            case KeyEvent.KEYCODE_DPAD_DOWN: {
                 if (!down) return true;
-                int c = e.getKeyCode();
-                int next = focus + (c == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : c == KeyEvent.KEYCODE_DPAD_RIGHT ? 1
-                        : c == KeyEvent.KEYCODE_DPAD_UP ? -2 : 2);
-                // The wide switch: down from either button of the row above, up back to the left one.
-                if (c == KeyEvent.KEYCODE_DPAD_DOWN && focus >= PERF - 2 && focus < PERF) next = PERF;
-                if (c == KeyEvent.KEYCODE_DPAD_UP && focus == PERF) next = PERF - 2;
-                boolean sameRow = c == KeyEvent.KEYCODE_DPAD_UP || c == KeyEvent.KEYCODE_DPAD_DOWN || next / 2 == focus / 2;
-                if (focus == PERF && (c == KeyEvent.KEYCODE_DPAD_LEFT || c == KeyEvent.KEYCODE_DPAD_RIGHT)) sameRow = false;
-                if (next >= 0 && next < ACTIONS.length && sameRow) {
+                int next = focus + (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
+                if (next >= 0 && next < ACTIONS.length) {
                     focus = next;
-                    if (rebootArmed) {
-                        rebootArmed = false;
-                        message = "";
-                    }
+                    disarm();
                     click.move();
                     view.invalidate();
                 }
                 return true;
             }
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
@@ -327,110 +341,116 @@ public class TvStatusActivity extends Activity {
 
     // MARK: - Drawing
 
+    /**
+     * Weatherglass TV's TV Status, as its settings drawer draws it: dark glass at night, grey glass by day, white text on
+     * both; small grey headers, a big value with a grey note, thin blue bars (amber from 85%), then the action rows with
+     * the focused one in white (Apple TV's focus).
+     */
     private final class PanelView extends View {
-        private static final float PAD = 44, ROW = 90, BAR_H = 8, BTN_H = 84, GAP = 14;
+        private static final float L = 26, R = 674, INSET = 24, ROWS_TOP = 596, LIST_H = 66, GAP = 2, BAR_H = 6;
+        private static final int BLUE = 0xFF5AA9FF, AMBER = 0xFFFFC266, INK = 0xFF1C1C1E;
         private final float k;
         private final boolean night;
-        private final int ink, soft;
-        private final Paint title, sub, label, value, note, btn, msg;
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint heading, header, big, note, rowLabel, rowValue, small;
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), white = new Paint(Paint.ANTI_ALIAS_FLAG),
+                sheen = new Paint(Paint.ANTI_ALIAS_FLAG), border = new Paint(Paint.ANTI_ALIAS_FLAG),
+                shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Shadows shadows = new Shadows();
         private final RectF r = new RectF();
-        private LinearGradient tint, sheen, cardRim;
-        private final String device;
 
         PanelView(Context c, float k) {
             super(c);
             this.k = k;
             night = HomeData.get(c).isNight(System.currentTimeMillis());
-            ink = night ? 0xFFFFFFFF : 0xFF1D1D1F;
-            soft = Ui.alpha(ink, 0.62f);
-            title = Ui.text(Ui.semibold, 44 * k, ink);
-            sub = Ui.text(Ui.medium, 22 * k, soft);
-            label = Ui.text(Ui.semibold, 26 * k, ink);
-            value = Ui.text(Ui.medium, 24 * k, soft);
-            value.setTextAlign(Paint.Align.RIGHT);
-            note = Ui.text(Ui.medium, 20 * k, soft);
-            btn = Ui.text(Ui.semibold, 24 * k, ink);
-            btn.setTextAlign(Paint.Align.CENTER);
-            msg = Ui.text(Ui.medium, 22 * k, ink);
-            msg.setTextAlign(Paint.Align.CENTER);
-            rim.setStyle(Paint.Style.STROKE);
-            rim.setStrokeWidth(2 * k);
-            device = Build.MODEL + " · Android " + Build.VERSION.RELEASE;
+            heading = Ui.text(Ui.displaySemibold, 40 * k, 0xFFFFFFFF);
+            header = Ui.text(Ui.semibold, 18 * k, 0x94FFFFFF);
+            header.setLetterSpacing(0.06f);
+            big = Ui.numbers(Ui.medium, 26 * k, 0xF2FFFFFF);
+            note = Ui.text(Ui.regular, 21 * k, 0xE0FFFFFF);
+            rowLabel = Ui.text(Ui.medium, 26 * k, 0xF2FFFFFF);
+            rowValue = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
+            rowValue.setTextAlign(Paint.Align.RIGHT);
+            small = Ui.text(Ui.regular, 20 * k, 0x8CFFFFFF);
+            white.setColor(0xFFF5F5F7);
+            border.setStyle(Paint.Style.STROKE);
+            border.setStrokeWidth(1.5f * k);
             setFocusable(true);
         }
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-            // Nearly opaque: TVs turn window blur off, so the glass is painted (as QuickPanelActivity's).
-            tint = night ? new LinearGradient(0, 0, 0, h, 0xF22C2C30, 0xF71C1C1E, Shader.TileMode.CLAMP)
-                    : new LinearGradient(0, 0, 0, h, 0xF7FBFBFD, 0xF2EBEBF0, Shader.TileMode.CLAMP);
-            sheen = new LinearGradient(0, 0, 0, h * 0.4f, night ? 0x1FFFFFFF : 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
-            cardRim = new LinearGradient(0, 0, w, h, new int[] {0xB3FFFFFF, 0x1AFFFFFF, 0x14FFFFFF, 0x66FFFFFF},
-                    new float[] {0, 0.35f, 0.65f, 1}, Shader.TileMode.CLAMP);
+            sheen.setShader(new LinearGradient(0, 0, 0, 220 * k, night ? 0x1FFFFFFF : 0x29FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            border.setShader(new LinearGradient(0, 0, 0, h, 0x52FFFFFF, 0x14FFFFFF, Shader.TileMode.CLAMP));
         }
 
         @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), rad = 46 * k;
+            float w = getWidth(), h = getHeight(), rad = 44 * k;
+            // Painted glass: TVs turn window blur off, so the panel can't show the screen behind blurred.
             r.set(0, 0, w, h);
-            fill.setColor(0xFF000000);   // a shader is still scaled by the paint's alpha, which the buttons left low
-            fill.setShader(tint);
+            // Nearly opaque: Weatherglass blurs the screen behind, which a plain window here can't.
+            fill.setColor(night ? 0xFA1C1C1E : 0xFA5A5A62);
             c.drawRoundRect(r, rad, rad, fill);
-            fill.setShader(sheen);
-            c.drawRoundRect(r, rad, rad, fill);
-            fill.setShader(null);
-            rim.setShader(cardRim);
+            c.drawRoundRect(r, rad, rad, sheen);
             r.inset(k, k);
-            c.drawRoundRect(r, rad, rad, rim);
-            rim.setShader(null);
+            c.drawRoundRect(r, rad, rad, border);
 
-            float x = PAD * k, right = w - PAD * k, y = 92 * k;
-            c.drawText("TV Status", x, y, title);
-            c.drawText(device, x, y + 40 * k, sub);
-            y += 84 * k;
-            y = stat(c, "Memory", memValue, memFrac, memNote, x, right, y);
-            y = stat(c, "Storage", storeValue, storeFrac, null, x, right, y);
-            y = stat(c, "CPU", cpuValue, cpuFrac, null, x, right, y);
-            y = stat(c, "Up for", upValue, -1, null, x, right, y);
-            y = stat(c, "Network", netValue, -1, null, x, right, y);
+            c.drawText("TV Status", (L + 14) * k, 70 * k + Ui.halfCap(heading), heading);
 
-            float bw = (right - x - GAP * k) / 2;
-            y += 4 * k;
-            for (int i = 0; i < ACTIONS.length; i++) {
-                float bx = x + (i % 2) * (bw + GAP * k), by = y + (i / 2) * (BTN_H + GAP) * k;
-                r.set(bx, by, i == PERF ? right : bx + bw, by + BTN_H * k);
-                boolean f = i == focus;
-                int danger = i == 3 ? 0xFFFF453A : 0;
-                fill.setColor(f ? (danger != 0 && rebootArmed ? danger : night ? 0xFFFFFFFF : 0xFF1D1D1F)
-                        : night ? 0x1AFFFFFF : 0x12000000);
-                c.drawRoundRect(r, 28 * k, 28 * k, fill);
-                btn.setColor(f ? (danger != 0 && rebootArmed ? 0xFFFFFFFF : night ? 0xFF1D1D1F : 0xFFFFFFFF)
-                        : danger != 0 ? danger : ink);
-                String text = i == PERF ? ACTIONS[i] + ": " + (Prefs.performance() ? "On" : "Off") : ACTIONS[i];
-                c.drawText(text, r.centerX(), r.centerY() + Ui.halfCap(btn), btn);
+            float x = (L + INSET) * k, width = (R - L - 2 * INSET) * k, mid = x + width / 2;
+            stat(c, "MEMORY", memPct, memNote, memFrac, x, width, 136);
+            stat(c, "STORAGE", storePct, storeNote, storeFrac, x, width, 240);
+            stat(c, "CPU", cpuPct, cpuNote, cpuFrac, x, width, 344);
+            c.drawText("UP FOR", x, 448 * k, header);
+            c.drawText("NETWORK", mid, 448 * k, header);
+            float y = 490 * k;
+            c.drawText(upValue, x, y, big);
+            for (int i = 0; i < 4; i++) {   // signal bars, as Weatherglass draws them
+                float bh = (9 + 5 * i) * k, bx = mid + i * 9 * k;
+                fill.setColor(i < netBars ? (netBars <= 1 ? AMBER : 0xFFFFFFFF) : 0x40FFFFFF);
+                r.set(bx, y - bh, bx + 6 * k, y);
+                c.drawRoundRect(r, 2 * k, 2 * k, fill);
             }
-            y += 3 * (BTN_H + GAP) * k + 30 * k;
-            if (!message.isEmpty()) c.drawText(message, w / 2, y, msg);
+            c.drawText(netWord, mid + 46 * k, y, big);
+            if (!netNote.isEmpty()) c.drawText(netNote, mid + 46 * k + big.measureText(netWord) + 16 * k, y, note);
+            c.drawText("CARE", x, 556 * k, header);
+
+            for (int i = 0; i < ACTIONS.length; i++) {
+                float top = (ROWS_TOP + i * (LIST_H + GAP)) * k;
+                r.set(L * k, top, R * k, top + LIST_H * k);
+                boolean f = i == focus;
+                if (f) {   // the focused row: white, a touch larger, with a soft shadow
+                    float s = 1.02f, cx = r.centerX(), cy = r.centerY(), hw = r.width() * s / 2, hh = r.height() * s / 2;
+                    r.set(cx - hw, cy - hh, cx + hw, cy + hh);
+                    float rr = 22 * k * s;
+                    r.offset(0, 10 * k);
+                    shadow.setColor(0x66000000);
+                    shadows.draw(c, r, rr, 22 * k, shadow);
+                    r.offset(0, -10 * k);
+                    c.drawRoundRect(r, rr, rr, white);
+                }
+                boolean danger = i == REBOOT;
+                rowLabel.setColor(danger ? (f ? 0xFFD70015 : 0xFFFF6B64) : f ? INK : 0xF2FFFFFF);
+                float base = r.centerY() + Ui.halfCap(rowLabel);
+                c.drawText(ACTIONS[i], r.left + INSET * k, base, rowLabel);
+                rowValue.setColor(f ? 0x991C1C1E : 0x9EFFFFFF);
+                c.drawText(rowText[i], r.right - INSET * k, base, rowValue);
+            }
+            c.drawText("Back  close", x, (H - 34) * k, small);
         }
 
-        /** One measurement: its name and value, a bar for a fraction (frac < 0: none), and a note under it. */
-        private float stat(Canvas c, String name, String val, float frac, String extra, float x, float right, float y) {
-            c.drawText(name, x, y, label);
-            c.drawText(val, right, y, value);
-            float yy = y + 22 * k;
-            if (frac >= 0) {
-                r.set(x, yy, right, yy + BAR_H * k);
-                fill.setColor(night ? 0x26FFFFFF : 0x1A000000);
-                c.drawRoundRect(r, BAR_H * k / 2, BAR_H * k / 2, fill);
-                r.right = x + (right - x) * Math.max(0.02f, frac);
-                fill.setColor(frac > 0.85f ? 0xFFFF453A : frac > 0.65f ? 0xFFFF9F0A : 0xFF30D158);
-                c.drawRoundRect(r, BAR_H * k / 2, BAR_H * k / 2, fill);
-                yy += BAR_H * k;
-            }
-            if (extra != null && !extra.isEmpty()) {   // a note under the bar takes a line of its own
-                c.drawText(extra, x, yy + 28 * k, note);
-                return y + (ROW + 26) * k;
-            }
-            return y + ROW * k;
+        /** A measurement: its header, the value with a grey note after it, and a thin bar (frac < 0: none yet). */
+        private void stat(Canvas c, String name, String val, String extra, float frac, float x, float width, float top) {
+            c.drawText(name, x, top * k, header);
+            float y = (top + 42) * k;
+            c.drawText(val, x, y, big);
+            if (!extra.isEmpty()) c.drawText(extra, x + 90 * k, y, note);
+            y += 16 * k;
+            fill.setColor(0x24FFFFFF);
+            r.set(x, y, x + width, y + BAR_H * k);
+            c.drawRoundRect(r, BAR_H * k / 2, BAR_H * k / 2, fill);
+            if (frac <= 0) return;
+            fill.setColor(frac >= 0.85f ? AMBER : BLUE);
+            r.right = x + width * Math.min(1, frac);
+            c.drawRoundRect(r, BAR_H * k / 2, BAR_H * k / 2, fill);
         }
     }
 }
