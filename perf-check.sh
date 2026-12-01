@@ -26,6 +26,16 @@ ip=${1:?TV address}; label=${2:-run}
 T=$ip:5555; P=io.freemytv
 adb connect "$T" >/dev/null 2>&1
 k() { adb -s "$T" shell input keyevent "$@"; }
+# [custom] A TV in standby never shows Home, and the timings would wait for it: wake it (up to 20 s) before each part.
+wake() {
+  for i in $(seq 1 10); do
+    adb -s "$T" shell dumpsys power | grep -q 'mWakefulness=Awake' && return 0
+    k KEYCODE_WAKEUP; sleep 2
+  done
+  echo "The TV didn't wake up: turn it on and run again." >&2; exit 1
+}
+# Just out of standby, the home screen is still loading (a Hisense restarts it): 20% janky where 14% is usual. Let it settle.
+if ! adb -s "$T" shell dumpsys power | grep -q 'mWakefulness=Awake'; then wake; echo "woke the TV; settling for 30 s"; sleep 30; fi
 k KEYCODE_WAKEUP; k KEYCODE_HOME; sleep 4
 k KEYCODE_HOME; sleep 3                      # settle on the home screen, cards loaded
 pid=$(adb -s "$T" shell pidof $P:home | tr -d "\r"); adb -s "$T" shell dumpsys gfxinfo $pid reset >/dev/null
@@ -53,12 +63,14 @@ echo "home PSS: $((m / 1024)) MB"
 # [custom] Back to Home from an app, three times: the median of what Android reports (am start -W TotalTime).
 times=""
 for i in 1 2 3; do
+  wake
   adb -s "$T" shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 3
-  t=$(adb -s "$T" shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | awk '/TotalTime/ {print $2}')
+  t=$(adb -s "$T" shell timeout 20 am start -W -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | awk '/TotalTime/ {print $2}')
   times="$times ${t:-0}"; sleep 3
 done
 home=$(echo $times | tr ' ' '\n' | sort -n | sed -n 2p)
 echo "back to Home: ${home} ms (median of$times)"
+wake
 # [custom] The home screen's CPU over 10 s while nothing moves (its process's ticks; 100 a second per core).
 sleep 5
 pid=$(adb -s "$T" shell pidof $P:home | tr -d "\r")
