@@ -27,6 +27,8 @@ uninstalled, and one button brings the factory home screen back.
 - **Continue Watching and genre rows** under the shelf, with the same badges; OK on a Continue Watching card asks
   which app to open it in (its own, or your Nuvio apps)
 - **A weather icon in the conditions' colors**, a card that pops up when focused, and a livelier screensaver
+- **Remote buttons that fix themselves:** when the TV closes the app at standby, its remote button helper comes back by
+  itself
 - **Your drawer, your way:** choose which shortcuts and top buttons show, and their order
 - **Performance mode** for slower TVs
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another

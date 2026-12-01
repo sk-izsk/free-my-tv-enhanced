@@ -514,8 +514,20 @@ final class HomeMode {
     }
     private static final Pattern SERVICE = Pattern.compile("[\\w.]+/[\\w.$]+");
 
-    /** Adds ours to the enabled accessibility services (keeping the others, like TalkBack), or takes it out. */
+    private static final String REVIVAL = PKG + "/" + PKG + ".Revival";
+
+    /**
+     * [custom] The key service, and with it {@link Revival}: a listener Android binds again after the TV kills the app,
+     * which brings the key service back without waiting for the home screen. It reads no notification.
+     */
     private static void remoteService(Context c, Adb adb, boolean on) throws IOException {
+        keyService(c, adb, on);
+        String out = adb.shell("cmd notification " + (on ? "allow_listener " : "disallow_listener ") + REVIVAL).trim();
+        if (!out.isEmpty()) AppLog.w("revival listener: " + out);
+    }
+
+    /** Adds ours to the enabled accessibility services (keeping the others, like TalkBack), or takes it out. */
+    private static void keyService(Context c, Adb adb, boolean on) throws IOException {
         String current = adb.shell("settings get secure enabled_accessibility_services").trim();
         if (current.equals("null")) current = "";
         List<String> others = new ArrayList<>();
@@ -530,6 +542,14 @@ final class HomeMode {
         }
         boolean revive = on && !remoteServiceRunning(c);   // [custom] a force stop unbinds it for good
         if (on == current.contains(REMOTE_SERVICE) && !revive) return;
+        if (revive && !current.contains(REMOTE_SERVICE)) {
+            // [custom] A killed service is marked crashed and never bound again until Android sees it leave the list;
+            // after a force stop it's already off the list, so it goes in first (Hisense's standby kill, Android 11).
+            List<String> with = new ArrayList<>(others);
+            with.add(REMOTE_SERVICE);
+            adb.shell("settings put secure enabled_accessibility_services '" + String.join(":", with) + "'");
+            android.os.SystemClock.sleep(1000);
+        }
         if (revive) {   // [custom] out, a second's pause, back in: Android binds it again (without the pause it may not)
             adb.shell(others.isEmpty() ? "settings delete secure enabled_accessibility_services"
                     : "settings put secure enabled_accessibility_services '" + String.join(":", others) + "'");

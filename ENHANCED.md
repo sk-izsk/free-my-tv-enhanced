@@ -31,7 +31,8 @@ on Free My TV*.
 | **Top buttons** | Settings, Recent Apps… | Also All Apps, TV Settings and TV Status |
 | **Performance mode** | – | Flat panels instead of glass and no blurred shadows, for slower TVs (TV Status, or Picks → last row) |
 | **Several TVs** | – | Copy one TV's on-screen settings, folders and remote buttons to others: `./sync-settings.sh FROM_IP TO_IP` |
-| **Measuring** | – | `./perf-check.sh <IP>`: the home screen's frame times and memory, for before/after comparisons |
+| **Measuring** | – | `./perf-check.sh <IP>`: the home screen's frame times, memory, how fast Home comes back from an app and its idle CPU; `./perf-check.sh compare` flags a worse number |
+| **Remote buttons after standby** | Fixed on the next Home press | When the TV kills the app (Hisense at standby, TCL's TGuard), the remote's button helper comes back by itself about 2 minutes later, without pressing Home (after CleanYourTV's *GuardRevival* and *ServiceRepair*) |
 | **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out |
 
 ![Home screen with badges](screenshots/home-badges.jpg)
@@ -141,11 +142,15 @@ English text for the rest (the app already shows English for a missing key).
 | Screensaver chooser | Home Settings → *Watch from the screensaver* On, start the screensaver (*Preview*), press OK | The chooser opens over the picture (the Open picks with apps, then Cancel); Up/Down move, OK opens, Back closes it and the pictures go on. With the setting Off, OK just wakes the TV |
 | Wake from standby (Hisense) | Standby for 4 minutes, then turn on | The home screen is in front. Not the Play Store: `adb logcat -d \| grep "start failure"` must print nothing |
 | Status icons | Home Settings → Status icons On | The Wi-Fi (or Ethernet) icon shows after the time; off, no icon (it is off by default) |
+| Remote buttons after a kill | `adb shell am force-stop io.freemytv`, press nothing, wait 2 minutes | `adb shell dumpsys accessibility` lists the helper under *Bound services*, none under *Crashed services*; the TV Status double press works |
 | Settings survive | Install over the old build | Folders, shelf order and Home Settings are still there |
 
 **3. Performance** (`perf-check.sh`): a feature must not make the home screen slower. If it does, find the reason (the same run with the feature on and off, then the code it adds to the draw path), then offer an alternative that keeps the numbers the same or better, and measure that too: a slower build is not shipped. It presses the same keys every run
 (across the picks, the shelf and the Continue Watching row) and prints the janky-frame percentage, the 50th, 90th,
-95th and 99th percentile frame times and the home process's memory:
+95th and 99th percentile frame times, the home process's memory, the median time back to Home from TV Settings and
+the home screen's idle CPU. It saves them in `perf/<label>-<IP>.txt`, and `./perf-check.sh compare before.txt
+after.txt` marks each number that got worse past its limit (janky +3 points, 90th percentile +2 ms, memory +2 MB, back
+to Home +10% and +10 ms, idle CPU +0.5 point):
 ```bash
 ./perf-check.sh <TV IP> after        # the build you want to judge
 ```

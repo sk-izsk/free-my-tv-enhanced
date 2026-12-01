@@ -577,6 +577,10 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   It unbinds itself as soon as it connects (the permission is all it's for), and the home screen and the screensaver
   watch the sessions only while they show. The line is cut to fit when the title changes, never while drawing; the
   home screen's bars bounce again only for a new title (`Watch.title`), and TalkBack announces it then.
+  Enhanced's `Revival` is a second listener, in `:keys`, allowed and taken back with the key service
+  (`HomeMode.remoteService`): it reads nothing and stays bound, so Android starts the process again after the TV kills
+  the app (Hisense at standby, TCL's TGuard) and it asks for the key service 2 minutes later (Hisense force-stops an app
+  that starts a service in the first minute after a wake).
 - The drawer's inputs are the person's to choose (#488, #497): *Inputs* (Settings on Google TV and Android TV, Home
   Settings on LG and Samsung, where it took the place of the *Live TV* switch and carries it over) is the Shelf's
   editor over Live TV and the HDMI ports: OK shows or hides one, ← → move it (`Prefs.inputsOrder`/`inputsHidden` on both
