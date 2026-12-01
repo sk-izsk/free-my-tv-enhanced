@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
       # The JDK and SDK the README asks for, not whatever the runner image has (build.sh takes the newest it finds,
       # so a newer android.jar would let through a call that breaks everyone's build).
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6   # [custom] latest major
         with:
           distribution: temurin
           java-version: "17"
