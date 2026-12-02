@@ -1150,7 +1150,7 @@ public class SettingsActivity extends Activity {
 
         /** The row under the focus, in the numbering of the rows (GROUP_MARK - g on the top page's group lines). */
         private int curRow() {
-            return screen == HOME_SETTINGS ? rowOf(curRow()) : curRow();
+            return screen == HOME_SETTINGS ? rowOf(pickScroll + focus) : pickScroll + focus;
         }
 
         private String[] settingLabels() {
