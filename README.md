@@ -83,7 +83,7 @@ You need a computer (macOS, Linux, or Windows with Git Bash) and the TV's IP add
    ```
    If it hangs, Google Play Protect is asking on the TV: *More details* → *Install anyway*.
 6. **Switch:** on the TV, open *Free My TV Enhanced* → *Home Screen* → *Free My TV Enhanced*.
-7. **Try the extras:** Home Settings → *TV Status button* (pick a remote button), *Shortcuts*, and *Picks* (Your
+7. **Try the extras:** Home Settings → *TV Status button* (pick a remote button), *Shortcuts*, *Font* (Comic Neue or JetBrains Mono, this app only), and *Picks* (Your
    taste, genre rows, Performance mode). In All Apps, hold OK on an app for folders.
 
 Brand-specific notes (TCL, Sony, Xiaomi, Philips, projectors…), Plex, Immich, Home Assistant and Trakt work as in

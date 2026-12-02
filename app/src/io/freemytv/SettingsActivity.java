@@ -1065,6 +1065,7 @@ public class SettingsActivity extends Activity {
             l.add("Ethereum");
             l.add("Solana");
             if (dollar()) l.add(Ui.tr("Dollar"));
+            l.add(Ui.tr("Font"));               // [custom] fontRow()
             l.add(Ui.tr("Shortcuts"));          // [custom] shortcutsRow()
             l.add(Ui.tr("TV Status button"));   // [custom] statusKeyRow()
             l.add(Ui.tr("TMDB key"));
@@ -1086,7 +1087,18 @@ public class SettingsActivity extends Activity {
             return updatesRow() - 1;
         }
 
-        // [custom] Two rows of the owner's before the keys (ENHANCED.md): the drawer's shortcuts, TV Status's button.
+        // [custom] Three rows of the owner's before the keys (ENHANCED.md): the font, the drawer's shortcuts, TV Status's button.
+        private int fontRow() {
+            return keyRow() - 3;
+        }
+
+        private static final String[] FONTS = {"inter", "comic", "mono"};
+
+        private String fontValue() {
+            String f = Prefs.font();
+            return f.equals("comic") ? "Comic Neue" : f.equals("mono") ? "JetBrains Mono" : Ui.tr("font|Default");
+        }
+
         private int shortcutsRow() {
             return keyRow() - 2;
         }
@@ -1281,7 +1293,8 @@ public class SettingsActivity extends Activity {
             if (HOME_ROW >= 0) v[HOME_ROW] = onOff(HomeAssistant.on(getContext()));
             v[QUOTES_ROW] = onOff(Prefs.quotes());
             // No quotes widget, nowhere to show prices: the coins read as off (and stay locked) until it is back on.
-            for (int i = COIN_ROWS; i < v.length - 5; i++) v[i] = onOff(Prefs.quotes() && Prefs.coin(i - COIN_ROWS));   // [custom] 5: our two rows
+            for (int i = COIN_ROWS; i < v.length - 6; i++) v[i] = onOff(Prefs.quotes() && Prefs.coin(i - COIN_ROWS));   // [custom] 6: our three rows
+            v[v.length - 6] = fontValue();   // [custom]
             v[v.length - 5] = shortcutsValue();   // [custom]
             v[v.length - 4] = statusKeyValue();   // [custom]
             v[v.length - 3] = keyValue(Recs.key());
@@ -1355,7 +1368,7 @@ public class SettingsActivity extends Activity {
                 whyScroll = pickScroll;
                 for (int r = 0; r < n; r++) {
                     String need = need(r);
-                    whyRows[r] = screen == HOME_SETTINGS && pickScroll + r >= COIN_ROWS && pickScroll + r < shortcutsRow() && !Prefs.quotes()
+                    whyRows[r] = screen == HOME_SETTINGS && pickScroll + r >= COIN_ROWS && pickScroll + r < fontRow() && !Prefs.quotes()
                             ? Ui.tr("Turn on the Quotes widget to pick its coins.")
                             : need == null ? null : Capabilities.missing(getContext(), need);
                 }
@@ -1702,6 +1715,11 @@ public class SettingsActivity extends Activity {
                     return;
                 case QUOTES_ROW: Prefs.setQuotes(!Prefs.quotes()); break;
                 default:
+                    if (row == fontRow()) {   // [custom] the default, Comic Neue, JetBrains Mono: the app's own text
+                        int at = java.util.Arrays.asList(FONTS).indexOf(Prefs.font());
+                        Prefs.setFont(FONTS[(at + dir + FONTS.length) % FONTS.length]);
+                        return;
+                    }
                     if (row == statusKeyRow()) {   // [custom] Off, then each remote button
                         int[] keys = statusKeyChoices();
                         int at = 0;
@@ -2684,6 +2702,7 @@ public class SettingsActivity extends Activity {
                     ? Ui.tr("Only after a full start, not from standby.")
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
                     : screen == HOME_SETTINGS && from + focus == statusKeyRow() ? Ui.tr("Press that button twice quickly: TV Status opens over any app.")   // [custom]
+                    : screen == HOME_SETTINGS && from + focus == fontRow() ? Ui.tr("Only this app's text: other apps keep their own fonts.")   // [custom]
                     : screen == HOME_SETTINGS && from + focus == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))

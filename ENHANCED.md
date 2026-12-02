@@ -34,6 +34,7 @@ on Free My TV*.
 | **Measuring** | – | `./perf-check.sh <IP>`: the home screen's frame times, memory, how fast Home comes back from an app and its idle CPU; `./perf-check.sh compare` flags a worse number |
 | **Remote buttons after standby** | Fixed on the next Home press | When the TV kills the app (Hisense at standby, TCL's TGuard), the remote's button helper comes back by itself about 2 minutes later, without pressing Home (after CleanYourTV's *GuardRevival* and *ServiceRepair*) |
 | **Dialogs like TV Status** | Changed | The menu that opens on OK or a long OK on a pick or card (Open with, hide, rate, app menus) is drawn like TV Status: dark glass panel, white focus row with a soft shadow |
+| **Font** | New | Home Settings → *Font*: Default (Inter), Comic Neue (handwritten look) or JetBrains Mono (code). Bundled in the app (about 1 MB), no download; it changes this app's own text only, never other apps' |
 | **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out |
 
 ![Home screen with badges](screenshots/home-badges.jpg)
@@ -146,6 +147,7 @@ English text for the rest (the app already shows English for a missing key).
 | Remote buttons after a kill | `adb shell am force-stop io.freemytv`, press nothing, wait 2 minutes | `adb shell dumpsys accessibility` lists the helper under *Bound services*, none under *Crashed services*; the TV Status double press works |
 | Moving a shelf app | Hold OK on a shelf app, then press Back (or OK) | The apps stop wiggling and the *← → to move* banner fades out at once, not seconds later |
 | Pick and card dialogs | Press OK, then hold OK, on a pick, a Continue Watching card and a genre card | The dialog is dark glass with a white focus row, in light and dark mode; hide is red; Back closes it |
+| Font | Home Settings → *Font*, change it with ← → or OK; go Home | The home screen, settings and TV Status redraw in the new font; *Default* brings Inter back; no text is cut off in a card title or the shelf (JetBrains Mono is wide). `./perf-check.sh <IP>` the same before and after |
 | Settings survive | Install over the old build | Folders, shelf order and Home Settings are still there |
 
 **3. Performance** (`perf-check.sh`): a feature must not make the home screen slower. If it does, find the reason (the same run with the feature on and off, then the code it adds to the draw path), then offer an alternative that keeps the numbers the same or better, and measure that too: a slower build is not shipped. It presses the same keys every run

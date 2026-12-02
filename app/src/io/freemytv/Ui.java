@@ -75,17 +75,51 @@ final class Ui {
     private static final Rect BOUNDS = new Rect();
     private static final RectF OVAL = new RectF();
 
+    private static AssetManager assets;
+
     static synchronized void init(Context c) {
         if (loaded) return;
         loaded = true;
-        AssetManager a = c.getAssets();
-        thin = font(a, 32, 200);
-        light = font(a, 32, 300);
-        displayMedium = font(a, 32, 500);
-        displaySemibold = font(a, 32, 600);
-        regular = font(a, 14, 400);
-        medium = font(a, 14, 500);
-        semibold = font(a, 14, 600);
+        assets = c.getAssets();
+        loadFonts();
+    }
+
+    /** [custom] The font picked in Home Settings (Prefs.font): the text typefaces are made again from it. */
+    static synchronized void applyFont() {
+        if (!loaded) return;
+        loadFonts();
+        generation++;
+    }
+
+    private static void loadFonts() {
+        AssetManager a = assets;
+        String pick = Prefs.font();
+        thin = font(a, pick, 32, 200);
+        light = font(a, pick, 32, 300);
+        displayMedium = font(a, pick, 32, 500);
+        displaySemibold = font(a, pick, 32, 600);
+        regular = font(a, pick, 14, 400);
+        medium = font(a, pick, 14, 500);
+        semibold = font(a, pick, 14, 600);
+    }
+
+    /**
+     * [custom] The chosen font at a weight (Comic Neue has Light, Regular and Bold; JetBrains Mono is one variable file);
+     * Inter at an optical size (14 = text, 32 = display) otherwise, or the system font if a file is missing.
+     */
+    private static Typeface font(AssetManager a, String pick, int opticalSize, int weight) {
+        try {
+            if (pick.equals("comic")) {
+                String file = weight <= 300 ? "ComicNeue-Light" : weight >= 600 ? "ComicNeue-Bold" : "ComicNeue-Regular";
+                if (has(a, "fonts/" + file + ".ttf")) return Typeface.createFromAsset(a, "fonts/" + file + ".ttf");
+            } else if (pick.equals("mono") && has(a, "fonts/JetBrainsMono.ttf")) {
+                Typeface t = new Typeface.Builder(a, "fonts/JetBrainsMono.ttf")
+                        .setFontVariationSettings("'wght' " + weight).build();
+                if (t != null) return t;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return font(a, opticalSize, weight);
     }
 
     /** Inter at an optical size (14 = text, 32 = display) and weight; the system font if the file is missing. */

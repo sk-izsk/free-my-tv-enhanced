@@ -142,6 +142,7 @@ final class Prefs {
         app = c.getApplicationContext();
         migrateKeys();   // before anything reads the button choices
         Ui.applyLanguage();   // the language picked on the TV, now that it can be read
+        Ui.applyFont();       // [custom] and the font
     }
 
     /** The TV's own 12/24-hour setting (Settings → System → Date & time). */
@@ -172,10 +173,11 @@ final class Prefs {
      */
     @SuppressWarnings("deprecation")
     static void reload() {
-        String before = language();
+        String before = language(), fontBefore = font();
         app.getSharedPreferences("settings", Context.MODE_MULTI_PROCESS);
         version++;
         if (!language().equals(before)) Ui.applyLanguage();
+        if (!font().equals(fontBefore)) Ui.applyFont();   // [custom]
     }
 
     private static void put(String key, String value) {
@@ -209,6 +211,14 @@ final class Prefs {
         v = v.trim();
         return v.isEmpty() || v.equalsIgnoreCase("auto") ? "auto" : v;
     }
+
+    /** [custom] "inter" (the default), "comic" (Comic Neue) or "mono" (JetBrains Mono): the app's own text, not other apps'. */
+    static String font() {
+        String v = app == null ? "inter" : sp().getString("font", "inter");
+        return v.equals("comic") || v.equals("mono") ? v : "inter";
+    }
+
+    static void setFont(String v) { put("font", v); Ui.applyFont(); }
 
     static void setLanguage(String v) { put("language", v); Ui.applyLanguage(); }
 
