@@ -195,7 +195,7 @@ public class SettingsActivity extends Activity {
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
         private float touchX, touchY;
         private static final int PICK_CITY = 0, PICK_LANGUAGE = -1, PICK_SLEEP = -2, PICK_PLACE = -3, PICK_PHOTOS = -4,
-                PICK_ALBUM = -5;
+                PICK_ALBUM = -5, PICK_FONT = -6;   // [custom] PICK_FONT
         /**
          * The pickers from PICK_SLEEP down (Sleep Timer's, then My Photos' with Immich): their choices as {value, name},
          * and the value now.
@@ -967,6 +967,8 @@ public class SettingsActivity extends Activity {
                                 openPhotoSources();
                             } else if (screen == PICKER && pickFor == PICK_PHOTOS) {
                                 showSettingsRow(PHOTOS_ROW);
+                            } else if (screen == PICKER && pickFor == PICK_FONT) {   // [custom]
+                                showSettingsRow(fontRow());
                             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                                 focus = powerFocus(pickFor == PICK_SLEEP ? P_SLEEP : P_WHERE);
                                 pickScroll = 0;   // the picker's scroll isn't this short list's
@@ -1094,9 +1096,12 @@ public class SettingsActivity extends Activity {
 
         private static final String[] FONTS = {"inter", "comic", "mono"};
 
-        private String fontValue() {
-            String f = Prefs.font();
+        private String fontName(String f) {
             return f.equals("comic") ? "Comic Neue" : f.equals("mono") ? "JetBrains Mono" : Ui.tr("font|Default");
+        }
+
+        private String fontValue() {
+            return fontName(Prefs.font());
         }
 
         private int shortcutsRow() {
@@ -2560,6 +2565,9 @@ public class SettingsActivity extends Activity {
             if (which == PICK_CITY) {
                 for (String[] city : cities) pickLabels.add(city[0]);
                 pickCurrent = -1;
+            } else if (which == PICK_FONT) {   // [custom] the default, Comic Neue, JetBrains Mono
+                for (String f : FONTS) pickLabels.add(fontName(f));
+                pickCurrent = java.util.Arrays.asList(FONTS).indexOf(Prefs.font());
             } else if (which == PICK_LANGUAGE) {
                 String[] choices = languageChoices();
                 for (String code : choices) {
@@ -2588,6 +2596,7 @@ public class SettingsActivity extends Activity {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
+                    : pickFor == PICK_FONT ? Ui.tr("Font")   // [custom]
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
@@ -2702,7 +2711,7 @@ public class SettingsActivity extends Activity {
                     ? Ui.tr("Only after a full start, not from standby.")
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
                     : screen == HOME_SETTINGS && from + focus == statusKeyRow() ? Ui.tr("Press that button twice quickly: TV Status opens over any app.")   // [custom]
-                    : screen == HOME_SETTINGS && from + focus == fontRow() ? Ui.tr("Only this app's text: other apps keep their own fonts.")   // [custom]
+                    : screen == HOME_SETTINGS && from + focus == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]
                     : screen == HOME_SETTINGS && from + focus == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
@@ -2746,6 +2755,9 @@ public class SettingsActivity extends Activity {
                 showSettingsRow(CITY_ROW);
             } else if (screen == PICKER && (pickFor == PICK_PHOTOS || pickFor == PICK_ALBUM)) {
                 pickPhotoSource();
+            } else if (screen == PICKER && pickFor == PICK_FONT) {   // [custom]
+                Prefs.setFont(FONTS[pickScroll + focus]);
+                showSettingsRow(fontRow());
             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                 pickPower();
             } else if (screen == PICKER && pickFor == PICK_LANGUAGE) {
@@ -2776,6 +2788,8 @@ public class SettingsActivity extends Activity {
                 openPicker(focus + 1);
             } else if (screen == HOME_SETTINGS && pickScroll + focus == 0) {
                 openPicker(PICK_LANGUAGE);
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == fontRow()) {   // [custom]
+                openPicker(PICK_FONT);
             } else if (screen == HOME_SETTINGS && pickScroll + focus == CITY_ROW) {
                 askCity();
                 return;
