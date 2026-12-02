@@ -28,16 +28,15 @@ adb connect "$T" >/dev/null 2>&1
 k() { adb -s "$T" shell input keyevent "$@"; }
 # [custom] A TV in standby never shows Home, and the timings would wait for it: wake it (up to 20 s) before each part.
 wake() {
-  for i in $(seq 1 10); do
-    adb -s "$T" shell dumpsys power | grep -q 'mWakefulness=Awake' && return 0
-    k KEYCODE_WAKEUP; sleep 2
-  done
-  echo "The TV didn't wake up: turn it on and run again." >&2; exit 1
+  # [custom] Never wakes the TV: a wake key can turn on a console on HDMI through HDMI-CEC. A sleeping TV stops the run.
+  adb -s "$T" shell dumpsys power | grep -q 'mWakefulness=Awake' && return 0
+  echo "The TV is in standby: turn it on yourself and run again (no key is sent to wake it)." >&2; exit 1
 }
+home() { adb -s "$T" shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1; }
 # Just out of standby, the home screen is still loading (a Hisense restarts it): 20% janky where 14% is usual. Let it settle.
-if ! adb -s "$T" shell dumpsys power | grep -q 'mWakefulness=Awake'; then wake; echo "woke the TV; settling for 30 s"; sleep 30; fi
-k KEYCODE_WAKEUP; k KEYCODE_HOME; sleep 4
-k KEYCODE_HOME; sleep 3                      # settle on the home screen, cards loaded
+wake
+home; sleep 4
+home; sleep 3                      # settle on the home screen, cards loaded
 pid=$(adb -s "$T" shell pidof $P:home | tr -d "\r"); adb -s "$T" shell dumpsys gfxinfo $pid reset >/dev/null
 # Cards: right across and back, then down to the shelf, across and back, down to the Continue Watching row and back, then up.
 for i in 1 2 3 4 5; do k KEYCODE_DPAD_RIGHT; sleep 0.6; done

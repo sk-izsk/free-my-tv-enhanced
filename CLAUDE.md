@@ -61,6 +61,12 @@ before you do it, and let them do the taps on the TV.
   `dumpsys gfxinfo` run with the feature on and off, or the draw code for allocations, work on the UI thread, redrawing
   layers that didn't change), then give an alternative that keeps the performance intact or better, and measure that
   too. Never ship the slower version, and never drop the feature without saying why.
+- Testing on the owner's TVs never turns on what is plugged into them: send no key to a TV by hand (no WAKEUP, Home or
+  OK; a console on HDMI wakes through HDMI-CEC), and install only with `tools/install-tv.sh <IP>` (it puts TV Settings
+  in front first: a plain `adb install -r` kills the home screen, Android falls back to the TV's Live TV app, and that
+  tunes the last input). `perf-check.sh` sends only D-pad moves, never wakes a TV (it stops if one is in standby) and
+  uses the Home intent, not the key. Run it on both TVs at the same time (two terminals or `&`), once before and once
+  after, same keys, the same TV each time; a run takes about 3 minutes.
 
 ## Installing it for someone
 
