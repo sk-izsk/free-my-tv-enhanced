@@ -6007,7 +6007,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float v = menu.value, a = Ui.clamp(v);
         if (a <= 0.004f) return;
         fill.setShader(null);
-        fill.setColor(Ui.alpha(tone(0x38000000, 0x80000000), a));
+        fill.setColor(Ui.alpha(tone(0x1E000000, 0x40000000), a));
         c.drawRect(screen, fill);
         float s = 0.92f + 0.08f * v, r = MENU_R * k;
         c.save();
@@ -6017,7 +6017,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.22f, 0.5f) * a));
         shadows.draw(c, tmp, r, DEEP_BLUR * k, shadowDeep);
         // [custom] As TV Status's panel: painted glass (TVs turn window blur off), a sheen at the top and a thin rim.
-        fill.setColor(Ui.alpha(tone(0xFA5A5A62, 0xFA1C1C1E), a));
+        fill.setColor(Ui.alpha(tone(0xDC5A5A62, 0xDC1C1C1E), a));
         c.drawRoundRect(menuPanel, r, r, fill);
         if (menuSheen != null) {
             menuSheen.setAlpha(Math.round(255 * a));
