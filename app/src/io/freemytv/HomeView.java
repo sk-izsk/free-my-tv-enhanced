@@ -279,6 +279,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final RectF menuPanel = new RectF();
     private final Set<String> hiddenNow = new HashSet<>();   // hidden this session (a reload already under way may not know)
     private boolean menuOpen;
+    private Paint menuSheen, menuRim;   // [custom] the dialog panel's top sheen and rim (TV Status's look)
     private int menuIndex;
     private WatchNext.Item menuItem;
     private String menuTitle = "", menuSub = "";
@@ -391,6 +392,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // Toasts
     private final ArrayDeque<String> toasts = new ArrayDeque<>();
     private StaticLayout toast;
+    private String toastText;   // [custom] what `toast` says
     private long toastAt;
 
     // Frames
@@ -2820,6 +2822,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         wake();
     }
 
+    /** [custom] Fades out the toast showing `text` now (or drops it from the queue): its hint no longer applies. */
+    private void dismissToast(String text) {
+        toasts.remove(text);
+        if (toast != null && toastText != null && toastText.equals(text)) {
+            long up = SystemClock.uptimeMillis();
+            toastAt = Math.min(toastAt, up - (TOAST_MS - 400));   // starts the fade-out, unless it's already further
+            toastLayer.invalidate();
+            wake();
+        }
+    }
+
     /** Advances the toast queue; returns true while a toast fades in or out (animation). */
     private boolean tickToast(long up) {
         if (toast != null && up - toastAt > TOAST_MS) {
@@ -2830,6 +2843,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             String next = toasts.poll();
             if (next != null) {
                 toast = layout(next);
+                toastText = next;
                 toastAt = up;
             }
         }
@@ -4453,6 +4467,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return it.kind == HomeApps.APP && it.pkg != null;
     }
 
+    private static String reorderHint() {
+        return Ui.tr("← → to move · OK to drop · Back to cancel");
+    }
+
     private void startReorder() {
         handler.removeCallbacks(holdStart);
         holdArmed = false;
@@ -4467,7 +4485,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         reorderAt = SystemClock.uptimeMillis();
         moveLift.target = 1;
         click.open();
-        showToast(Ui.tr("← → to move · OK to drop · Back to cancel"));
+        showToast(reorderHint());
         retarget(false);    // TalkBack reads "Moving <app>, position i of n"
     }
 
@@ -4560,6 +4578,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** OK: drops the item where it is and saves that row's new order. */
     private void dropReorder() {
         if (!reordering) return;
+        dismissToast(reorderHint());
         reordering = false;
         orderRevision++;
         moveLift.target = 0;
@@ -4607,6 +4626,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void cancelReorder(boolean snap) {
         if (!reordering && !reorderAnim) return;
         if (reordering) {
+            dismissToast(reorderHint());
             reordering = false;
             orderRevision++;
             moveLift.target = 0;
@@ -5845,6 +5865,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float left = (w - MENU_W * k) / 2, top = (h - rows) / 2;
         menuPanel.set(left, top, left + MENU_W * k, top + rows);
         menuOptionsTop = top + (MENU_PAD + 34 + (menuSub.isEmpty() ? 0 : 38) + 32) * k;
+        if (menuSheen == null) {
+            menuSheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+            menuRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            menuRim.setStyle(Paint.Style.STROKE);
+            menuRim.setStrokeWidth(1.5f * k);
+        }
+        menuSheen.setShader(new LinearGradient(0, top, 0, top + 220 * k, tone(0x29FFFFFF, 0x1FFFFFFF), 0x00FFFFFF, Shader.TileMode.CLAMP));
+        menuRim.setShader(new LinearGradient(0, top, 0, top + rows, 0x52FFFFFF, 0x14FFFFFF, Shader.TileMode.CLAMP));
     }
 
     private void menuRow(int i, RectF out) {
@@ -5988,29 +6016,42 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         tmp.offset(0, 18 * k);
         shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.22f, 0.5f) * a));
         shadows.draw(c, tmp, r, DEEP_BLUR * k, shadowDeep);
-        fill.setColor(Ui.alpha(tone(0xFFFFFFFF, 0xFF2C2C2E), a));
+        // [custom] As TV Status's panel: painted glass (TVs turn window blur off), a sheen at the top and a thin rim.
+        fill.setColor(Ui.alpha(tone(0xFA5A5A62, 0xFA1C1C1E), a));
         c.drawRoundRect(menuPanel, r, r, fill);
-        border.setColor(Ui.alpha(tone(0x14000000, 0x1FFFFFFF), a));
-        c.drawRoundRect(menuPanel, r, r, border);
+        if (menuSheen != null) {
+            menuSheen.setAlpha(Math.round(255 * a));
+            c.drawRoundRect(menuPanel, r, r, menuSheen);
+        }
+        if (menuRim != null) {
+            tmp.set(menuPanel);
+            tmp.inset(k, k);
+            menuRim.setAlpha(Math.round(255 * a));
+            c.drawRoundRect(tmp, r, r, menuRim);
+        }
         float x = menuPanel.left + MENU_PAD * k, y = menuPanel.top + (MENU_PAD + 34) * k;
-        menuTitlePaint.setColor(Ui.alpha(tone(L_INK, WHITE), a));
+        menuTitlePaint.setColor(Ui.alpha(0xFFFFFFFF, a));
         c.drawText(menuTitle, x, y, menuTitlePaint);
         if (!menuSub.isEmpty()) {
-            menuSubPaint.setColor(Ui.alpha(tone(L_DIM, 0xFF98989D), a));
+            menuSubPaint.setColor(Ui.alpha(0x94FFFFFF, a));
             c.drawText(menuSub, x, y + 38 * k, menuSubPaint);
         }
-        // The focus pill slides between the options.
+        // The focus pill slides between the options: white, with a soft shadow, as TV Status's focused row.
         float rowR = (MENU_R - MENU_INSET) * k, pick = menuPick.value;
         menuRow(0, tmp);
         tmp.offset(0, pick * MENU_STEP * k);
-        fill.setColor(Ui.alpha(tone(L_INK, WHITE), a));
+        tmp.offset(0, 8 * k);
+        shadowDeep.setColor(Ui.alpha(0x66000000, a));
+        shadows.draw(c, tmp, rowR, 18 * k, shadowDeep);
+        tmp.offset(0, -8 * k);
+        fill.setColor(Ui.alpha(WHITE, a));
         c.drawRoundRect(tmp, rowR, rowR, fill);
-        int ink = tone(L_INK, WHITE), onPill = tone(WHITE, L_INK);
         for (int i = 0; i < menuCount; i++) {
             menuRow(i, tmp);
             float f = Ui.clamp(1 - Math.abs(pick - i));
-            int base = i == 0 && menuOpenPick == null && menuAppItem == null && menuRatePick == null ? tone(0xFFD70015, 0xFFFF6961) : ink;   // hiding is the destructive one: red
-            menuOptionPaint.setColor(Ui.alpha(blend(base, onPill, f), a));
+            boolean danger = i == 0 && menuOpenPick == null && menuAppItem == null && menuRatePick == null;   // hiding is the destructive one: red
+            int color = danger ? blend(0xFFFF6B64, 0xFFD70015, f) : blend(0xF2FFFFFF, INK, f);
+            menuOptionPaint.setColor(Ui.alpha(color, a));
             c.drawText(menuOptions[i], tmp.left + 28 * k, tmp.centerY() + Ui.halfCap(menuOptionPaint), menuOptionPaint);
         }
         c.restore();

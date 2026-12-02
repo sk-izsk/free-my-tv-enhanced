@@ -33,6 +33,7 @@ on Free My TV*.
 | **Several TVs** | – | Copy one TV's on-screen settings, folders and remote buttons to others: `./sync-settings.sh FROM_IP TO_IP` |
 | **Measuring** | – | `./perf-check.sh <IP>`: the home screen's frame times, memory, how fast Home comes back from an app and its idle CPU; `./perf-check.sh compare` flags a worse number |
 | **Remote buttons after standby** | Fixed on the next Home press | When the TV kills the app (Hisense at standby, TCL's TGuard), the remote's button helper comes back by itself about 2 minutes later, without pressing Home (after CleanYourTV's *GuardRevival* and *ServiceRepair*) |
+| **Dialogs like TV Status** | Changed | The menu that opens on OK or a long OK on a pick or card (Open with, hide, rate, app menus) is drawn like TV Status: dark glass panel, white focus row with a soft shadow |
 | **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out |
 
 ![Home screen with badges](screenshots/home-badges.jpg)
@@ -143,6 +144,8 @@ English text for the rest (the app already shows English for a missing key).
 | Wake from standby (Hisense) | Standby for 4 minutes, then turn on | The home screen is in front. Not the Play Store: `adb logcat -d \| grep "start failure"` must print nothing |
 | Status icons | Home Settings → Status icons On | The Wi-Fi (or Ethernet) icon shows after the time; off, no icon (it is off by default) |
 | Remote buttons after a kill | `adb shell am force-stop io.freemytv`, press nothing, wait 2 minutes | `adb shell dumpsys accessibility` lists the helper under *Bound services*, none under *Crashed services*; the TV Status double press works |
+| Moving a shelf app | Hold OK on a shelf app, then press Back (or OK) | The apps stop wiggling and the *← → to move* banner fades out at once, not seconds later |
+| Pick and card dialogs | Press OK, then hold OK, on a pick, a Continue Watching card and a genre card | The dialog is dark glass with a white focus row, in light and dark mode; hide is red; Back closes it |
 | Settings survive | Install over the old build | Folders, shelf order and Home Settings are still there |
 
 **3. Performance** (`perf-check.sh`): a feature must not make the home screen slower. If it does, find the reason (the same run with the feature on and off, then the code it adds to the draw path), then offer an alternative that keeps the numbers the same or better, and measure that too: a slower build is not shipped. It presses the same keys every run
