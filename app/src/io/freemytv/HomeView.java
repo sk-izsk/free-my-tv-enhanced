@@ -5616,7 +5616,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         applyTone();
         lTabOn.setColor(tone(L_INK, WHITE));
         if (cwRowActive()) {
-            c.drawText(Ui.tr("Continue Watching"), MARGIN * k, (cwTop() + 34) * k, lTabOn);
+            c.drawText(Ui.tr("Continue Watching"), MARGIN * k, (cwTop() + 24) * k, lTabOn);   // [custom] 34: the focused card's ring touched it
             drawWatchRow(c);
         }
         for (int r = 0; r < genreShown.size(); r++) drawGenreRow(c, r);
@@ -5625,7 +5625,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** A genre row: its name, then 16:9 cards (the focused one ringed, as the picks) with the title under each. */
     private void drawGenreRow(Canvas c, int r) {
         float top = genreTop(r);
-        c.drawText(Ui.tr(genreShown.get(r)), MARGIN * k, (top + 34) * k, lTabOn);
+        c.drawText(Ui.tr(genreShown.get(r)), MARGIN * k, (top + 24) * k, lTabOn);   // [custom] 34, as Continue Watching
         List<Recs.Pick> items = genreItems.get(r);
         float step = (G_CARD_W + G_GAP) * k, y = (top + 70) * k, radius = 16 * k;   // the cards as far under the label as Continue Watching's
         c.save();
