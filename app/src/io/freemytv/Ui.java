@@ -91,7 +91,11 @@ final class Ui {
         generation++;
     }
 
+    /** [custom] One typeface per file and weight: the text sizes ask for 7, but only 5 weights are distinct. */
+    private static final java.util.HashMap<String, Typeface> FACES = new java.util.HashMap<>();
+
     private static void loadFonts() {
+        FACES.clear();
         AssetManager a = assets;
         String pick = Prefs.font();
         thin = font(a, pick, 32, 200);
@@ -111,10 +115,16 @@ final class Ui {
         try {
             if (pick.equals("comic")) {
                 String file = weight <= 300 ? "ComicNeue-Light" : weight >= 600 ? "ComicNeue-Bold" : "ComicNeue-Regular";
-                if (has(a, "fonts/" + file + ".ttf")) return Typeface.createFromAsset(a, "fonts/" + file + ".ttf");
+                Typeface t = FACES.get(file);
+                if (t == null && has(a, "fonts/" + file + ".ttf")) FACES.put(file, t = Typeface.createFromAsset(a, "fonts/" + file + ".ttf"));
+                if (t != null) return t;
             } else if (pick.equals("mono") && has(a, "fonts/JetBrainsMono.ttf")) {
-                Typeface t = new Typeface.Builder(a, "fonts/JetBrainsMono.ttf")
-                        .setFontVariationSettings("'wght' " + weight).build();
+                String key = "mono" + weight;
+                Typeface t = FACES.get(key);
+                if (t == null) {
+                    t = new Typeface.Builder(a, "fonts/JetBrainsMono.ttf").setFontVariationSettings("'wght' " + weight).build();
+                    if (t != null) FACES.put(key, t);
+                }
                 if (t != null) return t;
             }
         } catch (RuntimeException ignored) {

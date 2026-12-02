@@ -257,7 +257,7 @@ public class SettingsActivity extends Activity {
                 recs = Recs.status(getContext());
                 String updatesWas = updatesValue();
                 updates = Updates.state(getContext());
-                if (screen == HOME_SETTINGS && pickScroll + focus == updatesRow() && !updatesWas.equals(updatesValue())) {
+                if (screen == HOME_SETTINGS && curRow() == updatesRow() && !updatesWas.equals(updatesValue())) {
                     spoken.focusMoved();   // TalkBack reads the Updates row's new value
                 }
                 boolean nowBusy = !busyText().isEmpty();
@@ -320,7 +320,7 @@ public class SettingsActivity extends Activity {
                 }
                 @Override public int focused() { return focus + 1; }
                 @Override public void focus(int id) {
-                    if (screen == HOME_SETTINGS && pickScroll + focus == TOP_ROW && id - 1 != focus) commitWatch();
+                    if (screen == HOME_SETTINGS && curRow() == TOP_ROW && id - 1 != focus) commitWatch();
                     focus = id - 1;
                     invalidate();
                 }
@@ -897,11 +897,11 @@ public class SettingsActivity extends Activity {
 
         /** As the arrows and TalkBack do: leaving "Top of the screen" on Continue Watching asks for its permission. */
         private void leaveTopRow(int row) {
-            if (screen == HOME_SETTINGS && pickScroll + focus == TOP_ROW && row != TOP_ROW) commitWatch();
+            if (screen == HOME_SETTINGS && curRow() == TOP_ROW && row != TOP_ROW) commitWatch();
         }
 
         private void wheel(int dir) {
-            int before = pickScroll + focus;
+            int before = curRow();
             if (scrolling()) {
                 if (dir > 0 && pickScroll + rowCount() < listSize()) pickScroll++;
                 else if (dir < 0 && pickScroll > 0) pickScroll--;
@@ -910,7 +910,7 @@ public class SettingsActivity extends Activity {
             } else if (dir < 0 && focus > 0) {
                 focus--;
             }
-            if (screen == HOME_SETTINGS && before == TOP_ROW && pickScroll + focus != TOP_ROW) commitWatch();
+            if (screen == HOME_SETTINGS && before == TOP_ROW && curRow() != TOP_ROW) commitWatch();
             invalidate();
             spoken.focusMoved();
         }
@@ -919,14 +919,14 @@ public class SettingsActivity extends Activity {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
-                    if (down && screen == HOME_SETTINGS && pickScroll + focus == TOP_ROW) commitWatch();
+                    if (down && screen == HOME_SETTINGS && curRow() == TOP_ROW) commitWatch();
                     if (down && focus > 0) focus--;
                     else if (down && scrolling() && pickScroll > 0) pickScroll--;
                     invalidate();
                     spoken.focusMoved();
                     return true;
                 case KeyEvent.KEYCODE_DPAD_DOWN:
-                    if (down && screen == HOME_SETTINGS && pickScroll + focus == TOP_ROW) commitWatch();
+                    if (down && screen == HOME_SETTINGS && curRow() == TOP_ROW) commitWatch();
                     if (down && focus < rowCount() - 1) focus++;
                     else if (down && scrolling() && pickScroll + rowCount() < listSize()) pickScroll++;
                     invalidate();
@@ -989,18 +989,19 @@ public class SettingsActivity extends Activity {
                                 pickScroll = 0;
                                 screen = PICKS;
                             } else if (screen == PICKS) {
-                                focus = PICKS_ROW;
-                                pickScroll = 0;
-                                screen = HOME_SETTINGS;
+                                showSettingsRow(PICKS_ROW);
                             } else if (screen == PICK_FROM) {
                                 countServicesOff();
                                 pickScroll = 0;   // the Picks screen has a few rows
                                 focus = 1;
                                 screen = PICKS;
                             } else if (screen == WATCH_APPS) {
-                                focus = WATCH_ROW;   // on the list's first screen
+                                showSettingsRow(WATCH_ROW);
+                            } else if (screen == HOME_SETTINGS && group >= 0) {   // [custom] a group page: back to the groups
+                                int g = group;
+                                setGroup(-1);
                                 pickScroll = 0;
-                                screen = HOME_SETTINGS;
+                                focus = g;
                             } else {
                                 focus = screen == HOME_SETTINGS ? 2 : screen == SHELF_EDIT
                                         ? (editingTop ? 4 : editingInputs ? 5 : 3)
@@ -1040,7 +1041,7 @@ public class SettingsActivity extends Activity {
             return "BRL".equals(Place.currency());
         }
 
-        private String[] settingLabels() {
+        private String[] allLabels() {
             List<String> l = new ArrayList<>();
             l.add(Ui.tr("Language"));
             l.add(Ui.tr("Temperature"));
@@ -1078,7 +1079,7 @@ public class SettingsActivity extends Activity {
 
         /** The Updates row: the last one, after the coins and the keys. */
         private int updatesRow() {
-            return settingLabels().length - 1;
+            return allLabels().length - 1;
         }
 
         private int keyRow() {
@@ -1087,6 +1088,81 @@ public class SettingsActivity extends Activity {
 
         private int watchmodeRow() {
             return updatesRow() - 1;
+        }
+
+        // [custom] Home Settings is a short page of groups (Look & feel, Home screen…), then Updates; a group opens its rows.
+        // The rows keep their numbers: `gRows` says which row each line of the page is (a group page: its rows; the top
+        // page: GROUP_MARK - g for group g, then Updates), `curRow()` the row under the focus.
+        private static final int GROUP_MARK = -100;
+        private int group = -1;
+        private int[] gRows = new int[0];
+
+        private String groupName(int g) {
+            switch (g) {
+                case 0: return Ui.tr("Look & feel");
+                case 1: return Ui.tr("Home screen");
+                case 2: return Ui.tr("Photos & screensaver");
+                case 3: return Ui.tr("Picks & watching");
+                case 4: return Ui.tr("Widgets");
+                case 5: return Ui.tr("Remote & TV");
+                default: return Ui.tr("Keys");
+            }
+        }
+
+        private int[] buildRows(int g) {
+            java.util.ArrayList<Integer> r = new java.util.ArrayList<>();
+            switch (g) {
+                case 0: r.add(2); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(1); r.add(5); r.add(STATUS_ICONS_ROW); break;
+                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(ANDROID_APPS_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
+                case 2: r.add(PHOTOS_ROW); r.add(SAVER_ROW); break;
+                case 3: r.add(PICKS_ROW); r.add(WATCH_ROW); break;
+                case 4:
+                    r.add(WEATHER_ROW); r.add(CITY_ROW); r.add(FORECAST_ROW);
+                    r.add(QUOTES_ROW);
+                    for (int i = COIN_ROWS; i < fontRow(); i++) r.add(i);
+                    if (HOME_ROW >= 0) r.add(HOME_ROW);
+                    break;
+                case 5: r.add(statusKeyRow()); r.add(LIVE_BUTTON_ROW); r.add(POWER_ON_ROW); break;
+                case 6: r.add(keyRow()); r.add(watchmodeRow()); break;
+                default:
+                    for (int i = 0; i < 7; i++) r.add(GROUP_MARK - i);
+                    r.add(updatesRow());
+            }
+            int[] out = new int[r.size()];
+            for (int i = 0; i < out.length; i++) out[i] = r.get(i);
+            return out;
+        }
+
+        private void setGroup(int g) {
+            group = g;
+            gRows = buildRows(g);
+        }
+
+        /** The group a row belongs to (-1: the top page, for Updates). */
+        private int groupOf(int row) {
+            for (int g = 0; g < 7; g++) for (int x : buildRows(g)) if (x == row) return g;
+            return -1;
+        }
+
+        private int rowOf(int position) {
+            return position >= 0 && position < gRows.length ? gRows[position] : -1;
+        }
+
+        /** The row under the focus, in the numbering of the rows (GROUP_MARK - g on the top page's group lines). */
+        private int curRow() {
+            return screen == HOME_SETTINGS ? rowOf(curRow()) : curRow();
+        }
+
+        private String[] settingLabels() {
+            String[] all = allLabels(), out = new String[gRows.length];
+            for (int i = 0; i < out.length; i++) out[i] = gRows[i] <= GROUP_MARK ? groupName(GROUP_MARK - gRows[i]) : all[gRows[i]];
+            return out;
+        }
+
+        private String[] settingValues() {
+            String[] all = allValues(), out = new String[gRows.length];
+            for (int i = 0; i < out.length; i++) out[i] = gRows[i] <= GROUP_MARK ? "›" : all[gRows[i]];
+            return out;
         }
 
         // [custom] Three rows of the owner's before the keys (ENHANCED.md): the font, the drawer's shortcuts, TV Status's button.
@@ -1261,8 +1337,8 @@ public class SettingsActivity extends Activity {
                     .show();
         }
 
-        private String[] settingValues() {
-            String[] labels = settingLabels();
+        private String[] allValues() {
+            String[] labels = allLabels();
             String[] v = new String[labels.length];
             String lang = Prefs.language();
             v[0] = lang.equals("auto") ? Ui.tr("Automatic") : Ui.languageName(lang);
@@ -1343,11 +1419,12 @@ public class SettingsActivity extends Activity {
                             : i == 6 ? Capabilities.NEED_REMOTE_BUTTONS
                             : i == 7 ? Capabilities.NEED_ADB : null;
                 case HOME_SETTINGS:
-                    return pickScroll + i == PLAYING_ROW ? Capabilities.NEED_LISTENER
-                            : pickScroll + i == HOME_ROW ? Capabilities.NEED_HOME_ASSISTANT
-                            : pickScroll + i == POWER_ON_ROW ? Capabilities.NEED_LIVE_TV
-                            : pickScroll + i == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
-                            : pickScroll + i == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
+                    int row = rowOf(pickScroll + i);
+                    return row == PLAYING_ROW ? Capabilities.NEED_LISTENER
+                            : row == HOME_ROW ? Capabilities.NEED_HOME_ASSISTANT
+                            : row == POWER_ON_ROW ? Capabilities.NEED_LIVE_TV
+                            : row == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
+                            : row == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
                 case POWER: {
                     int id = powerRows()[i];
                     return id == P_WHERE ? Capabilities.NEED_OVERLAY : null;
@@ -1373,7 +1450,7 @@ public class SettingsActivity extends Activity {
                 whyScroll = pickScroll;
                 for (int r = 0; r < n; r++) {
                     String need = need(r);
-                    whyRows[r] = screen == HOME_SETTINGS && pickScroll + r >= COIN_ROWS && pickScroll + r < fontRow() && !Prefs.quotes()
+                    whyRows[r] = screen == HOME_SETTINGS && rowOf(pickScroll + r) >= COIN_ROWS && rowOf(pickScroll + r) < fontRow() && !Prefs.quotes()
                             ? Ui.tr("Turn on the Quotes widget to pick its coins.")
                             : need == null ? null : Capabilities.missing(getContext(), need);
                 }
@@ -1594,7 +1671,7 @@ public class SettingsActivity extends Activity {
         /** Changes the focused row's value one step (OK and → go forward, ← goes back). */
         private void adjust(int dir) {
             // Refused or without Free My TV mode, Now Playing can still be turned off (and the refusal is then forgotten).
-            boolean turnOff = screen == HOME_SETTINGS && pickScroll + focus == PLAYING_ROW && Prefs.nowPlaying();
+            boolean turnOff = screen == HOME_SETTINGS && curRow() == PLAYING_ROW && Prefs.nowPlaying();
             if (unavailable(focus) != null && !turnOff) return;
             if (screen == PICKS) {
                 if (focus == 0) {
@@ -1643,7 +1720,8 @@ public class SettingsActivity extends Activity {
                 HomeMode.ensureRemoteService(getContext(), 3_000);   // all on Nothing: the service goes off
                 return;
             }
-            int row = pickScroll + focus;
+            int row = curRow();
+            if (row < 0) return;   // a group line on the top page: OK opens it
             switch (row) {
                 case 0: break;   // OK opens the language picker.
                 case 1: {
@@ -1723,6 +1801,7 @@ public class SettingsActivity extends Activity {
                     if (row == fontRow()) {   // [custom] the default, Comic Neue, JetBrains Mono: the app's own text
                         int at = java.util.Arrays.asList(FONTS).indexOf(Prefs.font());
                         Prefs.setFont(FONTS[(at + dir + FONTS.length) % FONTS.length]);
+                        onSizeChanged(w, h, w, h);   // [custom] at once, as the list
                         return;
                     }
                     if (row == statusKeyRow()) {   // [custom] Off, then each remote button
@@ -1847,9 +1926,12 @@ public class SettingsActivity extends Activity {
          */
         private void showSettingsRow(int row) {
             screen = HOME_SETTINGS;
-            int rows = settingLabels().length, visible = Math.min(SETTINGS_VISIBLE, rows);
-            pickScroll = row < visible ? 0 : Math.max(0, Math.min(row - 3, rows - visible));
-            focus = row - pickScroll;
+            setGroup(groupOf(row));   // [custom] its group's page (Updates: the top page)
+            int at = 0;
+            for (int i = 0; i < gRows.length; i++) if (gRows[i] == row) at = i;
+            int rows = gRows.length, visible = Math.min(SETTINGS_VISIBLE, rows);
+            pickScroll = at < visible ? 0 : Math.max(0, Math.min(at - 3, rows - visible));
+            focus = at - pickScroll;
         }
 
         /** A new page and its code (a new port and token); the old one stops. */
@@ -2667,7 +2749,7 @@ public class SettingsActivity extends Activity {
             String[] labels = listLabels();
             String[] values = listValues();
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
-            c.drawText(keys ? Ui.tr("Remote Buttons") : screen == POWER ? Ui.tr("Sleep Timer") : screen == PICKS ? Ui.tr("Picks") : Ui.tr("Home Settings"),
+            c.drawText(keys ? Ui.tr("Remote Buttons") : screen == POWER ? Ui.tr("Sleep Timer") : screen == PICKS ? Ui.tr("Picks") : group >= 0 ? groupName(group) : Ui.tr("Home Settings"),
                     LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
             float pitch = LIST_ROW_H + LIST_ROW_GAP;
             int rows = keys ? labels.length : rowCount(), from = keys ? 0 : pickScroll;
@@ -2676,7 +2758,7 @@ public class SettingsActivity extends Activity {
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
                 float f = drawRowBackground(c, i);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
-                boolean watchRow = screen == HOME_SETTINGS && from + i == WATCH_ROW;   // [custom] was only `from + i == WATCH_ROW`: the Picks screen has a 9th row now
+                boolean watchRow = screen == HOME_SETTINGS && rowOf(from + i) == WATCH_ROW;   // [custom] was only `rowOf(from + i) == WATCH_ROW`: the Picks screen has a 9th row now
                 boolean locked = unavailable(i) != null, watchOff = !keys && watchRow && watchLocked();
                 if (locked) values[from + i] = Ui.tr("Unavailable");
                 rowValue.setColor(blend(locked ? 0x59FFFFFF : 0xB3FFFFFF, locked ? 0x591C1C1E : 0xB31C1C1E, f));
@@ -2701,19 +2783,20 @@ public class SettingsActivity extends Activity {
             // A list longer than the screen says where we are in it, as the app picker does. Photos say where they come
             // from; on the Sleep Timer screen, the timer and Position open a list on OK.
             String where = rows < labels.length ? (from + focus + 1) + " / " + labels.length + "  ·  " : "";
-            c.drawText(where + (screen == HOME_SETTINGS && from + focus == PHOTOS_ROW ? (ImmichPhotos.configured(getContext())
+            c.drawText(where + (screen == HOME_SETTINGS && rowOf(from + focus) == PHOTOS_ROW ? (ImmichPhotos.configured(getContext())
                     ? Ui.tr("OK chooses where they come from: default, Immich or an album.")
                     : Photos.files(getContext()).isEmpty()
                     ? Ui.tr("Send them from a computer: see “Your own photos” in the README.")
                     : Ui.tr("OK removes them; the arrows turn them on or off."))
                     : screen == POWER && powerRow() != P_SHOW && unavailable(focus) == null ? Ui.tr("OK opens the list. ← → change the value.")
-                    : screen == HOME_SETTINGS && from + focus == POWER_ON_ROW && unavailable(focus) == null
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == POWER_ON_ROW && unavailable(focus) == null
                     ? Ui.tr("Only after a full start, not from standby.")
-                    : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
-                    : screen == HOME_SETTINGS && from + focus == statusKeyRow() ? Ui.tr("Press that button twice quickly: TV Status opens over any app.")   // [custom]
-                    : screen == HOME_SETTINGS && from + focus == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]
-                    : screen == HOME_SETTINGS && from + focus == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
-                    : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
+                    : screen == HOME_SETTINGS && (rowOf(from + focus) == keyRow() || rowOf(from + focus) == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == statusKeyRow() ? Ui.tr("Press that button twice quickly: TV Status opens over any app.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) <= GROUP_MARK ? Ui.tr("OK opens the group.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
                     : Ui.tr("OK or the arrows change the value.")), LIST_X * k + 30 * k, hy, hint);
             if (keys) {
@@ -2757,15 +2840,14 @@ public class SettingsActivity extends Activity {
                 pickPhotoSource();
             } else if (screen == PICKER && pickFor == PICK_FONT) {   // [custom]
                 Prefs.setFont(FONTS[pickScroll + focus]);
+                onSizeChanged(w, h, w, h);   // [custom] the text paints again, in the new font, at once
                 showSettingsRow(fontRow());
             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                 pickPower();
             } else if (screen == PICKER && pickFor == PICK_LANGUAGE) {
                 Prefs.setLanguage(languageChoices()[pickScroll + focus]);
                 SleepOverlay.update(c);   // the pill speaks it too
-                focus = 0;
-                pickScroll = 0;
-                screen = HOME_SETTINGS;
+                showSettingsRow(0);
             } else if (screen == PICKER) {
                 int at = pickScroll + focus;
                 Prefs.setKeyApp(Prefs.KEYS[pickFor - 1], appPkgs.get(at));
@@ -2781,36 +2863,40 @@ public class SettingsActivity extends Activity {
                 toggleWatchApp();
                 invalidate();
                 return;
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == WATCH_ROW) {
+            } else if (screen == HOME_SETTINGS && curRow() <= GROUP_MARK) {   // [custom] opens the group
+                setGroup(GROUP_MARK - curRow());
+                pickScroll = 0;
+                focus = 0;
+            } else if (screen == HOME_SETTINGS && curRow() == WATCH_ROW) {
                 if (watchLocked()) return;
                 openWatchApps();
             } else if (screen == REMOTE_KEYS) {
                 openPicker(focus + 1);
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == 0) {
+            } else if (screen == HOME_SETTINGS && curRow() == 0) {
                 openPicker(PICK_LANGUAGE);
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == fontRow()) {   // [custom]
+            } else if (screen == HOME_SETTINGS && curRow() == fontRow()) {   // [custom]
                 openPicker(PICK_FONT);
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == CITY_ROW) {
+            } else if (screen == HOME_SETTINGS && curRow() == CITY_ROW) {
                 askCity();
                 return;
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == PHOTOS_ROW && ImmichPhotos.configured(getContext())) {
+            } else if (screen == HOME_SETTINGS && curRow() == PHOTOS_ROW && ImmichPhotos.configured(getContext())) {
                 openPhotoSources();
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == PHOTOS_ROW) {
+            } else if (screen == HOME_SETTINGS && curRow() == PHOTOS_ROW) {
                 askRemovePhotos();
                 return;
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == updatesRow()) {
+            } else if (screen == HOME_SETTINGS && curRow() == updatesRow()) {
                 updateNow();
                 return;
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == shortcutsRow()) {   // [custom]
+            } else if (screen == HOME_SETTINGS && curRow() == shortcutsRow()) {   // [custom]
                 openShortcutsEditor();
-            } else if (screen == HOME_SETTINGS && (pickScroll + focus == keyRow() || pickScroll + focus == watchmodeRow())) {
-                openKeyScreen(pickScroll + focus == watchmodeRow());
+            } else if (screen == HOME_SETTINGS && (curRow() == keyRow() || curRow() == watchmodeRow())) {
+                openKeyScreen(curRow() == watchmodeRow());
             } else if (screen == TMDB_KEY) {
                 activateKey();
                 invalidate();
                 spoken.focusMoved();
                 return;
-            } else if (screen == HOME_SETTINGS && pickScroll + focus == PICKS_ROW) {
+            } else if (screen == HOME_SETTINGS && curRow() == PICKS_ROW) {
                 countServicesOff();
                 screen = PICKS;
                 pickScroll = 0;   // this list is short: it draws from row 0
@@ -2853,6 +2939,7 @@ public class SettingsActivity extends Activity {
                 pause();
                 activity.showPreview();
             } else if (focus == 2) {
+                setGroup(-1);   // [custom] the groups first
                 screen = HOME_SETTINGS;
                 focus = 0;
                 pickScroll = 0;

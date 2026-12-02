@@ -11,6 +11,6 @@ tv="$ip:5555"
 adb connect "$tv" >/dev/null
 adb -s "$tv" shell am start -a android.settings.SETTINGS >/dev/null
 sleep 1
-adb -s "$tv" install -r "$apk" | tail -1
+adb -s "$tv" install -r -d "$apk" | tail -1
 sleep 2
 adb -s "$tv" shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null

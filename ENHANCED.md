@@ -35,6 +35,7 @@ on Free My TV*.
 | **Remote buttons after standby** | Fixed on the next Home press | When the TV kills the app (Hisense at standby, TCL's TGuard), the remote's button helper comes back by itself about 2 minutes later, without pressing Home (after CleanYourTV's *GuardRevival* and *ServiceRepair*) |
 | **Dialogs like TV Status** | Changed | The menu that opens on OK or a long OK on a pick or card (Open with, hide, rate, app menus) is drawn like TV Status: dark glass panel, white focus row with a soft shadow |
 | **Font** | New | Home Settings → *Font*: Default (Inter), Comic Neue (handwritten look) or JetBrains Mono (code). Bundled in the app (about 1 MB), no download; it changes this app's own text only, never other apps' |
+| **Home Settings in groups** | Changed | The 29 rows are seven groups (Look & feel, Home screen, Photos & screensaver, Picks & watching, Widgets, Remote & TV, Keys) and Updates, last. OK opens a group, Back returns to the list; every row works as before |
 | **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out |
 
 ![Home screen with badges](screenshots/home-badges.jpg)
@@ -148,6 +149,7 @@ English text for the rest (the app already shows English for a missing key).
 | Moving a shelf app | Hold OK on a shelf app, then press Back (or OK) | The apps stop wiggling and the *← → to move* banner fades out at once, not seconds later |
 | Pick and card dialogs | Press OK, then hold OK, on a pick, a Continue Watching card and a genre card | The dialog is dark glass with a white focus row, in light and dark mode; hide is red; Back closes it |
 | Font | Home Settings → *Font*, OK opens a list (Default, Comic Neue, JetBrains Mono), OK picks one, Back returns; go Home | The home screen, settings and TV Status redraw in the new font; *Default* brings Inter back; no text is cut off in a card title or the shelf (JetBrains Mono is wide). `./perf-check.sh <IP>` the same before and after |
+| Home Settings groups | Open Home Settings, open each group, change one row in each (a toggle, Font, City, a key screen), Back out | The list shows seven groups and *Updates*; every row of every group is where the table above says; coming back from a picker or a key screen lands on the same group and row; Updates shows its value on the top list |
 | Settings survive | Install over the old build | Folders, shelf order and Home Settings are still there |
 
 **3. Performance** (`perf-check.sh`): a feature must not make the home screen slower. If it does, find the reason (the same run with the feature on and off, then the code it adds to the draw path), then offer an alternative that keeps the numbers the same or better, and measure that too: a slower build is not shipped. It presses the same keys every run
