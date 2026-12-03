@@ -29,15 +29,10 @@ public class HomeActivity extends Activity {
                 || Intent.ACTION_ALL_APPS.equals(intent.getAction()));
     }
     private HomeView home;
-    // [custom] Settings is a translucent panel over this screen: while it is open the home screen keeps running behind it,
-    // and each change in Settings shows at once (refreshBehind) instead of when the panel closes.
-    static volatile boolean keepRunning;
-    private static HomeActivity current;
     private int prefsVersion = Prefs.version;   // settings changed while we were away: start over
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        current = this;
         Watchdog.install(this);
         SleepTimer.listen(this);
         SleepTimer.check(this);
@@ -56,9 +51,6 @@ public class HomeActivity extends Activity {
         Ui.init(this);
         home = new HomeView(this);
         setContentView(home);
-        home.post(() -> {   // started again behind Settings (recreate): no onResume comes, so it runs from here
-            if (keepRunning && !resumed && home != null) home.resume();
-        });
         getWindow().setBackgroundDrawable(null);
         if (wantsAllApps(getIntent())) home.showAllApps();
         else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
@@ -104,7 +96,6 @@ public class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        keepRunning = false;
         // [custom] The remote buttons again after a force stop, but not at once: Hisense's firmware (BootInterface) refuses
         // to start a 3rd-party service process for about a minute after the TV wakes, and Android then force-stops the whole
         // app ("start failure"): the home screen died at every power-on and the Play Store showed. Two minutes in, it's safe.
@@ -139,7 +130,7 @@ public class HomeActivity extends Activity {
             PowerManager power = getSystemService(PowerManager.class);
             liveDark = power != null && !power.isInteractive();
         }
-        if (home != null && !keepRunning) home.pause();
+        if (home != null) home.pause();
         super.onPause();
     }
 
@@ -170,30 +161,7 @@ public class HomeActivity extends Activity {
     private long lastHome;
     private static final long TWICE_MS = 700;
 
-    /** Settings changed something: the home screen behind it takes it in now (as it would on return). */
-    static void refreshBehind() {
-        HomeActivity a = current;
-        if (a == null || a.home == null || a.resumed || !keepRunning) return;
-        try {
-            if (a.prefsVersion != Prefs.version) {
-                a.prefsVersion = Prefs.version;
-                HomeData.get(a).settingsChanged();
-                a.recreate();
-            }
-        } catch (RuntimeException e) {
-            AppLog.w("refresh behind Settings: " + e);
-        }
-    }
-
-    /** Settings is gone (closed, or another screen took the front): the home screen rests again unless it is in front. */
-    static void settingsGone() {
-        keepRunning = false;
-        HomeActivity a = current;
-        if (a != null && a.home != null && !a.resumed) a.home.pause();
-    }
-
     @Override protected void onDestroy() {
-        if (current == this) current = null;
         if (home != null) {
             home.removeCallbacks(powerOnLive);
             home.destroy();
