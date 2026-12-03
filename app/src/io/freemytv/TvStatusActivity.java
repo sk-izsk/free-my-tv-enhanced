@@ -90,6 +90,14 @@ public class TvStatusActivity extends Activity {
         overridePendingTransition(0, 0);
         view = new PanelView(this, k);
         setContentView(view);
+        // Asked for from the remote: no copy came with it, so take one if the home screen is behind us.
+        if (frost == null && HomeActivity.shown != null) {
+            ScreenBlur.capture(HomeActivity.shown, main, blurred -> {
+                if (!open) return;
+                frost = blurred;
+                view.invalidate();
+            });
+        }
         perfText();
         refreshLocal();
         sampleCpu();
