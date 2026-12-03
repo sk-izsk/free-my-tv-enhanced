@@ -534,6 +534,7 @@ public class SettingsActivity extends Activity {
         }
 
         @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            glassLayer = null;   // [custom] its paints are made again below
             w = width;
             h = height;
             k = w / 1920f;
@@ -571,13 +572,13 @@ public class SettingsActivity extends Activity {
             // [custom] The panel's glass, as Weatherglass TV's (and TV Status's): night glass, the light on its top edge, a rim.
             glass = new Paint(Paint.ANTI_ALIAS_FLAG);
             glass.setColor(0x9E0B0B0D);
-            sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
             sheenPaint.setShader(new LinearGradient(0, DT * k, 0, (DT + 220) * k, 0x1FFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
             rim = new Paint(Paint.ANTI_ALIAS_FLAG);
             rim.setStyle(Paint.Style.STROKE);
             rim.setStrokeWidth(Math.max(1, 1.5f * k));
             rim.setShader(new LinearGradient(0, DT * k, 0, DB * k, 0x52FFFFFF, 0x14FFFFFF, Shader.TileMode.CLAMP));
-            scrim = new Paint();
+            scrim = new Paint(Paint.DITHER_FLAG);   // [custom] drawn into the glass layer
             scrim.setShader(new LinearGradient(0, 0, DX * k, 0, 0x1A000000, 0x66000000, Shader.TileMode.CLAMP));
             for (String icon : ICONS) if (icon != null) Symbols.warm(getContext(), icon, 30 * k);
             keyHeading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
@@ -702,19 +703,61 @@ public class SettingsActivity extends Activity {
         private final Paint frostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Shadows shadows = new Shadows();
 
+        private Recording glassLayer;
+        private Bitmap glassShot;
+        private int glassW, glassH;
+        private boolean glassDark, glassLite;
+        private int glassBurnX, glassBurnY;
+
+        /**
+         * [custom] The glass behind the rows never moves, and drawing its layers cost the slower test TV's GPU about
+         * 23 ms a frame: the graphics chip draws them once into a screen-sized layer (about 8 MB while Settings is up), and
+         * again only when what they show changes. Not into a bitmap: the processor took 275 ms to draw that one.
+         */
         private void drawPanel(Canvas c) {
+            panel.set(DX * k, DT * k, DR * k, DB * k);
+            boolean dark = homeNight == null || homeNight;
+            if (!c.isHardwareAccelerated()) {   // a software canvas can't draw a layer
+                c.save();
+                drawGlass(c, dark);
+                c.restore();
+                return;
+            }
+            if (glassLayer == null || glassW != w || glassH != h || glassShot != frost || glassDark != dark
+                    || glassLite != Ui.lite || glassBurnX != burnX || glassBurnY != burnY) {
+                if (glassLayer == null) {
+                    glassLayer = Recording.create("settings-glass");
+                    glassLayer.setUseCompositingLayer(true, null);
+                }
+                glassW = w;
+                glassH = h;
+                glassShot = frost;
+                glassDark = dark;
+                glassLite = Ui.lite;
+                glassBurnX = burnX;
+                glassBurnY = burnY;
+                glassLayer.setPosition(0, 0, w, h);
+                Canvas g = glassLayer.beginRecording(w, h);
+                g.translate(burnX, OFF * k + burnY);
+                drawGlass(g, dark);
+                glassLayer.endRecording();
+                glassLayer.setTranslationX(-burnX);
+                glassLayer.setTranslationY(-OFF * k - burnY);
+            }
+            glassLayer.draw(c);
+        }
+
+        private void drawGlass(Canvas c, boolean dark) {
             c.save();
             c.translate(-burnX, -OFF * k - burnY);
             c.drawRect(0, 0, w, h, scrim);
             c.restore();
-            panel.set(DX * k, DT * k, DR * k, DB * k);
             float r = RADIUS * k;
             tmp.set(panel);
             tmp.offset(-14 * k, 10 * k);
             shadow.setColor(Ui.alpha(0xFF000000, 0.45f));
             shadows.draw(c, tmp, r, 22 * k, shadow);   // cached: a blur per frame is slow on Android 11
             Bitmap shot = frost;
-            boolean dark = homeNight == null || homeNight;
             if (shot != null) {
                 // Frosted glass: the home screen behind, blurred, where the panel is (a bitmap shader in a rounded rect)
                 if (frostShader == null || frostShaderOf != shot) {

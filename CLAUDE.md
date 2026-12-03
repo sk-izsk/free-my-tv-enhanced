@@ -56,7 +56,7 @@ before you do it, and let them do the taps on the TV.
   update can turn it off again), and what needs ADB stays Unavailable (`Capabilities.adb`); where ADB answered once
   (`adbAuthorized`), the switch turns the service on and *Original* also runs its usual steps (the screensaver only
   if it is ours). No remote button is ours there, so the service drops its key filter when it connects (no key waits
-  on it). TV Settings is the launcher's own window: opening it from our screens holds the takeover for 6 s
+  on it). TV Settings is the launcher's own window (a separate one on some Fire OS: see AFTKM under *The code*): opening it from our screens holds the takeover for 6 s
   (`HomeMode.holdHome`).
   `FireHomeActivity` answers HOME there and is off everywhere else (in the manifest; `App.fireHome` turns it on only on
   Fire OS), so no other TV has two home activities (#467).
@@ -867,6 +867,19 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   times out waiting for input data and queues later requests. Live TV opens `com.amazon.tv.livetv/.DttIconWrapperActivity`, the antenna's entry.
   A Fire OS TV restarts quietly into standby when turned off (QHB) once it booted from power; after a reboot from
   software (`adb reboot`) every power-off restarts it with the screen on, until it's unplugged for 30 seconds.
+- Fire TV 4K (AFTKM, Fire OS 8.1.8.5, Android 11, 32-bit), tested with this fork: TV Settings is a window of its own
+  (`com.amazon.tv.launcher.ui.MainSettingsActivity`; Amazon's `HomeActivity_vNext` window comes just before it). So
+  `RemoteKeyService` never takes over a launcher window whose class ends in `SettingsActivity`, and ends the 6 s hold
+  when it sees one: before, a Home press 2 s after opening TV Settings was swallowed, and with Amazon's home already in
+  front no later press made a window event. Where the person can't find the service under *Accessibility*, with their OK:
+  `adb shell settings put secure enabled_accessibility_services io.freemytv/io.freemytv.RemoteKeyService` and
+  `adb shell settings put secure accessibility_enabled 1` (the first replaces the list: read it before, keep what's
+  there, and leave out another launcher's service, or the two fight over Home). They still pick *Home Screen* → *Free
+  My TV* on the TV. The app's icon opens the home screen there; from adb, Settings is `am start -n
+  io.freemytv/.SettingsActivity --ez io.freemytv.SETTINGS true`. Fire OS drops the app's log lines until
+  `adb shell setprop log.tag.FreeMyTV I`. Apps copied from another TV (`pm path`, `adb pull`, `adb install-multiple`)
+  installed there; `sync-settings.sh`'s settings apply too, with package names that differ changed first (Prime Video
+  is `com.amazon.firebat`).
 - Fire TV Stick Lite (AFTSS, Fire OS 7.7.1.7, Android 9; the Lite remote has no volume or power buttons), tested with
   another app through ADB, without root (#479): `set-home-activity` answers `Success` and changes nothing,
   `com.amazon.tv.launcher` is a protected package, and the `CUSTOM_HOME` hook needs `RECEIVE_CUSTOM_HOME`

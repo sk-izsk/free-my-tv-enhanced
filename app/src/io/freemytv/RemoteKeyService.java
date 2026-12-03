@@ -57,6 +57,14 @@ public class RemoteKeyService extends AccessibilityService {
         if (!HomeMode.AMAZON || event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence pkg = event.getPackageName();
         if (pkg == null || !"com.amazon.tv.launcher".contentEquals(pkg)) return;
+        // [custom] Where TV Settings is a window of its own (Fire OS 8.1.8: MainSettingsActivity), it's never taken over,
+        // and once it shows, the hold that covered its opening ends: a Home press in the next seconds was swallowed, and
+        // with Amazon's home already up, no later press reached us.
+        CharSequence cls = event.getClassName();
+        if (cls != null && cls.toString().endsWith("SettingsActivity")) {
+            HomeMode.holdHome(this, 0);
+            return;
+        }
         long now = SystemClock.uptimeMillis();
         if (now - lastHome < 1000) return;
         // Only now the two small files (the mode, and the hold below): every other app's windows cost nothing.
