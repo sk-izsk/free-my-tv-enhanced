@@ -111,6 +111,7 @@ public class SettingsActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        HomeActivity.settingsGone();   // [custom]
         closePreview();     // before pausing the view: closing the preview resumes it (view.resume)
         if (view != null) view.pause();
         super.onPause();
@@ -1081,6 +1082,7 @@ public class SettingsActivity extends Activity {
                             leaveTopRow(row);
                             focus = row - pickScroll;
                             activate();
+                            behindSoon();
                             whyRows = null;   // as after OK
                             invalidate();
                             spoken.focusMoved();
@@ -1138,6 +1140,14 @@ public class SettingsActivity extends Activity {
             if (screen == HOME_SETTINGS && curRow() == TOP_ROW && row != TOP_ROW) commitWatch();
         }
 
+        private final Runnable behind = HomeActivity::refreshBehind;
+
+        /** A change was just made: the home screen behind the panel takes it in (debounced: a held key is one refresh). */
+        private void behindSoon() {
+            handler.removeCallbacks(behind);
+            handler.postDelayed(behind, 350);
+        }
+
         private void wheel(int dir) {
             if (screen == ABOUT) {
                 scrollAbout(dir);
@@ -1189,6 +1199,7 @@ public class SettingsActivity extends Activity {
                         spoken.focusMoved();   // TalkBack reads the new value or place
                     } else if (down && (screen == HOME_SETTINGS || screen == REMOTE_KEYS || screen == POWER || screen == PICKS || screen == PICK_FROM)) {
                         adjust(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                        behindSoon();
                     }
                     whyRows = null;   // a value or the rows' order changed: what each row needs may have too
                     invalidate();
@@ -1201,6 +1212,7 @@ public class SettingsActivity extends Activity {
                     } else {
                         if (okDown && !e.isCanceled() && spoken.keyClick()) {
                             activate();
+                            behindSoon();
                             whyRows = null;   // the same after OK
                         }
                         okDown = false;

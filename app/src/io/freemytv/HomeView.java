@@ -3627,6 +3627,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             final int x = Math.round(r.left), y = Math.round(r.top), rw = Math.round(r.width()), rh = Math.round(r.height());
             final boolean dark = night >= 0.5f;
             ScreenBlur.capture(activity, handler, blurred -> {
+                if (it.kind == HomeApps.SETTINGS) HomeActivity.keepRunning = true;   // [custom] this screen goes on behind Settings
                 if (statusPanel) TvStatusActivity.setBackdrop(blurred, dark); else SettingsActivity.setBackdrop(blurred, dark);
                 if (!HomeApps.open(activity, it, this, x, y, rw, rh)) showToast(Ui.trf("Couldn't open {app}.", "app", it.label));
             });
