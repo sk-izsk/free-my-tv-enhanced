@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothHeadset;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -18,6 +19,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
+import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Matrix;
@@ -30,6 +32,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.hardware.usb.UsbManager;
+import android.media.tv.TvContract;
 import android.media.tv.TvInputManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -42,6 +45,7 @@ import android.os.SystemClock;
 import android.os.UserHandle;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
+import android.text.InputFilter;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -53,6 +57,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeProvider;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -179,7 +185,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         @Override public int focused() { return a11yFocused(); }
         @Override public void focus(int id) { a11yFocus(id); }
         @Override public void click(int id) { if (recentsOpen()) recents.openFocused(); else activate(); }
-        @Override public boolean clickable(int id) { return (id - 1) / 1000 != WIDGETS; }
+        @Override public boolean clickable(int id) { int g = (id - 1) / 1000; return g != WIDGETS && g != WATCH_NOTE; }
         @Override public boolean holdable(int id) { return a11yHolds(id); }
         @Override public void hold(int id) { if (recentsOpen()) recents.closeFocused(); else if (sheetOpen) a11yHold(); else if (canReorder()) startReorder(); else showMenu(); }
     });
@@ -198,6 +204,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Spring[] genreScroll = new Spring[GenreRows.MAX_ROWS];
     private RecentApps recents;
     private int zone = Z_SHELF;
+
+    // Burn-in: where the drawn content rests this minute (BurnIn), in pixels.
+    private int burnX, burnY;
+    private int burnStep = -1;
+    // How far past the screen's sides the top layer reaches (BurnIn.reach): a row of cards that runs off the edge is
+    // drawn that much further, so a step away from that edge opens no gap there. 0 with the protection off.
+    private int bleed;
 
     // Night look (like Apple's "Automatic" appearance): darker from sunset to sunrise, with a 2 s transition.
     private static final long NIGHT_MS = 2000;
@@ -264,6 +277,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private int menuMode = M_APP;
     private final List<Folders.Folder> menuFolders = new ArrayList<>();
     private boolean folderOpen, folderHeld;
+    private boolean folderPlain;   // [custom] Folder animation off: the folder's apps as their own page, nothing moves
     private HomeApps.Item folderItem;
     private final List<HomeApps.Item> folderApps = new ArrayList<>();
     private int folderIndex;
@@ -381,6 +395,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private List<HomeApps.Item> drawerItems = new ArrayList<>();
     private int drawerInputs;          // how many leading items are inputs (the rest are shortcuts)
     private int drawerHome;            // where the Home Assistant tiles start (the list's size without them)
+    private int drawerBt;              // where the Bluetooth audio tiles start (drawerHome when there are none)
     private Spring[] drawerFocus = new Spring[0];
     private RectF[] drawerRects = new RectF[0];
     private final RectF weatherCard = new RectF(), quotesCard = new RectF();
@@ -415,6 +430,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private String clockText = "", dateText = "", weatherLine = "";
     /** "Off in 42 min" next to the round buttons while the sleep timer runs (Settings > Sleep Timer); "" otherwise. */
     private String sleepText = "";
+    private float smallClockW, smallClockCap;   // the small clock's width as the top buttons were laid out; 0 while it doesn't show
     private long weatherLineAt = -1;
     private int weatherLinePrefs = -1;
     private String weatherLineLanguage = "";
@@ -424,6 +440,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final RectF hitBox = new RectF();   // the mouse's hit tests (menu rows, Continue Watching cards)
 
     private Paint labelPaint, metaPaint, clockPaint, buttonPaint, capsuleText, tipPaint, quotePaint, staleQuote;
+    private Paint lSmallClock;
     private Paint rowTitle, drawerLabel, cardTitle, cardText, cardDim, cardDimRight, rainPaint, bigTemp, hourPaint, hourTemp, dayLow;
     private Paint pricePaint, changePaint, sheetTitle;
     private TextPaint titlePaint, gridLabel, toastPaint;
@@ -510,6 +527,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private final Runnable reloadSoon = this::reload;
+    /** The debounced reload as one stable instance: the field above runs reload() straight away, which is not what
+     *  a caller on the CVTE read thread may do. */
+    private final Runnable askReload = this::reloadSoon;
+    /** The generation of the CVTE rows (#577) the drawer and the top buttons were built from, compared with the
+     *  firmware's on resume and at each reload: rows that arrived while the screen was away still get drawn.
+     *  Written and read on the main thread only. */
+    private int cvteGenDrawn;
     private static final long APPS_MAX_AGE_MS = 15 * 60_000;
     private final LauncherApps launcherApps;
     private boolean appsStale = true;
@@ -525,6 +549,43 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void reloadSoon() {
         handler.removeCallbacks(reloadSoon);
         handler.postDelayed(reloadSoon, 500);
+    }
+
+    // Apps write Watch Next as they go to the background, often a second after Home brought us back (#579): while
+    // Continue Watching shows, a change there reads the row again, once per burst.
+    private final ContentObserver watchObserver = new ContentObserver(handler) {
+        @Override public void onChange(boolean selfChange) {
+            if (!running || watchPending) return;
+            watchPending = true;
+            handler.postDelayed(watchSoon, 1000);
+        }
+    };
+    private final Runnable watchSoon = this::reloadWatching;
+    private boolean watchObserved, watchPending;
+
+    private void observeWatch(boolean on) {
+        if (on == watchObserved) return;
+        ContentResolver cr = getContext().getContentResolver();
+        try {
+            if (on) cr.registerContentObserver(TvContract.WatchNextPrograms.CONTENT_URI, true, watchObserver);
+            else cr.unregisterContentObserver(watchObserver);
+            watchObserved = on;
+        } catch (RuntimeException e) {   // the row is still read at every Home, as before
+            AppLog.w("continue watching observer: " + e.getMessage());
+        }
+    }
+
+    private void reloadWatching() {
+        watchPending = false;
+        if (!running) return;
+        final Context c = getContext().getApplicationContext();
+        LOADER.execute(() -> {
+            final boolean allowed = WatchNext.allowed(c);
+            final List<WatchNext.Item> w = WatchNext.load(c);
+            handler.post(() -> {
+                if (running && topMode.equals(Prefs.TOP_CONTINUE)) setTopContent(Prefs.TOP_CONTINUE, w, allowed);
+            });
+        });
     }
 
     private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
@@ -576,6 +637,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 return "folder open";
             }
             return "no folder";
+        }
+        if (step.startsWith("page:")) {   // "page:<group, -1 for the top>:<row>": a Home Settings page, to look at it
+            String[] at = step.split(":");
+            if (at.length != 3) return "page:group:row";
+            try {
+                SettingsActivity.perfPage = new int[] {Integer.parseInt(at[1]), Integer.parseInt(at[2])};
+            } catch (NumberFormatException e) {
+                return "page:group:row";
+            }
+            step = "settings";
         }
         if (step.equals("settings") || step.equals("status")) {
             final boolean status = step.equals("status"), dark = night >= 0.5f;
@@ -721,14 +792,36 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
     }
 
+    /** What an empty Continue Watching row says, painted and spoken: nothing there, or the permission is missing. */
+    private String emptyWatchText() {
+        return watchAllowed ? Ui.tr("Nothing half-watched in your apps.")
+                : Ui.tr("Missing permission: pick Continue Watching again in Home Settings.");
+    }
+
+    /** The line under a row with cards: the missing permission (the other apps' titles are hidden while Plex's show). */
+    private String watchNote() {
+        return watchAllowed ? null : emptyWatchText();
+    }
+
+    /** What TalkBack reads below the cards (WATCH_NOTE): the empty row's text, or watchNote. */
+    private String spokenWatchNote() {
+        if (!watching.isEmpty()) return watchNote();
+        return watchLoaded ? emptyWatchText() : null;
+    }
+
+    /** Plex brought a new list (on its own thread): Continue Watching is read again. */
+    private final Runnable plexChanged = () -> handler.post(() -> { if (running) reload(); });
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
+            updateBurn();
             wake();
             playing.start();   // the listener allowed after the screen showed (a no-op once watching)
             data.refreshIfStale();
             recs.refreshIfStale();
             genreRows.refreshIfStale();   // [custom]
+            if (Prefs.topContent().equals(Prefs.TOP_CONTINUE)) Plex.refreshIfStale(getContext());   // a minute at most
             checkNotices();
             checkNews();   // [custom]
             updatePalette();
@@ -810,6 +903,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         });
         setLightButtons(HomeApps.topButtons(null));
         recs.setLight(true);
+        recs.setBlur(Prefs.blur());   // before anything asks for a backdrop
         checkNight(false);
         sheetLayer.setVisibility(INVISIBLE);
         scene.setMotion(0.6f, 0f);
@@ -817,7 +911,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // First time: right away (a cold start opens with the apps already there); missing logos come from reload().
         setShelf(HomeApps.shelf(a, false));
         setStatusItems(statusList(a));
+        HomeApps.whenCvteArrives(askReload);   // #577: the CVTE sources arrive after this first draw
         setDrawerItems(drawerList(a));
+        cvteGenDrawn = HomeApps.cvteGeneration();
     }
 
     // MARK: - Lifecycle (called by HomeActivity)
@@ -825,6 +921,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     void resume() {
         if (running) return;
         running = true;
+        HomeApps.whenCvteArrives(askReload);   // told again after a pause
+        // Only a reload's own build advances the marker: burning it here would leave a pause inside the debounce
+        // with the reload cancelled and nothing left to ask for. The generation rises once per process, so asking
+        // again on every resume cannot loop.
+        if (HomeApps.cvteGeneration() != cvteGenDrawn) askReload.run();
         checkNight(false);
         boolean h24 = Ui.h24();
         if (h24 != clock24) {   // 12/24 hours changed (the TV's or the Clock row's): the clock and the drawer's times again
@@ -841,12 +942,15 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lastStep = 0;
         data.addListener(this);
         recs.addListener(this);
+        Plex.setListener(plexChanged);
+        recs.setBlur(Prefs.blur());   // Home Settings may have changed it: the backdrops are built again
         data.refreshIfStale();
         recs.refreshIfStale();
         genreRows.refreshIfStale();   // [custom]
         Photos.importInbox(getContext(), ownReady);   // photos a computer just sent
         ImmichPhotos.syncIfDue(getContext(), ownReady);   // or a new choice from the Immich server, every 6 hours
         if (tvInputs != null) tvInputs.registerCallback(inputCallback, handler);
+        observeWatch(Prefs.topContent().equals(Prefs.TOP_CONTINUE) && WatchNext.allowed(getContext()));
         startStatus();
         checkNews();   // [custom]
         getContext().registerReceiver(perf, new IntentFilter(PERF), android.Manifest.permission.DUMP, handler);   // [custom]
@@ -876,6 +980,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         sheet.snap(sheet.target);
         motionDirty = true;
+        updateBurn();
         invalidateAll();
         idle = false;
         Choreographer.getInstance().postFrameCallback(this);
@@ -883,8 +988,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     void pause() {
+        HomeApps.forgetCvteArrives(askReload);   // even a screen destroyed without ever running
         if (!running) return;
         running = false;
+        Plex.setListener(null);
         handler.removeCallbacks(bgFollow);
         cancelReorder(true);
         if (recents != null) recents.closeNow();
@@ -894,7 +1001,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Choreographer.getInstance().removeFrameCallback(this);
         handler.removeCallbacks(tick);
         handler.removeCallbacks(homeTick);
+        handler.removeCallbacks(bluetoothTick);
         handler.removeCallbacks(reloadSoon);
+        handler.removeCallbacks(watchSoon);
+        watchPending = false;
+        observeWatch(false);
         handler.removeCallbacks(bars);
         playing.stop();
         data.removeListener(this);
@@ -1003,7 +1114,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
         float kk = width / 1920f;
         measure(sky, width, height);
-        measure(heroLayer, width, Math.round(790 * kk));
+        bleed = BurnIn.reach(kk);
+        measure(heroLayer, width + 2 * bleed, Math.round(790 * kk));
         // The icons at the top left need the whole width; with them off the layer keeps its old size (the corner buttons
         // only), so the GPU still composites a small layer.
         statusWide = Prefs.statusIcons() || Prefs.titleClock();   // [custom] the weather after the time is drawn there too
@@ -1029,7 +1141,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int width = r - l, height = b - t;
         float kk = width / 1920f;
         sky.layout(0, 0, width, height);
-        place(heroLayer, 0, 0);
+        place(heroLayer, -bleed, 0);
         place(status, statusWide ? 0 : width - status.getMeasuredWidth(), 0);
         place(platter, 0, Math.round(750 * kk));
         place(tiles, 0, Math.round(790 * kk));
@@ -1047,10 +1159,39 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
     }
 
+    /**
+     * Burn-in: what stays on screen (the clock, the tabs and cards, the shelf and the corner buttons) is drawn a few
+     * pixels off its resting place, while the background stays. The layers cache their pixels, so moving them costs one
+     * translation, not a redraw. The overlays (the drawer, All Apps, the menu, Recents) are not moved: they are open for
+     * a moment and would leave an edge of the screen uncovered. Here and not in dispatchDraw, which only calls this for
+     * the layers that are visible (a faded-out layer, and all of them under Recent Apps, are not drawn at all).
+     */
+    @Override protected boolean drawChild(Canvas c, View v, long time) {
+        boolean still = (burnX != 0 || burnY != 0) && (v == heroLayer || v == status || v == platter || v == tiles
+                || v == rowsLayer);   // [custom] Continue Watching's and the genre rows
+        if (!still) return super.drawChild(c, v, time);
+        int save = c.save();
+        c.translate(burnX, burnY);
+        boolean more = super.drawChild(c, v, time);
+        c.restoreToCount(save);
+        return more;
+    }
+
+    private void updateBurn() {
+        int step = BurnIn.step();
+        if (step == burnStep) return;
+        burnStep = step;
+        burnX = BurnIn.x(step, k);
+        burnY = BurnIn.y(step, k);
+        invalidate();   // the parent draws the layers: moving them changes its display list, not theirs
+    }
+
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         w = width;
         h = height;
         k = w / 1920f;
+        burnStep = -1;
+        updateBurn();
         screen.set(0, 0, w, h);
         scene.setSize(w, h);
         watchArt.setScale(k);
@@ -1102,6 +1243,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lClock.setLetterSpacing(-0.01f);
         lWeather = Ui.text(Ui.medium, 34 * k, L_DIM);
         lClockQuote = Ui.numbers(Ui.medium, 28 * k, L_DIM);
+        lSmallClock = Ui.numbers(Ui.medium, 29 * k, L_INK);
+        smallClockCap = Ui.cap(lSmallClock);
         lightGradient = tintShade = null;
         buttonPaint = Ui.text(Ui.semibold, 29 * k, INK);
         capsuleText = Ui.numbers(Ui.medium, 29 * k, 0xF2FFFFFF);
@@ -1225,6 +1368,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         drawerWasMoving = drawerMoving;
         tilesDirty = statusDirty = heroDirty = drawerDirty = gridDirty = motionDirty = false;
         if (updateClock()) {
+            // 9:59 to 10:00 (or 12 to 24 hours): the small clock got wider or narrower, and the buttons follow.
+            if (smallClockWidth() != smallClockW) layoutLight();
             layoutStatus();
             status.invalidate();
             if (hero != null && hero.clock) {
@@ -1597,6 +1742,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lClock.setColor(tone(L_INK, WHITE));
         lWeather.setColor(tone(L_DIM, 0xFF98989D));
         lClockQuote.setColor(tone(L_DIM, 0xFF98989D));
+        lSmallClock.setColor(Ui.alpha(tone(L_INK, 0xEBFFFFFF), 0.85f));   // as the status icons on the same line
         staleQuote.setColor(tone(L_FAINT, 0x99FFFFFF));
         if (continueMode()) applyWatchContrast();
     }
@@ -2231,11 +2377,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static List<HomeApps.Item> drawerList(Context c) {
         List<HomeApps.Item> list = HomeApps.orderedInputs(c);
         list.addAll(HomeApps.drawerShortcuts(c));
+        list.addAll(BluetoothAudio.items(c));   // empty unless on in Home Settings, and until the drawer has read the speakers
         list.addAll(HomeAssistant.items(c));   // empty unless configured and on in Home Settings
         return list;
     }
 
     private void setDrawerItems(List<HomeApps.Item> list) {
+        String focusKey = drawerIndex >= 0 && drawerIndex < drawerItems.size() ? drawerItems.get(drawerIndex).key : null;
         int inputs = 0;
         while (inputs < list.size() && (list.get(inputs).kind == HomeApps.INPUT || list.get(inputs).kind == HomeApps.LIVE_TV)) inputs++;
         boolean same = list.size() == drawerItems.size();
@@ -2244,9 +2392,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         int home = inputs;
         while (home < list.size() && list.get(home).kind != HomeApps.HOME_ASSISTANT) home++;
+        int bt = inputs;
+        while (bt < home && list.get(bt).kind != HomeApps.BLUETOOTH) bt++;
         drawerItems = list;
         drawerInputs = inputs;
+        drawerBt = bt;
         drawerHome = home;
+        int was = drawerIndex;
+        if (focusKey != null) {   // a group that comes or goes before the focused tile must not move the focus to another one
+            for (int i = 0; i < list.size(); i++) if (list.get(i).key.equals(focusKey)) { drawerIndex = i; break; }
+        }
         if (drawerFocus.length != list.size()) {
             drawerFocus = new Spring[list.size()];
             drawerRects = new RectF[list.size()];
@@ -2256,6 +2411,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             drawerIndex = Math.min(drawerIndex, Math.max(0, list.size() - 1));
             retarget(true);
+        } else if (drawerIndex != was) {
+            retarget(false);   // same size, the focused tile moved (two speakers swapped): the highlight follows what OK acts on
         }
         layoutDrawer();
         if (!same) drawerDirty = true;
@@ -2265,11 +2422,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int n = drawerItems.size();
         float left = MARGIN * k, right = CONTENT_R * k;
         float gap = 18 * k, groupGap = 56 * k;
-        int groups = Math.max(1, (drawerInputs > 0 ? 1 : 0) + (drawerHome > drawerInputs ? 1 : 0) + (n > drawerHome ? 1 : 0));
+        int groups = Math.max(1, (drawerInputs > 0 ? 1 : 0) + (drawerBt > drawerInputs ? 1 : 0) + (drawerHome > drawerBt ? 1 : 0)
+                + (n > drawerHome ? 1 : 0));
         float tw = Math.min(230 * k, (right - left - Math.max(0, n - groups) * gap - (groups - 1) * groupGap) / Math.max(1, n));
         float x = left, top = ROW_TOP * k;
         for (int i = 0; i < n; i++) {
-            if ((i == drawerInputs || i == drawerHome) && i > 0) x += groupGap - gap;
+            if ((i == drawerInputs || i == drawerBt || i == drawerHome) && i > 0) x += groupGap - gap;
             drawerRects[i].set(x, top, x + tw, top + ROW_H * k);
             snap(drawerRects[i]);
             x += tw + gap;
@@ -2303,6 +2461,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = 0; i < drawerFocus.length; i++) drawerFocus[i].snap(i == drawerIndex ? 1 : 0);
         drawerDirty = true;
         readHome();
+        readBluetooth(false);
     }
 
     private void closeDrawer() {
@@ -2312,7 +2471,46 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (rowsActive() && rows.target > 0) enterSection(sections() - 1);   // [custom] back to the row it came from
         for (Spring f : drawerFocus) f.snap(0);   // the drawer goes away: its focus doesn't need to animate
         handler.removeCallbacks(homeTick);
+        handler.removeCallbacks(bluetoothTick);
         if (!shelf.isEmpty() && drawerIndex < drawerRects.length) shelfIndex = nearest(tileRects, drawerRects[drawerIndex].centerX());
+    }
+
+    // MARK: - Bluetooth audio tiles
+
+    /** Reads the paired speakers now and every BluetoothAudio.REFRESH_MS while the drawer is open (and the row is on). */
+    private final Runnable bluetoothTick = () -> readBluetooth(true);
+
+    private void readBluetooth(boolean tick) {
+        handler.removeCallbacks(bluetoothTick);
+        if (!running || !drawerOpen || !BluetoothAudio.available(getContext())) return;
+        BluetoothAudio.refresh(getContext(), tick, this::bluetoothChanged);
+        handler.postDelayed(bluetoothTick, BluetoothAudio.REFRESH_MS);
+    }
+
+    /** The list or a state changed: the group is rebuilt in place (it sits before the Home Assistant tiles). */
+    private void bluetoothChanged() {
+        int ha = drawerItems.size();
+        for (int i = 0; i < drawerItems.size(); i++) if (drawerItems.get(i).kind == HomeApps.HOME_ASSISTANT) { ha = i; break; }
+        List<HomeApps.Item> list = new ArrayList<>();
+        for (int i = 0; i < ha; i++) if (drawerItems.get(i).kind != HomeApps.BLUETOOTH) list.add(drawerItems.get(i));
+        list.addAll(BluetoothAudio.items(getContext()));
+        list.addAll(drawerItems.subList(ha, drawerItems.size()));
+        setDrawerItems(list);
+        drawerDirty = true;
+        wake();
+    }
+
+    private void pressBluetooth(HomeApps.Item it) {
+        boolean connect = !it.connected;
+        BluetoothAudio.toggle(getContext(), it.address, ok -> {
+            if (!ok) {
+                showToast(connect ? Ui.trf("Couldn't connect {device}.", "device", it.label)
+                        : Ui.trf("Couldn't disconnect {device}.", "device", it.label));
+            }
+            bluetoothChanged();
+            readBluetooth(false);
+        });
+        bluetoothChanged();   // the tile shows its new state at once
     }
 
     // MARK: - Home Assistant tiles
@@ -2391,7 +2589,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         pricePaint.setColor(drawerInk(0.95f));
         float titleBase = ROW_TITLE * k;
         if (drawerInputs > 0) c.drawText(Ui.tr("Inputs"), drawerRects[0].left + 4 * k, titleBase, rowTitle);
-        if (drawerInputs < drawerHome) c.drawText(Ui.tr("Shortcuts"), drawerRects[drawerInputs].left + 4 * k, titleBase, rowTitle);
+        if (drawerInputs < drawerBt) c.drawText(Ui.tr("Shortcuts"), drawerRects[drawerInputs].left + 4 * k, titleBase, rowTitle);
+        if (drawerBt < drawerHome) c.drawText(Ui.tr("Bluetooth"), drawerRects[drawerBt].left + 4 * k, titleBase, rowTitle);
         if (drawerHome < drawerItems.size()) c.drawText("Home Assistant", drawerRects[drawerHome].left + 4 * k, titleBase, rowTitle);
         int top = -1;
         for (int i = 0; i < drawerItems.size(); i++) if (drawerFocus[i].value > 0.02f && (top < 0 || drawerFocus[i].value > drawerFocus[top].value)) top = i;
@@ -2421,7 +2620,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             fill.setColor(Ui.alpha(WHITE, f));
             c.drawRoundRect(cell, r, r, fill);
         }
-        boolean off = it.kind == HomeApps.INPUT && !it.connected
+        boolean off = (it.kind == HomeApps.INPUT || it.kind == HomeApps.BLUETOOTH) && !it.connected
                 || it.kind == HomeApps.HOME_ASSISTANT && it.control != null && !it.control.on();
         int ink = blend(tone(off ? 0xFF8E8E93 : L_INK, off ? 0x6BFFFFFF : 0xF2FFFFFF), INK, f);
         Symbols.draw(getContext(), c, it.symbol, cx, cell.top + cell.height() * 0.4f, 34 * k * s, ink);
@@ -2531,7 +2730,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             String stale = HomeData.staleness(data.pricesAt, 5 * 60_000L);
             staleText = stale.isEmpty() ? Ui.tr("24h change") : Ui.trf("quotes|{ago}", "ago", stale);
             for (int i = 0; i < HomeData.COINS.length; i++) {
-                priceText[i] = HomeData.brl(data.prices[i]);
+                priceText[i] = HomeData.coinPrice(i, data.prices[i]);
                 changeText[i] = HomeData.change(data.changes[i]);
             }
         }
@@ -3007,13 +3206,20 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Without a full reload, "Last opened first" still reads the list again: an app opened from the screensaver in
         // another process (Android 11 to 12L) changed only the file.
         final List<HomeApps.Item> from = !apps && Prefs.shelfRecent() ? shelf : null;
+        // CVTE boards (#577): the firmware's sources arrive a moment after the first lists were built, and the top
+        // button set to an input (Home Settings > Live TV button) is made from them as the drawer is. Read before
+        // the lists are built, so rows that arrive meanwhile are asked for again rather than taken as drawn.
+        final int cvteGen = HomeApps.cvteGeneration();
+        final boolean cvteNew = cvteGen != cvteGenDrawn;
         LOADER.execute(() -> {
-            final List<HomeApps.Item> s = apps ? HomeApps.shelf(c, true) : null;
+            // An input on the shelf follows its device (its name, its icon): the shelf alone is read again for that,
+            // on every return to the home screen too, since the inputs change while it isn't showing.
+            final List<HomeApps.Item> s = apps || HomeApps.shelfInputsChanged(c) ? HomeApps.shelf(c, true) : null;
             final List<HomeApps.Item> recent = from != null ? Recent.order(c, from) : null;
             final List<HomeApps.Item> st = statusList(c);
             final List<HomeApps.Item> d = drawerList(c);
             final List<HomeApps.Item> o = apps ? HomeApps.others(c) : null;
-            final List<HomeApps.Item> top = apps ? HomeApps.topButtons(c) : null;   // they change with Prefs too
+            final List<HomeApps.Item> top = apps || cvteNew ? HomeApps.topButtons(c) : null;   // they change with Prefs too
             // Only read when it's shown: with the picks or the clock, Continue Watching costs nothing.
             final String mode = Prefs.topContent();
             final boolean allowed = WatchNext.allowed(c);
@@ -3027,7 +3233,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 setTopContent(mode, w, allowed);
                 if (s != null && !keepOrder) setShelf(s);
                 else if (s == null && recent != null && shelf == from && !keepOrder) showRecent(recent);
-                if (apps && keepOrder) appsStale = true;
+                if (s != null && keepOrder) appsStale = true;
                 setStatusItems(st);
                 setDrawerItems(d);
                 // [custom] All Apps open (Back brings it back now): the new list goes in too, unless something is in progress
@@ -3035,15 +3241,22 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                     setOthers(o);
                     if (sheetOpen) refreshOpenFolder();   // Back from Downloader (in a folder) comes back to that folder: it follows too
                 } else if (o != null) appsStale = true;   // in the middle of a move, a selection or a menu: next time
+                if (!(cvteNew && keepOrder)) cvteGenDrawn = cvteGen;   // built from these rows (the buttons too)
             });
         });
     }
 
     /** Apps installed, removed or updated (also while another app is open): the next reload reads them again. */
     private final LauncherApps.Callback packages = new LauncherApps.Callback() {
-        @Override public void onPackageAdded(String pkg, UserHandle user) { appsChanged(); }
+        @Override public void onPackageAdded(String pkg, UserHandle user) {
+            HomeMode.packageChanged(getContext(), pkg);   // a package turned back on can come as added
+            appsChanged();
+        }
         @Override public void onPackageRemoved(String pkg, UserHandle user) { appsChanged(); }
-        @Override public void onPackageChanged(String pkg, UserHandle user) { appsChanged(); }
+        @Override public void onPackageChanged(String pkg, UserHandle user) {
+            HomeMode.packageChanged(getContext(), pkg);
+            appsChanged();
+        }
         @Override public void onPackagesAvailable(String[] pkgs, UserHandle user, boolean replacing) { appsChanged(); }
         @Override public void onPackagesUnavailable(String[] pkgs, UserHandle user, boolean replacing) { appsChanged(); }
     };
@@ -3133,6 +3346,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             return;
         }
+        x -= burnX;   // the layers below are drawn that far from their resting places (BurnIn)
+        y -= burnY;
         int z = Z_TOP, hit = topAt(x, y);
         if (hit < 0) {
             z = Z_CARDS;
@@ -3240,6 +3455,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             return;
         }
+        x -= burnX;   // as in hover
+        y -= burnY;
         int hit = topAt(x, y);
         if (hit >= 0) {
             zone = Z_TOP;
@@ -3393,9 +3610,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 // Opens on release, and only if the press happened here: the release of an OK pressed inside another
                 // app opens nothing.
-                // Held (~0.5 s) on a shelf app: move mode; on an app in All Apps: on or off the shelf; on a Continue
-                // Watching card: its menu. A timer, since not every remote repeats a held key, or the long-press repeat,
-                // whichever comes first; the release after a hold opens nothing.
+                // Held (~0.5 s) on a shelf app: move mode; on an app in All Apps: on or off the shelf (with Folders in
+                // All Apps on, its menu, and a folder's); on a Continue Watching card: its menu. A timer, since not
+                // every remote repeats a held key, or the long-press repeat, whichever comes first; the release after
+                // a hold opens nothing.
                 if (down) {
                     if (e.getRepeatCount() == 0) {
                         okDown = true;
@@ -3420,6 +3638,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 // gear (NOTIFICATION) is a Remote Buttons choice (RemoteKeys, first): with Nothing, the key is left alone.
                 // Where the system takes the key first, it never gets here.
                 if (RemoteKeys.HISENSE || RemoteKeys.TCL) return false;
+                if (down && e.getRepeatCount() == 0) HomeApps.open(activity, HomeApps.tvSettings(), this, w / 2, h / 2, 1, 1);
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+                // Philips' Google TV TA7 sends a plain MENU from its Menu button (scan code 139, #522), which nothing on
+                // our home screen answered: there it opens TV Settings. Only here, never through the key service, so
+                // Menu inside other apps stays theirs; on other brands the key is left alone.
+                if (!RemoteKeys.PHILIPS_GTV) return false;
                 if (down && e.getRepeatCount() == 0) HomeApps.open(activity, HomeApps.tvSettings(), this, w / 2, h / 2, 1, 1);
                 return true;
             case KeyEvent.KEYCODE_BACK:
@@ -3692,6 +3917,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             pressHome(it);
             return;
         }
+        if (it.kind == HomeApps.BLUETOOTH) {
+            pressBluetooth(it);
+            return;
+        }
         if (it.kind == HomeApps.ALL_APPS) {
             frostSheet();   // [custom]
             openSheet();
@@ -3718,8 +3947,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         else if (sheetOpen) { returnToSheet = true; returnFolderKey = null; }   // [custom] Back from the app: All Apps as it was
     }
 
-    // MARK: - Holding OK: All Apps puts the app on the shelf or takes it off; on the shelf, the app is lifted to move;
-    // on a Continue Watching card, its menu opens
+    // MARK: - Holding OK: All Apps puts the app on the shelf or takes it off (with Folders in All Apps on, a menu
+    // with that and the folders); on the shelf, the app is lifted to move; on a Continue Watching card, its menu opens
 
     private void hold() {
         if (sheetOpen) {
@@ -3769,23 +3998,22 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         final Context c = getContext().getApplicationContext();
         click.open();
         LOADER.execute(() -> {
-            // On the shelf means shown there: installed and within the limit, as in Settings > Shelf.
+            // On the shelf means shown there: an app that launches or an input the TV lists, within the limit, as
+            // in Settings > Shelf (see ShelfKeys).
             List<String> list = new ArrayList<>(HomeApps.shelfPackages(c));
             PackageManager pm = c.getPackageManager();
-            int max = HomeApps.maxShelf(c), shown = 0;
-            boolean on = false;
-            for (String p : list) {
-                if (shown >= max) break;
-                if (HomeApps.launchIntent(pm, p) == null) continue;
-                shown++;
-                on |= p.equals(it.pkg);
-            }
+            Set<String> launchable = new HashSet<>();
+            List<Folders.Folder> folders = Folders.all();   // [custom] a folder on the shelf holds a place too
+            for (String p : list) if (HomeApps.launchIntent(pm, p) != null || Folders.byKey(folders, p) != null) launchable.add(p);
+            int max = HomeApps.maxShelf(c);
+            List<String> shown = ShelfKeys.resolve(list, launchable, HomeApps.inputKeys(c), max);
+            boolean on = shown.contains(it.pkg);
             final String text;
             list.remove(it.pkg);
             if (on) {
                 text = Ui.trf("Removed from the shelf: {app}", "app", it.label);
             } else {
-                if (shown >= max) {
+                if (shown.size() >= max) {
                     handler.post(() -> showToast(Ui.tr("The shelf is full. Make room in Free My TV Enhanced › Shelf.")));
                     return;
                 }
@@ -4407,7 +4635,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (f == null) return;
         folderItem = it;
         if (!it.key.equals(folderFrostKey)) folderFrosted = false;   // [custom]
-        ScreenBlur.capture(activity, handler, b -> {
+        if (Prefs.folderAnimation()) ScreenBlur.capture(activity, handler, b -> {
             if (b == null) return;
             folderFrostPaint.setShader(screenShader(b));
             Bitmap dim = b.copy(Bitmap.Config.ARGB_8888, true);   // the dim baked in, for around the panel
@@ -4422,6 +4650,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         fillFolder(f);
         folderOpen = true;
         folderAnim.target = 1;
+        if (folderPlain) folderAnim.snap(1);
         menuLayer.setVisibility(VISIBLE);
         menuLayer.invalidate();
         wake();
@@ -4432,6 +4661,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (folderSelecting) endSelecting();   // [custom]
         folderOpen = false;
         folderAnim.target = 0;   // it shrinks back into its tile
+        if (folderPlain) folderAnim.snap(0);
         handler.removeCallbacks(folderHold);
         menuLayer.invalidate();
         wake();
@@ -4442,10 +4672,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** The panel: four apps across, centered, as many rows as it takes (up to the screen). */
     private void layoutFolder() {
         int n = Math.max(1, folderApps.size()), rows = Math.min(3, (n + F_COLUMNS - 1) / F_COLUMNS);
+        folderPlain = !Prefs.folderAnimation();
         int cols = Math.min(F_COLUMNS, n);
         float pw = (cols * GRID_W + (cols - 1) * GRID_GAP + 2 * 60) * k;
         float ph = (110 + rows * GRID_ROW + 30) * k;
-        folderPanel.set((w - pw) / 2f, (h - ph) / 2f, (w + pw) / 2f, (h + ph) / 2f);
+        float top = folderPlain ? (GRID_TOP - 110) * k : (h - ph) / 2f;   // [custom] a page starts where All Apps' grid does
+        folderPanel.set((w - pw) / 2f, top, (w + pw) / 2f, top + ph);
     }
 
     private void folderCell(int i, RectF out) {
@@ -4463,6 +4695,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float v = Math.max(0, folderAnim.value), a = Ui.clamp(v);   // [custom] no undershoot below the tile
         if (a <= 0.002f || folderItem == null) return;
         fill.setShader(null);
+        if (folderPlain) {   // [custom] Folder animation off: All Apps' page with this folder's apps under its name
+            if (sheetFrosted) c.drawRect(screen, sheetFrostPaint);
+            else c.drawColor(0xF21C1C1F);
+            c.drawText(folderItem.label, w / 2f, 124 * k, sheetTitle);
+            for (int i = 0; i < folderApps.size() && i < 3 * F_COLUMNS; i++) {
+                folderCell(i, gridCell);
+                float f = i == folderIndex ? 1 : 0;
+                boolean on = folderSelecting && selected.contains(folderApps.get(i).pkg);
+                drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, 0.08f);
+                if (folderSelecting) drawCheck(c, cell, on);
+                gridLabel.setColor(f > 0 ? 0xFFFFFFFF : 0x99FFFFFF);
+                c.drawText(gridLabelFor(folderApps.get(i)), gridCell.centerX(), gridCell.bottom + 40 * k, gridLabel);
+            }
+            return;
+        }
         if (folderFrosted) {   // [custom] All Apps goes out of focus and dims: one full-screen draw (two choked the slower TV)
             folderBackPaint.setAlpha(Math.round(255 * a));
             c.drawRect(screen, folderBackPaint);
@@ -4590,13 +4837,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     // MARK: - Moving shelf apps and top buttons
 
+    /** What a person can move on the shelf: an app, an input or a folder (all save their place by key, see ShelfKeys). */
+    private static boolean movable(HomeApps.Item it) {
+        return it.pkg != null || it.kind == HomeApps.INPUT || it.kind == HomeApps.LIVE_TV
+                || it.kind == HomeApps.FOLDER;   // [custom]
+    }
+
     private boolean canReorder() {
         if (sheetOpen || menuOpen) return false;
         if (zone == Z_TOP) return topIndex >= 3 && topIndex < 3 + lightButtons.size() && lightButtons.size() > 1;
         // "Last opened first" places the shelf's apps itself
         if (zone != Z_SHELF || shelfIndex >= shelf.size() || shelf.size() < 2 || Prefs.shelfRecent()) return false;
-        HomeApps.Item it = shelf.get(shelfIndex);
-        return it.kind == HomeApps.APP && it.pkg != null;
+        return movable(shelf.get(shelfIndex));
     }
 
     private static String reorderHint() {
@@ -4730,7 +4982,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (appsStale && running) reloadSoon();
             return;
         }
-        for (HomeApps.Item it : shelf) order.add(it.pkg);
+        for (HomeApps.Item it : shelf) order.add(ShelfKeys.stored(it.pkg, it.key));
         final Context c = getContext().getApplicationContext();
         pendingOrderSaves++;
         LOADER.execute(() -> {
@@ -4834,7 +5086,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // MARK: - TalkBack: every reachable item as a virtual node (Spoken). Id = group * 1000 + index + 1.
 
     /** The drawer's weather (0) and quotes (1) cards: read by TalkBack, never focused by the remote. */
-    private static final int GRID = 9, WIDGETS = 8, MENU_ITEMS = 10, RECENT_CARDS = 11;
+    private static final int GRID = 9, WIDGETS = 8, MENU_ITEMS = 10, RECENT_CARDS = 11, WATCH_NOTE = 12;
 
     private boolean recentsOpen() {
         return recents != null && recents.isOpen();   // not while it fades out: TalkBack reads the home screen again
@@ -4864,6 +5116,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = picksMode() ? 0 : 3; i < 3 + lightButtons.size(); i++) out.add(a11yId(Z_TOP, i));
         for (int i = 0; i < Math.min(Recs.MAX_CARDS, cards.size()); i++) out.add(a11yId(Z_CARDS, i));
         if (continueMode()) for (int i = 0; i < watching.size(); i++) out.add(a11yId(Z_WATCH, i));
+        if (continueMode() && spokenWatchNote() != null) out.add(a11yId(WATCH_NOTE, 0));   // the row's note, read as text
         for (int i = shelfFirst; i < Math.min(shelf.size(), shelfFirst + shelfVisible); i++) out.add(a11yId(Z_SHELF, i));
         for (int i = 0; i < drawerItems.size(); i++) out.add(a11yId(Z_DRAWER, i));
         if (drawerOpen && Prefs.weather()) out.add(a11yId(WIDGETS, 0));
@@ -4905,6 +5158,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 return label(shelf, i);
             case Z_DRAWER: return label(drawerItems, i);
             case WIDGETS: return i == 0 ? weatherText() : quotesText();
+            case WATCH_NOTE: {
+                String note = continueMode() ? spokenWatchNote() : null;
+                return note == null ? "" : note;
+            }
             default: return "";
         }
     }
@@ -4952,6 +5209,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 watchRect(i, a11yRect);
                 dy = heroLayer.getTranslationY();
                 break;
+            case WATCH_NOTE: {
+                if (!continueMode() || spokenWatchNote() == null) return false;
+                float top = (watching.isEmpty() ? L_CARDS_TOP + 30 : L_CARDS_TOP + WatchArt.H + 105) * k;
+                a11yRect.set(MARGIN * k, top, CONTENT_R * k, top + (watching.isEmpty() ? 80 : 50) * k);
+                dy = heroLayer.getTranslationY();
+                break;
+            }
             case Z_SHELF:
                 if (i >= tileRects.length) return false;
                 a11yRect.set(tileRects[i]);
@@ -4989,7 +5253,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         if (group == Z_SHELF) {   // TalkBack's long click lifts the app, as holding OK does
             return !reordering && !menuOpen && !sheetOpen && shelf.size() > 1 && i < shelf.size()
-                    && shelf.get(i).kind == HomeApps.APP && shelf.get(i).pkg != null;
+                    && movable(shelf.get(i));
         }
         return group == Z_WATCH && !menuOpen && continueMode() && i < watching.size();
     }
@@ -5104,6 +5368,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static String label(List<HomeApps.Item> list, int i) {
         if (i < 0 || i >= list.size() || list.get(i).label == null) return "";
         HomeApps.Item it = list.get(i);
+        if (it.kind == HomeApps.BLUETOOTH) {
+            return Ui.trf("{name}, {state}", "name", it.label, "state", it.connected ? Ui.tr("Connected") : Ui.tr("Not connected"));
+        }
         if (it.kind == HomeApps.HOME_ASSISTANT && it.control != null && it.control.hasOnOff()) {
             return Ui.trf("{name}, {state}", "name", it.label, "state", it.control.on() ? Ui.tr("On") : Ui.tr("Off"));
         }
@@ -5157,7 +5424,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         String stale = HomeData.staleness(data.pricesAt, 5 * 60_000L);
         s.append(", ").append(stale.isEmpty() ? Ui.tr("24h change") : Ui.trf("quotes|{ago}", "ago", stale)).append('.');
         for (int i : HomeData.active()) {
-            s.append(' ').append(HomeData.coinName(i)).append(' ').append(HomeData.brl(data.prices[i]));
+            s.append(' ').append(HomeData.coinName(i)).append(' ').append(HomeData.coinPrice(i, data.prices[i]));
             if (!Double.isNaN(data.changes[i])) s.append(", ").append(HomeData.change(data.changes[i]));
             s.append('.');
         }
@@ -5178,6 +5445,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             x = topRects[i].right + 4 * k;
         }
         float b = L_BUTTON * k, right = CONTENT_R * k, cy = L_BUTTON_CY * k;
+        smallClockW = smallClockWidth();
+        if (smallClockW > 0) right -= smallClockW + 16 * k;   // the small clock takes the far right
         for (int i = lightButtons.size() - 1; i >= 0; i--) {
             topRects[3 + i].set(right - b, cy - b / 2, right, cy + b / 2);
             right -= b + L_BUTTON_GAP * k;
@@ -5219,7 +5488,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (!picksMode()) {
             // No picks on screen: no cards, and the plain gradient behind, or with the clock your photo if there is one.
             if (!cards.isEmpty()) cards = new ArrayList<>();
-            boolean own = clockMode() && Photos.on(getContext());
+            boolean own = clockMode() && Photos.homeOn(getContext());
             Backdrop b = own ? Photos.backdrop(getContext(), ownReady) : null;
             if (b != null || !own) showBackdrop(b);
             heroDirty = true;
@@ -5241,7 +5510,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             for (int i = 0; i < Math.min(3, other.size()); i++) recs.backdrop(other.get(i));
         }
         // Picks bring their own background; without them (no TMDB key), your photo if there is one.
-        boolean own = !picksOn() && Photos.on(getContext());
+        boolean own = !picksOn() && Photos.homeOn(getContext());
         Backdrop b = own ? Photos.backdrop(getContext(), ownReady)
                 : cards.isEmpty() ? null : recs.backdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
         if (b != null || (cards.isEmpty() && !own)) showBackdrop(b);
@@ -5267,6 +5536,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return !picksMode() && !continueMode();
     }
 
+    /** The small clock at the top right: only where the big clock isn't (Top of the screen on Clock already reads the time there). */
+    private boolean smallClockShowing() {
+        return Prefs.cornerClock() && !clockMode();
+    }
+
+    /** Its width now; 0 while it doesn't show. Measured at layout and on the minute, never while drawing. */
+    private float smallClockWidth() {
+        return smallClockShowing() ? lSmallClock.measureText(clockText) : 0;
+    }
+
     private boolean continueMode() {
         return topMode.equals(Prefs.TOP_CONTINUE);
     }
@@ -5290,7 +5569,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         topMode = mode;
         if (watchArt != null) watchArt.setTall(tallWatch());   // [custom] the tall cards' pictures (the posters) or the wide ones
-        if (modeChanged) closeMenu(false);
+        if (modeChanged) {
+            closeMenu(false);
+            layoutLight();   // the small clock comes and goes with the big one, and the top buttons make room
+        }
         watching = list;
         if (!list.isEmpty() && Recs.hasKey(getContext())) {   // [custom] the badges (a lookup per new title, off this thread)
             WatchInfo.load(getContext(), list, () -> post(() -> {
@@ -5403,8 +5685,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void drawWatchRow(Canvas c) {
         if (watching.isEmpty()) {
             if (!watchLoaded) return;   // not read yet: saying "nothing" now could be wrong
-            String text = watchAllowed ? Ui.tr("Nothing half-watched in your apps.")
-                    : Ui.tr("Missing permission: pick Continue Watching again in Home Settings.");
+            String text = emptyWatchText();
             c.drawText(text, MARGIN * k, (L_CARDS_TOP + 60) * k, lCardMeta);
             return;
         }
@@ -5414,10 +5695,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Cards scrolled past the left margin slide out under this edge instead of leaving a sliver there (the first
         // card's focus growth and shadow still fit).
         c.save();
-        c.clipRect(watchLeftEdge(), 0, w, cwRowActive() ? (cwTop() + ROWS_H) * k : h);   // [custom] the row's layer sits below h
+        c.clipRect(watchLeftEdge(), 0, w + bleed, cwRowActive() ? (cwTop() + ROWS_H) * k : h);   // [custom] the row's layer sits below h
         for (int i = 0; i < watching.size(); i++) if (i != top) drawWatchCard(c, i);
         if (top >= 0) drawWatchCard(c, top);
         c.restore();
+        String note = watchNote();
+        if (note != null) c.drawText(note, MARGIN * k, (L_CARDS_TOP + WatchArt.H + 140) * k, lCardMeta);
     }
 
     private float watchLeftEdge() {
@@ -5449,7 +5732,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** Like a pick's card (same focus, shadow, sheen and rim), with the progress bar on the picture. */
     private void drawWatchCard(Canvas c, int i) {
         watchRect(i, cell);
-        if (cell.left > w || cell.right <= watchLeftEdge()) return;   // scrolled off screen
+        if (cell.left > w + bleed || cell.right <= watchLeftEdge()) return;   // scrolled off screen
         WatchNext.Item it = watching.get(i);
         boolean tallCard = tallWatch();   // [custom]
         float v = watchFocus[i].value, f = Ui.clamp(v), s = 1 + 0.07f * v;   // [custom] the picks' pop (7%, no ring)
@@ -6641,7 +6924,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      */
     private void drawLightCard(Canvas c, int i) {
         RectF base = cardRects[i];
-        if (base.right < 0 || base.left > getWidth()) return;   // slid off screen
+        if (base.right < -bleed || base.left > getWidth() + bleed) return;   // slid off screen
         Recs.Pick p = i < cards.size() ? cards.get(i) : null;
         float v = cardFocus[i].value, f = Ui.clamp(v), s = 1 + (cardHighlight ? 0.07f : 0.05f) * v;   // [custom] highlighted: pops up like a shelf tile, no ring
         float bw = base.width(), bh = base.height(), r0 = 18 * k;
@@ -6797,8 +7080,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             if (transform) c.restore();
         }
+        float cy = L_BUTTON_CY * k;
+        if (smallClockW > 0) c.drawText(clockText, CONTENT_R * k - smallClockW, cy + smallClockCap / 2, lSmallClock);
         if (sleepText.isEmpty()) return;
-        float right = (lightButtons.isEmpty() ? CONTENT_R * k : topRects[3].left) - 28 * k, cy = L_BUTTON_CY * k;
+        // No buttons: the countdown keeps left of the small clock.
+        float right = (lightButtons.isEmpty() ? CONTENT_R * k - smallClockW : topRects[3].left) - 28 * k;
         float tw = lQuote.measureText(sleepText), size = lQuote.getTextSize();
         c.drawText(sleepText, right - tw, cy + Ui.halfCap(lQuote), lQuote);
         Symbols.draw(getContext(), c, "bedtime", right - tw - size * 0.9f, cy, size, lQuote.getColor());

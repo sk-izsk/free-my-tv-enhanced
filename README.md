@@ -33,6 +33,8 @@ uninstalled, and one button brings the factory home screen back.
   itself
 - **Your drawer, your way:** choose which shortcuts and top buttons show, and their order
 - **Performance mode** for slower TVs
+- **Everything in Free My TV 2.0:** Fire TV, Plex sign-in, My Photos, inputs on the shelf, Bluetooth audio, a small
+  clock, burn-in protection, export and import settings; plus a **Folder animation** switch
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another
 
 ## Screenshots
