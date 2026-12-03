@@ -10,6 +10,8 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -161,13 +163,15 @@ public class SettingsActivity extends Activity {
 
     static final class SettingsView extends View implements Choreographer.FrameCallback {
         private static final int MAIN = 0, HOME_CHOICE = 1, HOME_SETTINGS = 2, REMOTE_KEYS = 3, PICKER = 4, SHELF_EDIT = 5,
-                POWER = 6, TMDB_KEY = 7, PICKS = 8, PICK_FROM = 9, WATCH_APPS = 10;
+                POWER = 6, TMDB_KEY = 7, PICKS = 8, PICK_FROM = 9, WATCH_APPS = 10, ABOUT = 11;
         private static final float LIST_ROW_H = 68, LIST_ROW_GAP = 6;
         private static final int PICK_VISIBLE = 9;
-        private static final float LIST_X = 1000, LIST_R = 1824, LIST_TOP = 186, ROW_GAP = 8, CHOICE_H = 104;
+        // [custom] The glass panel on the right (DX…DR, DT…DB on the 1920 × 1080 grid), as Weatherglass TV's settings: the rows sit inside it.
+        private static final float DX = 1020, DR = 1890, DT = 36, DB = 1044, RADIUS = 44;
+        private static final float LIST_X = 1046, LIST_R = 1864, LIST_TOP = 166, ROW_GAP = 8, CHOICE_H = 104;
         // The main menu: nine rows, then the comparison, the picks (with the Watchmode credit) and two notices, all on
         // one 1080 px screen: the rows share the 462 px that seven took.
-        private static final float MAIN_TOP = 140, ROW_H = 47.33f, MAIN_GAP = 4;
+        private static final float MAIN_TOP = 186, ROW_H = 62, MAIN_GAP = 4;
         private static final int AMBER = 0xFFFFC266, INK = 0xFF1C1C1E;
 
         private final SettingsActivity activity;
@@ -245,7 +249,7 @@ public class SettingsActivity extends Activity {
         private final boolean phone;   // installed on a phone: the settings say where it goes (HomeMode.phone)
         private int w, h;
         private float k = 1;
-        private Paint title, subtitle, version, rowLabel, rowValue, rowSub, header, cellLabel, cellValue, warn, spinner, white, shadow;
+        private Paint heading, glass, sheenPaint, rim, scrim, title, subtitle, version, rowLabel, rowValue, rowSub, header, cellLabel, cellValue, warn, spinner, white, shadow;
         private TextPaint notice, rowValueFit;
 
         private final Runnable poll = new Runnable() {
@@ -349,7 +353,7 @@ public class SettingsActivity extends Activity {
                     }
                     String[] names = {Ui.tr("Screensaver, preview"), Ui.tr("Home Settings"),
                             Ui.tr("Shelf"), Ui.tr("Top Buttons"), Ui.tr("Inputs"), Ui.tr("Remote Buttons"),
-                            Ui.tr("Sleep Timer"), Ui.tr("TV Settings")};
+                            Ui.tr("Sleep Timer"), Ui.tr("TV Settings"), Ui.tr("About")};
                     return row - 1 < names.length ? names[row - 1] : "";
                 }
                 case HOME_CHOICE: {
@@ -424,7 +428,7 @@ public class SettingsActivity extends Activity {
         private RectF rowBox(int row) {
             float top, height;
             if (screen == MAIN) {
-                top = MAIN_TOP + row * (ROW_H + MAIN_GAP);
+                top = MAIN_TOP + row * (ROW_H + MAIN_GAP) + (row == 9 ? 12 : 0);
                 height = ROW_H;
             } else if (screen == HOME_CHOICE) {
                 top = LIST_TOP + 20 + row * (CHOICE_H + ROW_GAP);
@@ -509,6 +513,19 @@ public class SettingsActivity extends Activity {
             white.setColor(0xFFF5F5F7);
             shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
             shadow.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
+            heading = Ui.text(Ui.displaySemibold, 40 * k, 0xFFFFFFFF);
+            // [custom] The panel's glass, as Weatherglass TV's (and TV Status's): night glass, the light on its top edge, a rim.
+            glass = new Paint(Paint.ANTI_ALIAS_FLAG);
+            glass.setColor(0x9E0B0B0D);
+            sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sheenPaint.setShader(new LinearGradient(0, DT * k, 0, (DT + 220) * k, 0x1FFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            rim.setStyle(Paint.Style.STROKE);
+            rim.setStrokeWidth(Math.max(1, 1.5f * k));
+            rim.setShader(new LinearGradient(0, DT * k, 0, DB * k, 0x52FFFFFF, 0x14FFFFFF, Shader.TileMode.CLAMP));
+            scrim = new Paint();
+            scrim.setShader(new LinearGradient(0, 0, DX * k, 0, 0x1A000000, 0x66000000, Shader.TileMode.CLAMP));
+            for (String icon : ICONS) if (icon != null) Symbols.warm(getContext(), icon, 30 * k);
             keyHeading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             keyUrl = Ui.text(Ui.medium, 27 * k, 0xF2FFFFFF);
             qrPaint = new Paint();   // no filtering: each module stays a sharp square
@@ -564,7 +581,8 @@ public class SettingsActivity extends Activity {
 
         private int rowCount() {
             switch (screen) {
-                case MAIN: return 9;
+                case MAIN: return 10;
+                case ABOUT: return 0;
                 case HOME_CHOICE: return 2;
                 case HOME_SETTINGS: return Math.min(SETTINGS_VISIBLE, settingLabels().length);
                 case PICKER: return Math.min(PICK_VISIBLE, pickLabels.size());
@@ -601,21 +619,136 @@ public class SettingsActivity extends Activity {
                 scene.advance(skySeconds);
             }
             scene.drawBackground(c);
-
-            // On the left: big symbol, title, description.
-            float cx = 500 * k;
-            Symbols.draw(getContext(), c, "sparkles", cx, 400 * k, 150 * k, 0xEBFFFFFF);
-            // [custom] the owner's name for this copy, and its author, under it (ENHANCED.md)
-            c.drawText("Free My TV Enhanced", cx, 612 * k, title);
-            c.drawText("By iZsk", cx, 652 * k, subtitle);
-            c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 696 * k, subtitle);
-            c.drawText(versionName(getContext()), cx, 740 * k, version);
+            drawPanel(c);
+            if (screen == MAIN) drawHeading(c, null);
 
             if (screen == MAIN) drawMain(c, seconds); else if (screen == HOME_CHOICE) drawChoice(c); else if (screen == PICKER) drawPicker(c); else if (screen == SHELF_EDIT) drawShelfEditor(c);
             else if (screen == TMDB_KEY) drawKey(c);
             else if (screen == PICK_FROM) drawServices(c);
             else if (screen == WATCH_APPS) drawWatchApps(c);
+            else if (screen == ABOUT) drawAbout(c);
             else drawList(c);
+            drawScrollbar(c);
+        }
+
+        // MARK: - [custom] The glass panel (Weatherglass TV's settings look)
+
+        /** The main rows' symbols (About has none: drawInfo). */
+        private static final String[] ICONS = {"home", "bedtime", "settings", "apps", "smart_button", "hdmi", "gamepad", "clear_night", "tv_settings"};
+        private final RectF panel = new RectF();
+        private final Shadows shadows = new Shadows();
+
+        private void drawPanel(Canvas c) {
+            c.drawRect(0, 0, w, h, scrim);
+            panel.set(DX * k, DT * k, DR * k, DB * k);
+            float r = RADIUS * k;
+            tmp.set(panel);
+            tmp.offset(-14 * k, 10 * k);
+            shadow.setColor(Ui.alpha(0xFF000000, 0.45f));
+            shadows.draw(c, tmp, r, 22 * k, shadow);   // cached: a blur per frame is slow on Android 11
+            c.drawRoundRect(panel, r, r, glass);
+            c.drawRoundRect(panel, r, r, sheenPaint);
+            c.drawRoundRect(panel, r, r, rim);
+        }
+
+        /** The title: "Settings" on the first page; inside, a round back arrow and the page's name. */
+        private void drawHeading(Canvas c, String text) {
+            float cy = 106 * k;
+            if (text == null) {
+                c.drawText(Ui.tr("Settings"), (LIST_X + 14) * k, cy + Ui.halfCap(heading), heading);
+                version.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(installed, (LIST_R - 14) * k, cy + Ui.halfCap(version), version);
+                version.setTextAlign(Paint.Align.CENTER);
+                return;
+            }
+            float bx = (LIST_X + 30) * k;
+            glass.setColor(0x1FFFFFFF);
+            c.drawCircle(bx, cy, 26 * k, glass);
+            glass.setColor(0x9E0B0B0D);
+            c.save();
+            c.scale(-1, 1, bx, cy);
+            Symbols.draw(getContext(), c, "chevron_right", bx, cy, 22 * k, 0xFFFFFFFF);
+            c.restore();
+            c.drawText(TextUtils.ellipsize(text, new TextPaint(heading), (LIST_R - LIST_X - 100) * k, TextUtils.TruncateAt.END).toString(),
+                    (LIST_X + 76) * k, cy + Ui.halfCap(heading), heading);
+        }
+
+        /** A list longer than its window shows where it is: a thin track at the panel's right, with a thumb. */
+        private void drawScrollbar(Canvas c) {
+            int total = scrolling() ? listSize() : 0, rows = rowCount();
+            if (total <= rows || rows == 0) return;
+            float top = (LIST_TOP + 20) * k, track = rows * (LIST_ROW_H + LIST_ROW_GAP) * k - LIST_ROW_GAP * k;
+            float x = (LIST_R + 14) * k, wd = 4 * k;
+            glass.setColor(0x24FFFFFF);
+            tmp.set(x, top, x + wd, top + track);
+            c.drawRoundRect(tmp, wd / 2, wd / 2, glass);
+            float th = Math.max(36 * k, track * rows / total);
+            float ty = top + (track - th) * pickScroll / Math.max(1, total - rows);
+            glass.setColor(0x99FFFFFF);
+            tmp.set(x, ty, x + wd, ty + th);
+            c.drawRoundRect(tmp, wd / 2, wd / 2, glass);
+            glass.setColor(0x9E0B0B0D);
+        }
+
+        /** About: the name, its author, the version, and what used to sit under the main rows (comparison, picks, notices). */
+        private void drawAbout(Canvas c) {
+            drawHeading(c, Ui.tr("About"));
+            float cx = (DX + DR) / 2f * k;
+            Symbols.draw(getContext(), c, "sparkles", cx, 236 * k, 90 * k, 0xEBFFFFFF);
+            title.setTextSize(44 * k);
+            c.drawText("Free My TV Enhanced", cx, 336 * k, title);
+            c.drawText("By iZsk", cx, 378 * k, subtitle);
+            c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 416 * k, subtitle);
+            c.drawText(versionName(getContext()), cx, 454 * k, version);
+            float y = drawComparison(c, 530 * k);
+            y = drawRecs(c, y + 26 * k);
+            drawNotices(c, y + 40 * k);
+        }
+
+        private String rowIcon(int r) {
+            if (r <= GROUP_MARK) {
+                String[] g = {"sparkles", "home", "bedtime", "play", "partly_cloudy_day", "gamepad", "toggle"};
+                int at = GROUP_MARK - r;
+                return at >= 0 && at < g.length ? g[at] : "settings";
+            }
+            if (r >= COIN_ROWS && r < fontRow()) return "bitcoin";
+            if (r == HOME_ROW) return "lightbulb";
+            if (r == fontRow()) return "settings";
+            if (r == shortcutsRow()) return "smart_button";
+            if (r == statusKeyRow()) return "tv_settings";
+            if (r == keyRow() || r == watchmodeRow()) return "toggle";
+            if (r == updatesRow()) return "sync";
+            switch (r) {
+                case 0: return "accessibility";
+                case 1: return "snowflake";
+                case 2: return "sparkles";
+                case CLOCK_ROW: return "sunrise";
+                case PHOTOS_ROW: return "partly_cloudy_day";
+                case 5: return "speaker";
+                case TOP_ROW: return "smart_button";
+                case PICKS_ROW: case PLAYING_ROW: return "play";
+                case WATCH_ROW: case RECENTS_ROW: return "recents";
+                case SAVER_ROW: return "tv";
+                case ANDROID_APPS_ROW: return "apps";
+                case STATUS_ICONS_ROW: return "wifi";
+                case POWER_ON_ROW: return "bolt";
+                case LIVE_BUTTON_ROW: return "live_tv";
+                case WEATHER_ROW: return "cloud";
+                case CITY_ROW: return "sunny";
+                case FORECAST_ROW: return "partly_cloudy_day";
+                case QUOTES_ROW: return "bell";
+                default: return "settings";
+            }
+        }
+
+        /** A list row's symbol: its group's or setting's on Home Settings, one per screen elsewhere. */
+        private String listIcon(int position) {
+            switch (screen) {
+                case REMOTE_KEYS: return "gamepad";
+                case POWER: return "bedtime";
+                case PICKS: return "play";
+                default: return rowIcon(rowOf(position));
+            }
         }
 
         private void drawMain(Canvas c, float seconds) {
@@ -624,63 +757,79 @@ public class SettingsActivity extends Activity {
             String mode = freeActive() ? "Free My TV Enhanced" : Ui.tr("Original");
             String[] labels = {Ui.tr("Home Screen"), Ui.tr("Screensaver"),
                     Ui.tr("Home Settings"), Ui.tr("Shelf"), Ui.tr("Top Buttons"), Ui.tr("Inputs"),
-                    Ui.tr("Remote Buttons"), Ui.tr("Sleep Timer"), Ui.tr("TV Settings")};
-            String[] values = {working ? "" : mode, Ui.tr("Preview"), "", "", "", "", "", "", ""};
+                    Ui.tr("Remote Buttons"), Ui.tr("Sleep Timer"), Ui.tr("TV Settings"), Ui.tr("About")};
+            String[] values = {working ? "" : mode, Ui.tr("Preview"), "", "", "", "", "", "", "", ""};
             for (int i = 0; i < labels.length; i++) {
-                float y = (MAIN_TOP + i * (ROW_H + MAIN_GAP)) * k;
+                float y = (MAIN_TOP + i * (ROW_H + MAIN_GAP) + (i == labels.length - 1 ? 12 : 0)) * k;
+                if (i == labels.length - 1) {   // a hairline sets About apart at the bottom
+                    glass.setColor(0x1FFFFFFF);
+                    c.drawRect((LIST_X + 24) * k, y - 8 * k, (LIST_R - 24) * k, y - 7 * k, glass);
+                    glass.setColor(0x9E0B0B0D);
+                }
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + ROW_H * k);
                 float f = drawRowBackground(c, i);
                 boolean off = unavailable(i) != null;
                 int ink = off ? blend(0x73FFFFFF, 0x731C1C1E, f) : blend(0xF2FFFFFF, INK, f);
+                float cy = rowRect.centerY(), ix = rowRect.left + 39 * k;
+                if (i < ICONS.length) Symbols.draw(getContext(), c, ICONS[i], ix, cy, 30 * k, ink);
+                else drawInfo(c, ix, cy, ink);
                 rowLabel.setColor(ink);
-                float base = rowRect.centerY() + Ui.halfCap(rowLabel);
-                c.drawText(labels[i], rowRect.left + 30 * k, base, rowLabel);
+                float base = cy + Ui.halfCap(rowLabel);
+                c.drawText(labels[i], rowRect.left + 76 * k, base, rowLabel);
                 float right = rowRect.right - 30 * k;
                 if (off) {
                     rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
                     c.drawText(Ui.tr("Unavailable"), right, base, rowValue);
                 } else if (i >= 2) {
                     float cw = Symbols.width(getContext(), "chevron_right", 22 * k);
-                    Symbols.draw(getContext(), c, "chevron_right", right - cw / 2, rowRect.centerY(), 22 * k, blend(0x66FFFFFF, 0x991C1C1E, f));
+                    Symbols.draw(getContext(), c, "chevron_right", right - cw / 2, cy, 22 * k, blend(0x66FFFFFF, 0x991C1C1E, f));
                 } else if (i == 0 && working) {
                     // Switching: the current step in place of the value, with the spinning arc.
                     String text = busyText.isEmpty() ? Ui.tr("Starting…") : busyText;
                     rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
-                    String shown = TextUtils.ellipsize(text, new TextPaint(rowValue), 470 * k, TextUtils.TruncateAt.END).toString();
+                    String shown = TextUtils.ellipsize(text, new TextPaint(rowValue), 330 * k, TextUtils.TruncateAt.END).toString();
                     c.drawText(shown, right, base, rowValue);
                     float sx = right - rowValue.measureText(shown) - 26 * k;
                     spinner.setColor(blend(0xFFFFFFFF, INK, f));
-                    Ui.spinner(c, sx, rowRect.centerY(), 12 * k, seconds * 1.3f, spinner);
+                    Ui.spinner(c, sx, cy, 12 * k, seconds * 1.3f, spinner);
                 } else {
                     rowValue.setColor(blend(0x8CFFFFFF, 0x8C1C1C1E, f));
-                    c.drawText(values[i], right, base, rowValue);
+                    c.drawText(TextUtils.ellipsize(values[i], new TextPaint(rowValue), 330 * k, TextUtils.TruncateAt.END).toString(), right, base, rowValue);
                 }
             }
 
-            float y = (MAIN_TOP + labels.length * (ROW_H + MAIN_GAP) + 20) * k;
+            // Under the rows: what the TV is asking for while it switches, or what went wrong.
+            float y = (MAIN_TOP + labels.length * (ROW_H + MAIN_GAP) + 50) * k;
             String error = phone ? HomeMode.phoneText() : stalled ? stalledText() : state.optString("error");
             if (working && busyText.equals(Ui.tr("Accept “Allow USB debugging?” on the TV (tick “Always allow”)."))) {
-                c.drawText(Ui.tr("On the TV: tick “Always allow” and press OK."),
-                        LIST_X * k + 30 * k, y, warn);
-                y += 46 * k;
+                c.drawText(Ui.tr("On the TV: tick “Always allow” and press OK."), (LIST_X + 30) * k, y, warn);
             } else if (!working && !error.isEmpty()) {
                 // The whole message, on up to five lines: some say what to do (the Wi-Fi one, #14). A stalled switch's
                 // ends with a command, which must never be cut: eight there.
-                int width = Math.round(760 * k);
+                int width = Math.round(740 * k);
                 if (errorLayout == null || !error.equals(errorShown) || errorLayout.getWidth() != width) {
                     errorShown = error;
                     errorLayout = StaticLayout.Builder.obtain(error, 0, error.length(), new TextPaint(warn), width)
                             .setMaxLines(stalled ? 8 : 5).setEllipsize(TextUtils.TruncateAt.END).build();
                 }
                 c.save();
-                c.translate(LIST_X * k + 30 * k, y - errorLayout.getLineBaseline(0));
+                c.translate((LIST_X + 30) * k, y - errorLayout.getLineBaseline(0));
                 errorLayout.draw(c);
                 c.restore();
-                y += errorLayout.getLineBaseline(errorLayout.getLineCount() - 1) - errorLayout.getLineBaseline(0) + 46 * k;
             }
-            y = drawComparison(c, y);
-            y = drawRecs(c, y + 26 * k);
-            drawNotices(c, y + 40 * k);
+        }
+
+        /** The About symbol (an "i" in a circle), drawn: the symbol set has none. */
+        private void drawInfo(Canvas c, float cx, float cy, int color) {
+            tmp.set(cx - 12 * k, cy - 12 * k, cx + 12 * k, cy + 12 * k);
+            glass.setStyle(Paint.Style.STROKE);
+            glass.setStrokeWidth(2.4f * k);
+            glass.setColor(color);
+            c.drawCircle(cx, cy, 12 * k, glass);
+            c.drawLine(cx, cy - 1 * k, cx, cy + 6 * k, glass);
+            glass.setStyle(Paint.Style.FILL);
+            c.drawCircle(cx, cy - 5.5f * k, 1.8f * k, glass);
+            glass.setColor(0x9E0B0B0D);
         }
 
         /** Home screen picks: status, and the credit TMDB asks for. */
@@ -774,8 +923,7 @@ public class SettingsActivity extends Activity {
 
         /** Home screen choice: Free My TV or the original, with a check on the one in use. */
         private void drawChoice(Canvas c) {
-            Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
-            c.drawText(Ui.tr("Home Screen"), LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
+            drawHeading(c, Ui.tr("Home Screen"));
             String free = Capabilities.screensaver(getContext()) ? Ui.tr("No ads, with the new screensaver") : Ui.tr("No ads");
             String[][] options = {{"Free My TV Enhanced", free},
                     {Ui.tr("Original"), Ui.tr("The TV's factory home screen")}};
@@ -1005,7 +1153,7 @@ public class SettingsActivity extends Activity {
                             } else {
                                 focus = screen == HOME_SETTINGS ? 2 : screen == SHELF_EDIT
                                         ? (editingTop ? 4 : editingInputs ? 5 : 3)
-                                        : screen == REMOTE_KEYS ? 6 : screen == POWER ? 7 : 0;
+                                        : screen == REMOTE_KEYS ? 6 : screen == POWER ? 7 : screen == ABOUT ? 9 : 0;
                                 screen = MAIN;
                             }
                         }
@@ -2119,7 +2267,7 @@ public class SettingsActivity extends Activity {
         /** The rows, the code with the steps beside it, the address under it for a phone without a camera, and the status. */
         private void drawKey(Canvas c) {
             float x = LIST_X * k + 30 * k, pitch = LIST_ROW_H + LIST_ROW_GAP;
-            c.drawText(keyWatchmode ? Ui.tr("Watchmode key") : Ui.tr("TMDB key"), x, (LIST_TOP - 24) * k, keyHeading);
+            drawHeading(c, keyWatchmode ? Ui.tr("Watchmode key") : Ui.tr("TMDB key"));
             int rows = rowCount();
             for (int i = 0; i < rows; i++) {
                 float y = (LIST_TOP + 20 + i * pitch) * k;
@@ -2384,9 +2532,7 @@ public class SettingsActivity extends Activity {
         }
 
         private void drawWatchApps(Canvas c) {
-            Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
-            c.drawText(Ui.tr("Continue Watching apps"),
-                    LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
+            drawHeading(c, Ui.tr("Continue Watching apps"));
             Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             if (watchApps == null || watchApps.isEmpty() && watchHiddenCount == 0) {
                 c.drawText(watchApps == null ? Ui.tr("Looking for the apps…")
@@ -2585,10 +2731,8 @@ public class SettingsActivity extends Activity {
         }
 
         private void drawShelfEditor(Canvas c) {
-            Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
-            c.drawText(editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : editingShortcuts ? Ui.tr("Shortcuts") : editingOpenWith ? Ui.tr("Open picks with")
-                    : editingGenres ? (genreRowsMode ? Ui.tr("Genre rows") : Ui.tr("Your taste")) : Ui.tr("Shelf"),   // [custom] Open picks with, Your taste, Genre rows
-                    LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
+            drawHeading(c, editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : editingShortcuts ? Ui.tr("Shortcuts") : editingOpenWith ? Ui.tr("Open picks with")
+                    : editingGenres ? (genreRowsMode ? Ui.tr("Genre rows") : Ui.tr("Your taste")) : Ui.tr("Shelf"));   // [custom] Open picks with, Your taste, Genre rows
             int rows = rowCount();
             boolean locked = shelfOrderLocked();
             for (int i = 0; i < rows; i++) {
@@ -2675,14 +2819,13 @@ public class SettingsActivity extends Activity {
 
         /** A long list (the apps): nine rows at a time, the one in use checked. */
         private void drawPicker(Canvas c) {
-            Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
                     : pickFor == PICK_FONT ? Ui.tr("Font")   // [custom]
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
-            c.drawText(title, LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
+            drawHeading(c, title);
             int rows = rowCount();
             for (int i = 0; i < rows; i++) {
                 int at = pickScroll + i;
@@ -2723,8 +2866,7 @@ public class SettingsActivity extends Activity {
 
         /** Picks from: one row per streaming service on the TV, On or Off. */
         private void drawServices(Canvas c) {
-            Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
-            c.drawText(Ui.tr("Picks from"), LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
+            drawHeading(c, Ui.tr("Picks from"));
             int rows = Math.min(PICK_VISIBLE, services.size());
             for (int i = 0; i < rows; i++) {
                 float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
@@ -2748,9 +2890,7 @@ public class SettingsActivity extends Activity {
             boolean keys = screen == REMOTE_KEYS;
             String[] labels = listLabels();
             String[] values = listValues();
-            Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
-            c.drawText(keys ? Ui.tr("Remote Buttons") : screen == POWER ? Ui.tr("Sleep Timer") : screen == PICKS ? Ui.tr("Picks") : group >= 0 ? groupName(group) : Ui.tr("Home Settings"),
-                    LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
+            drawHeading(c, keys ? Ui.tr("Remote Buttons") : screen == POWER ? Ui.tr("Sleep Timer") : screen == PICKS ? Ui.tr("Picks") : group >= 0 ? groupName(group) : Ui.tr("Home Settings"));
             float pitch = LIST_ROW_H + LIST_ROW_GAP;
             int rows = keys ? labels.length : rowCount(), from = keys ? 0 : pickScroll;
             for (int i = 0; i < rows; i++) {
@@ -2765,7 +2905,9 @@ public class SettingsActivity extends Activity {
                 if (watchOff) rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
                 if (locked || watchOff) rowLabel.setColor(blend(0x73FFFFFF, 0x731C1C1E, f));
                 float base = rowRect.centerY() + Ui.halfCap(rowLabel);
-                c.drawText(labels[from + i], rowRect.left + 30 * k, base, rowLabel);
+                float lx = rowRect.left + 76 * k;   // [custom] after the row's symbol
+                Symbols.draw(getContext(), c, listIcon(from + i), rowRect.left + 39 * k, rowRect.centerY(), 30 * k, rowLabel.getColor());
+                c.drawText(labels[from + i], lx, base, rowLabel);
                 float right = rowRect.right - 30 * k;
                 if (!keys && !locked && watchRow) {
                     float cw = Symbols.width(getContext(), "chevron_right", 22 * k);
@@ -2774,7 +2916,7 @@ public class SettingsActivity extends Activity {
                     right -= cw + 16 * k;
                 }
                 // A long value (an update that failed, a city) stops short of its label.
-                float room = right - rowRect.left - 70 * k - rowLabel.measureText(labels[from + i]);
+                float room = right - lx - 40 * k - rowLabel.measureText(labels[from + i]);
                 c.drawText(TextUtils.ellipsize(values[from + i], rowValueFit, room, TextUtils.TruncateAt.END).toString(),
                         right, base, rowValue);
             }
@@ -2820,6 +2962,7 @@ public class SettingsActivity extends Activity {
 
         private void activate() {
             Context c = getContext();
+            if (screen == ABOUT) return;
             if (tellWhy()) return;
             if (screen == HOME_CHOICE) {
                 boolean wantFree = focus == 0;
@@ -2959,6 +3102,9 @@ public class SettingsActivity extends Activity {
             } else if (focus == 7) {
                 pickScroll = 0;
                 screen = POWER;
+                focus = 0;
+            } else if (focus == 9) {
+                screen = ABOUT;
                 focus = 0;
             } else {
                 // As the drawer's TV Settings: where nothing answers the standard request (an HY300 Pro+ in Free My TV

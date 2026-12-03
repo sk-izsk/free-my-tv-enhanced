@@ -36,6 +36,7 @@ on Free My TV*.
 | **Dialogs like TV Status** | Changed | The menu that opens on OK or a long OK on a pick or card (Open with, hide, rate, app menus) is drawn like TV Status: dark glass panel, white focus row with a soft shadow |
 | **Font** | New | Home Settings → *Font*: Default (Inter), Comic Neue (handwritten look) or JetBrains Mono (code). Bundled in the app (about 1 MB), no download; it changes this app's own text only, never other apps' |
 | **Home Settings in groups** | Changed | The 29 rows are seven groups (Look & feel, Home screen, Photos & screensaver, Picks & watching, Widgets, Remote & TV, Keys) and Updates, last. OK opens a group, Back returns to the list; every row works as before |
+| **Settings as a glass panel** | Changed | Settings is a translucent panel on the right (the look of Weatherglass TV's settings and of TV Status): a symbol on every row, the groups and their rows with their own symbols, a thin scroll bar on long lists, and *About* at the bottom (name, author, version, the comparison, picks status and notices that sat under the rows) |
 | **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out |
 
 ![Home screen with badges](screenshots/home-badges.jpg)
@@ -150,6 +151,7 @@ English text for the rest (the app already shows English for a missing key).
 | Pick and card dialogs | Press OK, then hold OK, on a pick, a Continue Watching card and a genre card | The dialog is dark glass with a white focus row, in light and dark mode; hide is red; Back closes it |
 | Font | Home Settings → *Font*, OK opens a list (Default, Comic Neue, JetBrains Mono), OK picks one, Back returns; go Home | The home screen, settings and TV Status redraw in the new font; *Default* brings Inter back; no text is cut off in a card title or the shelf (JetBrains Mono is wide). `./perf-check.sh <IP>` the same before and after |
 | Home Settings groups | Open Home Settings, open each group, change one row in each (a toggle, Font, City, a key screen), Back out | The list shows seven groups and *Updates*; every row of every group is where the table above says; coming back from a picker or a key screen lands on the same group and row; Updates shows its value on the top list |
+| Settings panel | Open Settings; go down to *About* and open it; open Home Settings and a long group; Back out of each | The panel keeps its size on every page; each row has a symbol; a list longer than the window shows a scroll bar and moves it; About shows the name, version, comparison, picks and notices; the home screen's perf is unchanged (`./perf-check.sh <IP>` before and after) |
 | Settings survive | Install over the old build | Folders, shelf order and Home Settings are still there |
 
 **3. Performance** (`perf-check.sh`): a feature must not make the home screen slower. If it does, find the reason (the same run with the feature on and off, then the code it adds to the draw path), then offer an alternative that keeps the numbers the same or better, and measure that too: a slower build is not shipped. It presses the same keys every run
