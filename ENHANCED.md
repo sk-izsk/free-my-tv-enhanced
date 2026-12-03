@@ -37,16 +37,18 @@ on Free My TV*.
 | **Font** | New | Home Settings → *Font*: Default (Inter), Comic Neue (handwritten look) or JetBrains Mono (code). Bundled in the app (about 1 MB), no download; it changes this app's own text only, never other apps' |
 | **Home Settings in groups** | Changed | The 29 rows are seven groups (Look & feel, Home screen, Photos & screensaver, Picks & watching, Widgets, Remote & TV, Keys) and Updates, last. OK opens a group, Back returns to the list; every row works as before |
 | **Settings as a glass panel** | Changed | Settings is a fixed-size translucent panel on the right, over the home screen (blurred inside the panel when opened from the gear or a shelf item; the look of Weatherglass TV's settings and of TV Status): a symbol on every row, the groups and their rows with their own symbols, a thin scroll bar on long lists, and *About* at the bottom (name, author, version, the comparison, picks status and notices that sat under the rows) |
-| **Glass everywhere** | Changed | TV Status is the same size and place as Settings, with a symbol on every section and row, the soft shadow and the home screen blurred behind it when opened on the home screen, from a button or the remote (plain glass over another app). The card dialogs (where to open a pick, held-OK menus) blur the screen behind them the same way |
-| **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out |
+| **Glass everywhere** | Changed | TV Status is the same size and place as Settings, with a symbol on every section and row, the soft shadow and the home screen blurred behind it when opened on the home screen, from a button or the remote (plain glass over another app). The card dialogs (where to open a pick, held-OK menus) blur the screen behind them the same way. All Apps shows the screen it was opened from, blurred, and an open folder's panel shows All Apps blurred (the dark sheet and solid panel when there was nothing to copy, such as All Apps asked for from inside another app the first time). A folder opens the Apple TV way: All Apps blurs as the panel grows from the tile, and the preview's four apps fly to their places |
+| **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out. A check **every 4 hours** (switch under Home Settings → *Updates*, on by default) and an **orange dot** on the Settings button, the *Home Settings* row and the *Updates* row when something newer is out |
 
 ![Home screen with badges](screenshots/home-badges.jpg)
 
-| TV Status | Folders | Select several |
+| Settings | TV Status | Folders |
 |---|---|---|
-| ![TV Status](screenshots/tv-status.jpg) | ![Folders](screenshots/all-apps-folders.jpg) | ![Select several](screenshots/select-several.jpg) |
-| **Add to folder** | **Shortcuts** | **Settings** |
-| ![Add to folder](screenshots/add-to-folder.jpg) | ![Shortcuts](screenshots/shortcuts.jpg) | ![Home Settings](screenshots/home-settings.jpg) |
+| ![Settings](screenshots/settings-panel.jpg) | ![TV Status](screenshots/tv-status.jpg) | ![Folders](screenshots/all-apps-folders.jpg) |
+| **Select several** | **App menu** | **Font** |
+| ![Select several](screenshots/select-several.jpg) | ![App menu](screenshots/app-menu.jpg) | ![Font](screenshots/font.jpg) |
+| **Home Settings** | **Picks** | **All Apps** |
+| ![Home Settings](screenshots/home-settings.jpg) | ![Picks settings](screenshots/picks-settings.jpg) | ![All Apps](screenshots/all-apps.jpg) |
 
 Every change to an original file carries a `[custom]` comment, so merging the original's updates stays easy.
 
@@ -89,7 +91,7 @@ or *Watchmode key*, with a QR code for your phone).
 - Enhanced's version (`versionName` in `app/AndroidManifest.xml`) is its own: 1.0.0, then 1.0.1 for fixes, 1.1.0
   for new features. `versionCode` starts at 100 and goes up by one with every release. `Updates.BASED_ON` notes the
   Free My TV release last merged (never shown; it only tells when the original has a newer one).
-- *Home Settings → Updates* checks this repository's releases (tag `v1.0.0` and so on), and also says when Free My TV
+- *Home Settings → Updates* (and a check every 4 hours, switchable there) checks this repository's releases (tag `v1.0.0` and so on), and also says when Free My TV
   has a newer release than the one merged.
 - A weekly GitHub workflow (`.github/workflows/upstream-watch.yml`) fails, and GitHub emails
   the owner, when Free My TV publishes a release newer than `BASED_ON`, so its updates aren't missed.
@@ -142,6 +144,7 @@ English text for the rest (the app already shows English for a missing key).
 | Back to the folder | Open an app from a folder (or All Apps), press Back | All Apps with that folder open (or All Apps as it was); Home starts at the top |
 | Uninstall | Hold OK on an app you installed, *Uninstall*; also from Select several | A window names the app and says its data goes; Cancel is selected; *Uninstall* removes it and the folder lets go of it. System apps have no *Uninstall* row |
 | TV Status | Drawer → Shortcuts → TV Status | The panel opens, dark at night and grey glass by day; ▲ ▼ move through the five rows; *Free memory* and *Clear caches* show how much they freed in their row; *Reboot TV* asks for a second OK; *Performance mode* says On or Off; opened with the remote on the home screen, it is blurred the same as from the on-screen button |
+| All Apps glass | Open All Apps from the top button, open a folder, move about; open an app from the folder and press Back | All Apps shows the home screen blurred, the folder's panel shows All Apps blurred, titles stay readable by day and night; opening a folder blurs All Apps gradually and the tile's four small apps fly to their places and grow; Back sends them into the tile again with no jump at the end; after Back both are still blurred. `./perf-check.sh <IP>` the same before and after |
 | Home Settings | Open it | Language, Top of the screen, Picks, Continue Watching apps and the rest are all there and change values |
 | Screensaver | Home Settings → Screensaver → Preview | Each picture slowly zooms in and pans; the next one fades in; in the corner the date, the weather and under it *H:12°  L:5°* in grey, then the clock |
 | Screensaver chooser | Home Settings → *Watch from the screensaver* On, start the screensaver (*Preview*), press OK | The chooser opens over the picture (the Open picks with apps, then Cancel); Up/Down move, OK opens, Back closes it and the pictures go on. With the setting Off, OK just wakes the TV |
@@ -152,6 +155,7 @@ English text for the rest (the app already shows English for a missing key).
 | Pick and card dialogs | Press OK, then hold OK, on a pick, a Continue Watching card and a genre card | The dialog is dark glass with a white focus row, in light and dark mode; hide is red; Back closes it |
 | Font | Home Settings → *Font*, OK opens a list (Default, Comic Neue, JetBrains Mono), OK picks one, Back returns; go Home | The home screen, settings and TV Status redraw in the new font; *Default* brings Inter back; no text is cut off in a card title or the shelf (JetBrains Mono is wide). `./perf-check.sh <IP>` the same before and after |
 | Home Settings groups | Open Home Settings, open each group, change one row in each (a toggle, Font, City, a key screen), Back out | The list shows seven groups and *Updates*; every row of every group is where the table above says; coming back from a picker or a key screen lands on the same group and row; Updates shows its value on the top list |
+| Update check and dot | With something newer out, go Home; open Settings, Home Settings; scroll to the bottom; switch *Check every 4 hours* off and on | An orange dot on the Settings button, the *Home Settings* row and *Updates*; none when everything is current. `adb shell dumpsys jobscheduler io.freemytv` lists job 2900 with a 4 h period while the switch is on, and not while it's off |
 | Settings panel | Open Settings; go down to *About* and open it; open Home Settings and a long group; Back out of each | The panel keeps its size on every page; each row has a symbol; a list longer than the window shows a scroll bar and moves it; About shows the name, version, comparison, picks and notices; the home screen's perf is unchanged (`./perf-check.sh <IP>` before and after) |
 | Settings survive | Install over the old build | Folders, shelf order and Home Settings are still there |
 
@@ -163,7 +167,11 @@ after.txt` marks each number that got worse past its limit (janky +3 points, 90t
 to Home +10% and +10 ms, idle CPU +0.5 point):
 ```bash
 ./perf-check.sh <TV IP> after        # the build you want to judge
+./perf-panels.sh <TV IP> after       # All Apps, a folder opening and closing, the Settings panel, TV Status
 ```
+`perf-panels.sh` opens those screens with a broadcast that only adb may send (the home screen listens while it's in
+front), so it sends no OK key; it saves one `perf/<label>-<part>-<IP>.txt` per screen, for the same `compare`. The
+folder part needs a folder on that TV (`./perf-panels.sh <TV IP> after folder` runs that part only).
 Compare it with the build before the change, on the same TV, with the TV otherwise idle, and run each twice (one run
 varies by a few points):
 ```bash

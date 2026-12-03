@@ -17,6 +17,8 @@ already have; Continue Watching; weather, a clock and a screensaver; light by da
 uninstalled, and one button brings the factory home screen back.
 
 **Added by Enhanced** (details in [ENHANCED.md](ENHANCED.md)):
+- **All Apps in glass**: the home screen blurred behind it, and All Apps blurred inside an open folder
+- **Update dot**: a check every 4 hours (can be switched off), and an orange dot on Settings when something new is out
 - **Folders** in All Apps, Apple TV style, and **Select several** to move many apps at once (ticked cards have a blue
   ring), with **Back** returning to the folder you were in and **Uninstall** for apps you installed (always asks first)
 - **TV Status:** memory, storage, CPU, uptime and network, with Free memory, Clear caches, Restart home screen,
@@ -39,10 +41,11 @@ uninstalled, and one button brings the factory home screen back.
 
 | | |
 |---|---|
-| <img src="screenshots/tv-status.jpg" alt="TV Status panel over the home screen"> **TV Status** over the home screen or any app | <img src="screenshots/all-apps-folders.jpg" alt="All Apps with folders"> **Folders** in All Apps |
-| <img src="screenshots/add-to-folder.jpg" alt="Add to folder menu"> **Add to folder**: every folder, or a new one | <img src="screenshots/select-several.jpg" alt="Select several apps"> **Select several** apps at once |
-| <img src="screenshots/home-settings.jpg" alt="Home Settings with Shortcuts and TV Status button"> **Shortcuts** and the **TV Status button** | <img src="screenshots/shortcuts.jpg" alt="Shortcuts editor"> Choose and order the drawer's **shortcuts** |
-| <img src="screenshots/picks-settings.jpg" alt="Picks settings"> **Picks**: Your taste, genre rows, Performance mode | |
+| <img src="screenshots/settings-panel.jpg" alt="Settings as a glass panel over the home screen"> **Settings** as a glass panel | <img src="screenshots/tv-status.jpg" alt="TV Status panel over the home screen"> **TV Status** over the home screen or any app |
+| <img src="screenshots/all-apps.jpg" alt="All Apps with folders over the blurred home screen"> **All Apps** in glass, with folders | <img src="screenshots/all-apps-folders.jpg" alt="A folder open over blurred All Apps"> A **folder** open |
+| <img src="screenshots/select-several.jpg" alt="Select several apps"> **Select several** apps at once | <img src="screenshots/app-menu.jpg" alt="Menu of an app in a folder"> **App menu**: move, select several, uninstall |
+| <img src="screenshots/font.jpg" alt="Font choice in Settings"> Choose the **font** | <img src="screenshots/home-settings.jpg" alt="Home Settings groups"> **Home Settings** in groups |
+| <img src="screenshots/picks-settings.jpg" alt="Picks settings"> **Picks** settings | |
 
 ## Install
 
@@ -105,7 +108,8 @@ Enhanced has its own version numbers (1.0.0 and up), and its own releases on
 [this repository](https://github.com/sk-izsk/free-my-tv-enhanced/releases).
 
 - **On the TV:** Home Settings → *Updates* checks this repository's releases. It tells you when a new Enhanced is
-  out, and also when Free My TV itself has a newer version.
+  out, and also when Free My TV itself has a newer version. It also checks by itself every 4 hours (the switch is
+  under that row, on by default), and an orange dot on the Settings button says something newer is out.
 - **To update:** you build it yourself, signed with your own key, so the TV can't install someone else's APK over it.
   Get the new code and build again:
   ```bash

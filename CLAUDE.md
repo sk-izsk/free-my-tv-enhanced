@@ -66,7 +66,8 @@ before you do it, and let them do the taps on the TV.
   in front first: a plain `adb install -r` kills the home screen, Android falls back to the TV's Live TV app, and that
   tunes the last input). `perf-check.sh` sends only D-pad moves, never wakes a TV (it stops if one is in standby) and
   uses the Home intent, not the key. Run it on both TVs at the same time (two terminals or `&`), once before and once
-  after, same keys, the same TV each time; a run takes about 3 minutes.
+  after, same keys, the same TV each time; a run takes about 3 minutes. After installing a build, wait at least 1 minute
+  before its first measurement, so the TV settles. `perf-panels.sh` measures All Apps, a folder, Settings and TV Status.
 
 ## Installing it for someone
 
@@ -344,11 +345,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   process. The sleep timer's overlay (`SleepOverlay`) runs alone in `:sleep`, so its foreground service doesn't keep
   the home screen in memory under the app in front; the remote's key service lives in `:keys` (below).
   `Watchdog` goes back to the stock home screen after 3 crashes in 5 minutes.
-  `Updates` (the release APK updating itself) runs there too: the week's check and Settings' OK are `ModeJob`s, one at
+  `Updates` (the release APK updating itself) runs there too: the check every 4 hours (Home Settings, `Prefs.autoUpdates`,
+  on by default; an orange dot on the Settings button says something newer is out) and Settings' OK are `ModeJob`s, one at
   a time, and they write `update.json`, which Settings only reads. The download must be this repository's release
   asset (its size and SHA-256 as GitHub lists them), newer than the app (versionName and versionCode) and signed with
   the release key (`Updates.RELEASE_CERT`); Android's installer always asks. A build made on a computer (not
-  `--generic`, or another key) checks only when asked and never downloads.
+  `--generic`, or another key) checks the same way and never downloads.
 - The TMDB key given on the TV (`Prefs.tmdbKey`) wins over `Config.TMDB_KEY`; read it through `Recs.key()`. Its screen
   serves a one-time page (`KeyPage`: the TV's private IPv4 on Wi-Fi or Ethernet, never a VPN's or a public one, a random
   port and token, one POST, 5 minutes, and only while that screen shows) behind a QR code (`Qr`, byte mode, level M, after
