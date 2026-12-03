@@ -3989,12 +3989,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Puts the focused app at the end of the shelf, or takes it off if it's there; a toast says which. */
     private void toggleShelf() {
+        if (canToggleShelf(gridIndex)) toggleShelf(others.get(gridIndex));
+        else {
+            handler.removeCallbacks(holdStart);
+            holdArmed = false;
+        }
+    }
+
+    private void toggleShelf(final HomeApps.Item it) {   // [custom] also from the menu of an app in an open folder
         handler.removeCallbacks(holdStart);
         holdArmed = false;
-        if (!canToggleShelf(gridIndex)) return;
         okHeld = true;
         toggledAt = SystemClock.uptimeMillis();
-        final HomeApps.Item it = others.get(gridIndex);
         final Context c = getContext().getApplicationContext();
         click.open();
         LOADER.execute(() -> {
@@ -4288,6 +4294,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (n > 0) {
             options.add(Ui.tr("Remove from folder"));
             options.add(Ui.tr("Move to another folder"));
+            options.add(Ui.tr("Add to the shelf"));                    // [custom]
             if (anyUninstallable()) options.add(Ui.tr("Uninstall"));   // [custom]
         }
         options.add(Ui.tr("Done"));
@@ -4394,6 +4401,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         List<String> options = new ArrayList<>();
         options.add(Ui.tr("Remove from folder"));
         options.add(Ui.tr("Move to another folder"));   // [custom]
+        options.add(HomeApps.shelfPackages(getContext()).contains(app.pkg)   // [custom]
+                ? Ui.tr("Remove from the shelf") : Ui.tr("Add to the shelf"));
         options.add(Ui.tr("Select several"));            // [custom]
         options.add(Ui.tr("App info"));                  // [custom]
         if (HomeMode.mayUninstall(getContext(), app.pkg)) options.add(Ui.tr("Uninstall"));   // [custom]
@@ -4427,14 +4436,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 bulkPkgs.addAll(selected);
                 showFolderPicker(it);
             } else if (option.equals(Ui.tr("Add to the shelf"))) {
-                List<String> shelfKeys = new ArrayList<>(HomeApps.shelfPackages(getContext()));
-                int added = 0;
-                for (String pkg : selected) if (!shelfKeys.contains(pkg)) { shelfKeys.add(pkg); added++; }
-                Prefs.setShelf(shelfKeys);
-                shelfEdited = true;
-                showToast(Ui.trf("{n} added to the shelf.", "n", added));
-                endSelecting();
-                foldersChanged();
+                addSelectedToShelf();
             } else if (option.equals(Ui.tr("Uninstall"))) {   // [custom]
                 confirmUninstall(new ArrayList<>(selected));
             } else if (option.equals(Ui.tr("Clear the selection"))) {
@@ -4455,6 +4457,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 bulkPkgs.clear();
                 bulkPkgs.addAll(selected);
                 showFolderPicker(it);
+            } else if (option.equals(Ui.tr("Add to the shelf"))) {   // [custom]
+                addSelectedToShelf();
             } else if (option.equals(Ui.tr("Uninstall"))) {   // [custom]
                 confirmUninstall(new ArrayList<>(selected));
             } else {   // Done
@@ -4496,6 +4500,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 menuLayer.invalidate();
                 return;
             }
+            if (option.equals(Ui.tr("Add to the shelf")) || option.equals(Ui.tr("Remove from the shelf"))) {   // [custom]
+                toggleShelf(it);
+                return;
+            }
             if (option.equals(Ui.tr("App info"))) {   // [custom]
                 openAppInfo(it);
                 return;
@@ -4509,6 +4517,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             refreshOpenFolder();
             foldersChanged();
         }
+    }
+
+    /** [custom] Select several, in All Apps or a folder: the ticked apps go to the end of the shelf. */
+    private void addSelectedToShelf() {
+        List<String> shelfKeys = new ArrayList<>(HomeApps.shelfPackages(getContext()));
+        int added = 0;
+        for (String pkg : selected) if (!shelfKeys.contains(pkg)) { shelfKeys.add(pkg); added++; }
+        Prefs.setShelf(shelfKeys);
+        shelfEdited = true;
+        showToast(Ui.trf("{n} added to the shelf.", "n", added));
+        endSelecting();
+        foldersChanged();
     }
 
     private boolean anyUninstallable() {   // [custom]
