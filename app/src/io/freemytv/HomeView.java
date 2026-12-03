@@ -268,7 +268,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final List<HomeApps.Item> folderApps = new ArrayList<>();
     private int folderIndex;
     private final RectF folderFrom = new RectF(), folderPanel = new RectF();
-    private final Spring folderAnim = new Spring(0.36f, 0.8f, 0);   // [custom] a little livelier: it settles with a soft overshoot
+    private final Spring folderAnim = new Spring(0.42f, 0.84f, 0);   // [custom] unhurried, with a barely there overshoot
     private final Runnable folderHold = () -> { folderHeld = true; showInFolderMenu(); };
     /** [custom] The pick whose Love it / Not for me menu is open (Your taste), or null. */
     private Recs.Pick menuRatePick;
@@ -283,6 +283,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private BitmapShader menuFrostShader;
     private final Paint menuFrostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private boolean menuFrostWait;
+    // [custom] All Apps' background is the screen it was opened from, blurred and tinted as the panels' glass; an open
+    // folder's panel is All Apps blurred. Both are kept for a return from an app, when there's nothing to copy.
+    private boolean sheetFrosted, folderFrosted;
+    private String folderFrostKey;
+    private final Paint sheetFrostPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint folderFrostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private Paint menuSheen, menuRim;   // [custom] the dialog panel's top sheen and rim (TV Status's look)
     private int menuIndex;
     private WatchNext.Item menuItem;
@@ -2653,6 +2659,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (f == null) return;
             folderItem = it;
             folderIndex = returnFolderIndex;
+            from.inset(-from.width() * 0.04f, -from.height() * 0.04f);   // [custom] the tile as drawn with the focus on it
             folderFrom.set(from);
             fillFolder(f);
             folderOpen = true;
@@ -2677,6 +2684,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         }
         reset(false);
+        frostSheet();   // [custom]
         openSheet();
     }
 
@@ -2704,6 +2712,28 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
         }
         retarget(false);
+    }
+
+    /** [custom] Copies the screen as All Apps' background; call before openSheet, while the home screen still shows. */
+    private void frostSheet() {
+        ScreenBlur.capture(activity, handler, b -> {
+            if (b == null) return;
+            new Canvas(b).drawColor(tone(0x8A48484E, 0x9E0B0B0D));   // tinted once here: one full-screen draw a frame
+            sheetFrostPaint.setShader(screenShader(b));
+            sheetFrosted = true;
+            gridDirty = true;
+            sheetLayer.invalidate();
+            wake();
+        });
+    }
+
+    /** [custom] A ScreenBlur copy stretched over the screen. */
+    private BitmapShader screenShader(Bitmap b) {
+        BitmapShader shader = Frost.filter(new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), BitmapShader.FILTER_MODE_LINEAR);
+        Matrix m = new Matrix();
+        m.setScale((float) w / b.getWidth(), (float) h / b.getHeight());
+        shader.setLocalMatrix(m);
+        return shader;
     }
 
     private void openSheet() {
@@ -2746,7 +2776,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private void drawSheet(Canvas c) {
-        c.drawColor(0xA8000000);
+        if (sheetFrosted) c.drawRect(screen, sheetFrostPaint);   // [custom] the home screen, blurred
+        else c.drawColor(0xA8000000);
         float shift = scroll.value * GRID_ROW * k;
         c.drawText(appMoving ? Ui.tr("Arrows move it · OK drops it · Back cancels")   // [custom]
                 : selecting ? selectingTitle() : Ui.tr("All Apps"), w / 2f, 124 * k - shift, sheetTitle);
@@ -3614,6 +3645,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         }
         if (it.kind == HomeApps.ALL_APPS) {
+            frostSheet();   // [custom]
             openSheet();
             return;
         }
@@ -4324,6 +4356,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Folders.Folder f = Folders.byKey(Folders.all(), it.key);
         if (f == null) return;
         folderItem = it;
+        if (!it.key.equals(folderFrostKey)) folderFrosted = false;   // [custom]
+        ScreenBlur.capture(activity, handler, b -> {
+            if (b == null) return;
+            folderFrostPaint.setShader(screenShader(b));
+            folderFrosted = true;
+            folderFrostKey = it.key;
+            menuLayer.invalidate();
+        });
         folderIndex = 0;
         folderFrom.set(from);
         fillFolder(f);
@@ -4362,44 +4402,67 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     /**
-     * Apple TV's folder: the panel grows out of the folder's tile (its place, size and corners), the screen dims behind
-     * it, and the apps fade in once it's nearly open; closing runs it backward. Dark glass, drawn only while it shows.
+     * Apple TV's folder: the panel grows out of the folder's tile while All Apps blurs behind it, and the four small
+     * apps of the tile's preview fly to their places and grow into cards (the rest come out of the panel's middle);
+     * closing runs it backward, so the apps settle back into the tile. Moves and scales only: nothing is made per frame.
      */
     private void drawFolder(Canvas c) {
         float v = Math.max(0, folderAnim.value), a = Ui.clamp(v);   // [custom] no undershoot below the tile
         if (a <= 0.002f || folderItem == null) return;
+        if (folderFrosted) {   // [custom] All Apps goes out of focus as the folder opens
+            folderFrostPaint.setAlpha(Math.round(255 * a));
+            c.drawRect(screen, folderFrostPaint);
+        }
         fill.setShader(null);
-        fill.setColor(Ui.alpha(0xB3000000, a));
+        fill.setColor(Ui.alpha(folderFrosted ? 0x73000000 : 0xB3000000, a));
         c.drawRect(screen, fill);
         tmp.set(folderFrom.left + (folderPanel.left - folderFrom.left) * v, folderFrom.top + (folderPanel.top - folderFrom.top) * v,
                 folderFrom.right + (folderPanel.right - folderFrom.right) * v, folderFrom.bottom + (folderPanel.bottom - folderFrom.bottom) * v);
         float r = (GRID_RADIUS + (44 - GRID_RADIUS) * a) * k;
         shadowDeep.setColor(Ui.alpha(0xFF000000, 0.5f * a));
         shadows.draw(c, tmp, r, DEEP_BLUR * k, shadowDeep);
-        fill.setColor(Ui.alpha(0xF21C1C1F, Math.max(a, 0.6f)));
+        if (folderFrosted) {   // [custom] All Apps behind it, blurred, under the panels' glass
+            folderFrostPaint.setAlpha(255);
+            c.drawRoundRect(tmp, r, r, folderFrostPaint);
+            fill.setColor(tone(0x8A48484E, 0x9E0B0B0D));
+        } else {
+            fill.setColor(0xF21C1C1F);
+        }
+        c.drawRoundRect(tmp, r, r, fill);
+        fill.setColor(Ui.alpha(0xFF2C2C30, 1 - smoothstep(0, 0.7f, a)));   // [custom] it starts as the tile's own dark
         c.drawRoundRect(tmp, r, r, fill);
         border.setColor(Ui.alpha(0x26FFFFFF, a));
         c.drawRoundRect(tmp, r, r, border);
-        float content = Ui.clamp((v - 0.55f) / 0.45f);
-        if (content <= 0.01f) return;
-        sheetTitle.setAlpha(Math.round(255 * content));
-        c.drawText(folderItem.label, folderPanel.centerX(), folderPanel.top + 70 * k, sheetTitle);
-        sheetTitle.setAlpha(255);
+        float content = Ui.clamp((v - 0.6f) / 0.4f);
+        if (content > 0.01f) {
+            sheetTitle.setAlpha(Math.round(255 * content));
+            c.drawText(folderItem.label, folderPanel.centerX(), folderPanel.top + 70 * k, sheetTitle);
+            sheetTitle.setAlpha(255);
+        }
+        // [custom] Where the tile's preview has its four apps (Folders.tile: 18 around, 12 between, at the tile's size).
+        float tx = folderFrom.width() / HomeApps.TILE_W, ty = folderFrom.height() / HomeApps.TILE_H;
+        float mw = (HomeApps.TILE_W - 48) / 2f, mh = (HomeApps.TILE_H - 48) / 2f;
         for (int i = 0; i < folderApps.size() && i < 3 * F_COLUMNS; i++) {
             folderCell(i, gridCell);
-            // [custom] The apps pop in one after another as the panel opens (a little smaller and lower, easing up to
-            // size) and leave the same way when it closes: a scale and a shift only, no extra layers.
-            float t = Ui.clamp((v - 0.4f - 0.03f * i) / 0.45f), e = t * t * (3 - 2 * t);
-            if (e <= 0.01f) continue;
-            float f = folderOpen && i == folderIndex ? 1 : 0;
+            boolean preview = i < 4;
+            float e = preview ? v : smoothstep(0.3f, 1, a);
+            if (!preview && e <= 0.01f) continue;
+            float fromX = preview ? folderFrom.left + (18 + (i % 2) * (mw + 12) + mw / 2) * tx : tmp.centerX();
+            float fromY = preview ? folderFrom.top + (18 + (i / 2) * (mh + 12) + mh / 2) * ty : tmp.centerY();
+            float fromW = preview ? mw * tx / gridCell.width() : 0, fromH = preview ? mh * ty / gridCell.height() : 0;
+            float cx = gridCell.centerX(), cy = gridCell.centerY();
+            float f = folderOpen && i == folderIndex ? content : 0;
             boolean on = folderSelecting && selected.contains(folderApps.get(i).pkg);   // [custom]
             c.save();
-            c.translate(0, 18 * k * (1 - e));
-            c.scale(0.8f + 0.2f * e, 0.8f + 0.2f * e, gridCell.centerX(), gridCell.centerY());
-            drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f * content, 0.08f);
+            c.translate(fromX + (cx - fromX) * e, fromY + (cy - fromY) * e);
+            c.scale(fromW + (1 - fromW) * e, fromH + (1 - fromH) * e);
+            c.translate(-cx, -cy);
+            drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, 0.08f);
             if (folderSelecting) drawCheck(c, cell, on);
-            gridLabel.setColor(Ui.alpha(f > 0 ? 0xFFFFFFFF : 0x99FFFFFF, content * e));
-            c.drawText(gridLabelFor(folderApps.get(i)), gridCell.centerX(), gridCell.bottom + 40 * k, gridLabel);
+            if (content > 0.01f) {
+                gridLabel.setColor(Ui.alpha(f > 0 ? 0xFFFFFFFF : 0x99FFFFFF, content));
+                c.drawText(gridLabelFor(folderApps.get(i)), cx, gridCell.bottom + 40 * k, gridLabel);
+            }
             c.restore();
         }
     }
@@ -5894,10 +5957,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             ScreenBlur.capture(activity, handler, b -> {
                 menuFrost = b;
                 if (b != null) {
-                    menuFrostShader = Frost.filter(new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), BitmapShader.FILTER_MODE_LINEAR);
-                    Matrix m = new Matrix();
-                    m.setScale((float) w / b.getWidth(), (float) h / b.getHeight());
-                    menuFrostShader.setLocalMatrix(m);
+                    menuFrostShader = screenShader(b);
                     menuFrostPaint.setShader(menuFrostShader);
                 }
                 menuFrostWait = false;

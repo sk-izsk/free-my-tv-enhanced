@@ -17,6 +17,7 @@ already have; Continue Watching; weather, a clock and a screensaver; light by da
 uninstalled, and one button brings the factory home screen back.
 
 **Added by Enhanced** (details in [ENHANCED.md](ENHANCED.md)):
+- **All Apps in glass**: the home screen blurred behind it, and All Apps blurred inside an open folder
 - **Folders** in All Apps, Apple TV style, and **Select several** to move many apps at once (ticked cards have a blue
   ring), with **Back** returning to the folder you were in and **Uninstall** for apps you installed (always asks first)
 - **TV Status:** memory, storage, CPU, uptime and network, with Free memory, Clear caches, Restart home screen,
