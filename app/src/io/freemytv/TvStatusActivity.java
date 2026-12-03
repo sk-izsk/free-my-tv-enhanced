@@ -427,12 +427,12 @@ public class TvStatusActivity extends Activity {
             c.drawText("TV Status", (L + 14) * k, 70 * k + Ui.halfCap(heading), heading);
 
             float x = (L + INSET) * k, width = (R - L - 2 * INSET) * k, mid = x + width / 2;
-            stat(c, "MEMORY", "apps", memPct, memNote, memFrac, x, width, 124);
-            stat(c, "STORAGE", "usb", storePct, storeNote, storeFrac, x, width, 226);
-            stat(c, "CPU", "bolt", cpuPct, cpuNote, cpuFrac, x, width, 328);
-            title(c, "UP FOR", "sync", x, 432 * k);
-            title(c, "NETWORK", "wifi", mid, 432 * k);
-            float y = 476 * k;
+            stat(c, "MEMORY", "apps", memPct, memNote, memFrac, x, width, 126);
+            stat(c, "STORAGE", "usb", storePct, storeNote, storeFrac, x, width, 222);
+            stat(c, "CPU", "bolt", cpuPct, cpuNote, cpuFrac, x, width, 318);
+            title(c, "UP FOR", "sync", x, 424 * k);
+            title(c, "NETWORK", "wifi", mid, 424 * k);
+            float y = 470 * k;
             c.drawText(upValue, x, y, big);
             for (int i = 0; i < 4; i++) {   // signal bars, as Weatherglass draws them
                 float bh = (9 + 5 * i) * k, bx = mid + i * 9 * k;
@@ -477,21 +477,21 @@ public class TvStatusActivity extends Activity {
 
         /** A measurement: its header, the value with a grey note after it, and a thin bar (frac < 0: none yet). */
         private void stat(Canvas c, String name, String icon, String val, String extra, float frac, float x, float width, float top) {
+            // The symbol, the name and (far right) the note share one line; the value and its bar share the next.
             title(c, name, icon, x, top * k);
-            float y = (top + 42) * k;
-            c.drawText(val, x, y, big);
-            if (!extra.isEmpty()) {   // the value at the far left, its note at the far right
+            if (!extra.isEmpty()) {
                 note.setTextAlign(Paint.Align.RIGHT);
-                c.drawText(extra, x + width, y, note);
+                c.drawText(extra, x + width, top * k, note);
                 note.setTextAlign(Paint.Align.LEFT);
             }
-            y += 16 * k;
+            float y = (top + 44) * k, bx = x + 104 * k, mid = y - Ui.halfCap(big);
+            c.drawText(val, x, y, big);
             fill.setColor(0x24FFFFFF);
-            r.set(x, y, x + width, y + BAR_H * k);
+            r.set(bx, mid - BAR_H * k / 2, x + width, mid + BAR_H * k / 2);
             c.drawRoundRect(r, BAR_H * k / 2, BAR_H * k / 2, fill);
             if (frac <= 0) return;
             fill.setColor(frac >= 0.85f ? AMBER : BLUE);
-            r.right = x + width * Math.min(1, frac);
+            r.right = bx + (x + width - bx) * Math.min(1, frac);
             c.drawRoundRect(r, BAR_H * k / 2, BAR_H * k / 2, fill);
         }
     }
