@@ -7,8 +7,13 @@ A fork of [Free My TV](https://github.com/simbasjungles/free-my-tv) by simbasjun
 Free My TV does on Google TV and Android TV is here, plus the features below. The LG and Samsung app is Free My TV's
 own: for those TVs, use [the original project](https://github.com/simbasjungles/free-my-tv#readme).
 
-[What's new](ENHANCED.md) · [Install](#install) · [The keys](#the-keys) · [Updates](#updates) ·
+[Video](#video) · [What's new](ENHANCED.md) · [Install](#install) · [The keys](#the-keys) · [Updates](#updates) ·
 [Going back](#going-back) · [Free My TV's full guide](https://github.com/simbasjungles/free-my-tv#readme)
+
+## Video
+
+<p align="center"><a href="screenshots/video.mp4"><img src="screenshots/video.jpg" width="900" alt="Watch the 30-second video of Free My TV Enhanced"></a></p>
+<p align="center"><a href="screenshots/video.mp4"><b>▶ Watch the 30-second tour</b></a></p>
 
 ## What you get
 
@@ -135,6 +140,9 @@ To remove it, switch to *Original* first, then uninstall it (Settings → Apps).
   it).
 - Data from [TMDB](https://www.themoviedb.org) (this product uses the TMDB API but is not endorsed or certified by
   TMDB) and [Open-Meteo](https://open-meteo.com).
+- Video music: *Happy Beats / Business Moves Vol. 12* by Sascha Ende, [ende.app](https://ende.app/en)
+  ([CC BY 4.0](https://ende.app/en/standard-license)); excerpted, faded and mixed with interface sounds. The video was
+  made with [brag](https://github.com/latent-spaces/brag).
 
 ## License
 
