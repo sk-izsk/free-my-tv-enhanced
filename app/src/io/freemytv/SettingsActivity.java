@@ -10,7 +10,9 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.BitmapShader;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -52,6 +54,15 @@ import java.util.Set;
  * (HomeMode) and this screen only asks for it and follows the state file.
  */
 public class SettingsActivity extends Activity {
+    // [custom] The glass: the home screen as it was when Settings was asked for, blurred (ScreenBlur), and whether it was night.
+    private static volatile Bitmap frost;
+    private static volatile Boolean homeNight;
+
+    static void setBackdrop(Bitmap blurred, boolean night) {
+        frost = blurred;
+        homeNight = night;
+    }
+
     private SettingsView view;
     private DreamView preview;   // "Screensaver": the screensaver right here, without changing the system setting
 
@@ -167,11 +178,11 @@ public class SettingsActivity extends Activity {
         private static final float LIST_ROW_H = 68, LIST_ROW_GAP = 6;
         private static final int PICK_VISIBLE = 9;
         // [custom] The glass panel on the right (DX…DR, DT…DB on the 1920 × 1080 grid), as Weatherglass TV's settings: the rows sit inside it.
-        private static final float DX = 1020, DR = 1890, DT = 36, DB = 1044, RADIUS = 44;
+        private static final float DX = 1020, DR = 1890, DT = 36, DB = 912, RADIUS = 44, OFF = 60;
         private static final float LIST_X = 1046, LIST_R = 1864, LIST_TOP = 166, ROW_GAP = 8, CHOICE_H = 104;
         // The main menu: nine rows, then the comparison, the picks (with the Watchmode credit) and two notices, all on
         // one 1080 px screen: the rows share the 462 px that seven took.
-        private static final float MAIN_TOP = 186, ROW_H = 62, MAIN_GAP = 4;
+        private static final float MAIN_TOP = 186, ROW_H = 64, MAIN_GAP = 4;
         private static final int AMBER = 0xFFFFC266, INK = 0xFF1C1C1E;
 
         private final SettingsActivity activity;
@@ -616,9 +627,9 @@ public class SettingsActivity extends Activity {
             skySeconds += dt;
             if (up - lastSky >= 100) {
                 lastSky = up;
-                scene.advance(skySeconds);
-            }
-            scene.drawBackground(c);
+                }
+            c.save();
+            c.translate(0, OFF * k);   // the panel sits in the middle of the screen's height
             drawPanel(c);
             if (screen == MAIN) drawHeading(c, null);
 
@@ -629,6 +640,7 @@ public class SettingsActivity extends Activity {
             else if (screen == ABOUT) drawAbout(c);
             else drawList(c);
             drawScrollbar(c);
+            c.restore();
         }
 
         // MARK: - [custom] The glass panel (Weatherglass TV's settings look)
@@ -636,16 +648,41 @@ public class SettingsActivity extends Activity {
         /** The main rows' symbols (About has none: drawInfo). */
         private static final String[] ICONS = {"home", "bedtime", "settings", "apps", "smart_button", "hdmi", "gamepad", "clear_night", "tv_settings"};
         private final RectF panel = new RectF();
+        private BitmapShader frostShader;
+        private Bitmap frostShaderOf;
+        private final Paint frostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Shadows shadows = new Shadows();
 
         private void drawPanel(Canvas c) {
+            c.save();
+            c.translate(0, -OFF * k);
             c.drawRect(0, 0, w, h, scrim);
+            c.restore();
             panel.set(DX * k, DT * k, DR * k, DB * k);
             float r = RADIUS * k;
             tmp.set(panel);
             tmp.offset(-14 * k, 10 * k);
             shadow.setColor(Ui.alpha(0xFF000000, 0.45f));
             shadows.draw(c, tmp, r, 22 * k, shadow);   // cached: a blur per frame is slow on Android 11
+            Bitmap shot = frost;
+            boolean dark = homeNight == null || homeNight;
+            if (shot != null) {
+                // Frosted glass: the home screen behind, blurred, where the panel is (a bitmap shader in a rounded rect)
+                if (frostShader == null || frostShaderOf != shot) {
+                    frostShaderOf = shot;
+                    frostShader = Frost.filter(new BitmapShader(shot, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), BitmapShader.FILTER_MODE_LINEAR);
+                    Matrix m = new Matrix();
+                    m.setScale((float) w / shot.getWidth(), (float) h / shot.getHeight());
+                    m.postTranslate(0, -OFF * k);
+                    frostShader.setLocalMatrix(m);
+                    frostPaint.setShader(frostShader);
+                }
+                c.drawRoundRect(panel, r, r, frostPaint);
+                glass.setColor(dark ? 0x9E0B0B0D : 0x8A48484E);
+            } else {
+                glass.setColor(dark ? 0xF21C1C1E : 0xF25A5A62);   // no copy of the screen: plain glass
+            }
+            glass.setColor(glass.getColor());
             c.drawRoundRect(panel, r, r, glass);
             c.drawRoundRect(panel, r, r, sheenPaint);
             c.drawRoundRect(panel, r, r, rim);
@@ -694,13 +731,13 @@ public class SettingsActivity extends Activity {
         private void drawAbout(Canvas c) {
             drawHeading(c, Ui.tr("About"));
             float cx = (DX + DR) / 2f * k;
-            Symbols.draw(getContext(), c, "sparkles", cx, 236 * k, 90 * k, 0xEBFFFFFF);
+            Symbols.draw(getContext(), c, "sparkles", cx, 226 * k, 80 * k, 0xEBFFFFFF);
             title.setTextSize(44 * k);
-            c.drawText("Free My TV Enhanced", cx, 336 * k, title);
-            c.drawText("By iZsk", cx, 378 * k, subtitle);
-            c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 416 * k, subtitle);
-            c.drawText(versionName(getContext()), cx, 454 * k, version);
-            float y = drawComparison(c, 530 * k);
+            c.drawText("Free My TV Enhanced", cx, 316 * k, title);
+            c.drawText("By iZsk", cx, 356 * k, subtitle);
+            c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 392 * k, subtitle);
+            c.drawText(versionName(getContext()), cx, 428 * k, version);
+            float y = drawComparison(c, 490 * k);
             y = drawRecs(c, y + 26 * k);
             drawNotices(c, y + 40 * k);
         }
@@ -799,18 +836,20 @@ public class SettingsActivity extends Activity {
             }
 
             // Under the rows: what the TV is asking for while it switches, or what went wrong.
-            float y = (MAIN_TOP + labels.length * (ROW_H + MAIN_GAP) + 50) * k;
+            float y = (DB + 34) * k;   // under the panel (the panel keeps its size)
             String error = phone ? HomeMode.phoneText() : stalled ? stalledText() : state.optString("error");
             if (working && busyText.equals(Ui.tr("Accept “Allow USB debugging?” on the TV (tick “Always allow”)."))) {
                 c.drawText(Ui.tr("On the TV: tick “Always allow” and press OK."), (LIST_X + 30) * k, y, warn);
             } else if (!working && !error.isEmpty()) {
                 // The whole message, on up to five lines: some say what to do (the Wi-Fi one, #14). A stalled switch's
                 // ends with a command, which must never be cut: eight there.
-                int width = Math.round(740 * k);
+                int width = Math.round(770 * k);
                 if (errorLayout == null || !error.equals(errorShown) || errorLayout.getWidth() != width) {
                     errorShown = error;
-                    errorLayout = StaticLayout.Builder.obtain(error, 0, error.length(), new TextPaint(warn), width)
-                            .setMaxLines(stalled ? 8 : 5).setEllipsize(TextUtils.TruncateAt.END).build();
+                    TextPaint small = new TextPaint(warn);
+                    small.setTextSize(19 * k);
+                    errorLayout = StaticLayout.Builder.obtain(error, 0, error.length(), small, width)
+                            .setMaxLines(4).setEllipsize(TextUtils.TruncateAt.END).build();
                 }
                 c.save();
                 c.translate((LIST_X + 30) * k, y - errorLayout.getLineBaseline(0));
@@ -1183,7 +1222,7 @@ public class SettingsActivity extends Activity {
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
         /** Home Settings rows on screen at once (what fits above the hints at 1080p); a longer list scrolls. */
-        private static final int SETTINGS_VISIBLE = 10;
+        private static final int SETTINGS_VISIBLE = 9;
 
         private boolean dollar() {
             return "BRL".equals(Place.currency());

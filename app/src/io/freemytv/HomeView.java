@@ -3617,6 +3617,15 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             openInputs();
             return;
         }
+        if (it.kind == HomeApps.SETTINGS) {   // [custom] the panel's glass is this screen, blurred (ScreenBlur)
+            final int x = Math.round(r.left), y = Math.round(r.top), rw = Math.round(r.width()), rh = Math.round(r.height());
+            final boolean dark = night >= 0.5f;
+            ScreenBlur.capture(activity, handler, blurred -> {
+                SettingsActivity.setBackdrop(blurred, dark);
+                if (!HomeApps.open(activity, it, this, x, y, rw, rh)) showToast(Ui.trf("Couldn't open {app}.", "app", it.label));
+            });
+            return;
+        }
         boolean opened = HomeApps.open(activity, it, this, Math.round(r.left), Math.round(r.top),
                 Math.round(r.width()), Math.round(r.height()));
         if (!opened) showToast(Ui.trf("Couldn't open {app}.", "app", it.label));

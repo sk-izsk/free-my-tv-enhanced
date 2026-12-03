@@ -348,7 +348,7 @@ final class Shaders {
      * the aurora.
      */
     static void settings(Palette out) {
-        out.set(0x3A66C4, 0x8A55D6, 0x3FB0C8);   // [custom] a lively sky behind the glass panel (was near black)
+        out.set(0x08090C, 0x141519, 0x2B2838);
     }
 
     private static int mix(int a, int b, float f) {
