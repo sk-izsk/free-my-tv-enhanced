@@ -116,6 +116,12 @@ public class SettingsActivity extends Activity {
         super.onPause();
     }
 
+    // [custom] Home (or another app) took the screen: close, so the next open starts on the main page, not a deep one
+    @Override protected void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations()) finish();
+    }
+
     @Override protected void onDestroy() {
         if (view != null) view.stopKeyPage();
         super.onDestroy();
