@@ -29,6 +29,7 @@ public class HomeActivity extends Activity {
                 || Intent.ACTION_ALL_APPS.equals(intent.getAction()));
     }
     private HomeView home;
+    static HomeActivity shown;   // [custom] on screen, maybe under a panel: TV Status blurs its window (main thread only)
     private int prefsVersion = Prefs.version;   // settings changed while we were away: start over
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -96,6 +97,7 @@ public class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        shown = this;   // [custom]
         // [custom] The remote buttons again after a force stop, but not at once: Hisense's firmware (BootInterface) refuses
         // to start a 3rd-party service process for about a minute after the TV wakes, and Android then force-stops the whole
         // app ("start failure"): the home screen died at every power-on and the Play Store showed. Two minutes in, it's safe.
@@ -132,6 +134,11 @@ public class HomeActivity extends Activity {
         }
         if (home != null) home.pause();
         super.onPause();
+    }
+
+    @Override protected void onStop() {   // [custom]
+        if (shown == this) shown = null;
+        super.onStop();
     }
 
     /** Home button pressed on the home screen: back to the entry state (focus on the first app, sheet closed). */
