@@ -361,7 +361,7 @@ public class TvStatusActivity extends Activity {
      * the focused one in white (Apple TV's focus).
      */
     private final class PanelView extends View {
-        private static final float L = 26, R = 684, INSET = 24, ROWS_TOP = 506, LIST_H = 62, GAP = 2, BAR_H = 6;
+        private static final float L = 26, R = 684, INSET = 24, ROWS_TOP = 516, LIST_H = 62, GAP = 2, BAR_H = 6;
         private static final int BLUE = 0xFF5AA9FF, AMBER = 0xFFFFC266, INK = 0xFF1C1C1E;
         private final float k;
         private final boolean night;
@@ -436,12 +436,12 @@ public class TvStatusActivity extends Activity {
             c.drawText("TV Status", (L + 14) * k, 70 * k + Ui.halfCap(heading), heading);
 
             float x = (L + INSET) * k, width = (R - L - 2 * INSET) * k, mid = x + width / 2;
-            stat(c, "MEMORY", "apps", memPct, memNote, memFrac, x, width, 128);
-            stat(c, "STORAGE", "usb", storePct, storeNote, storeFrac, x, width, 216);
-            stat(c, "CPU", "bolt", cpuPct, cpuNote, cpuFrac, x, width, 304);
-            title(c, "UP FOR", "sync", x, 392 * k);
-            title(c, "NETWORK", "wifi", mid, 392 * k);
-            float y = 434 * k;
+            stat(c, "MEMORY", "apps", memPct, memNote, memFrac, x, width, 132);
+            stat(c, "STORAGE", "usb", storePct, storeNote, storeFrac, x, width, 230);
+            stat(c, "CPU", "bolt", cpuPct, cpuNote, cpuFrac, x, width, 328);
+            title(c, "UP FOR", "sync", x, 428 * k);
+            title(c, "NETWORK", "wifi", mid, 428 * k);
+            float y = 472 * k;
             c.drawText(upValue, x, y, big);
             for (int i = 0; i < 4; i++) {   // signal bars, as Weatherglass draws them
                 float bh = (9 + 5 * i) * k, bx = mid + i * 9 * k;
@@ -451,7 +451,6 @@ public class TvStatusActivity extends Activity {
             }
             c.drawText(netWord, mid + 46 * k, y, big);
             if (!netNote.isEmpty()) c.drawText(netNote, mid + 46 * k + big.measureText(netWord) + 16 * k, y, note);
-            title(c, "CARE", "settings", x, 482 * k);
 
             for (int i = 0; i < ACTIONS.length; i++) {
                 float top = (ROWS_TOP + i * (LIST_H + GAP)) * k;
@@ -481,8 +480,8 @@ public class TvStatusActivity extends Activity {
 
         /** A section's small grey header, with its symbol before it. */
         private void title(Canvas c, String text, String icon, float x, float y) {
-            Symbols.draw(getContext(), c, icon, x + 10 * k, y - 7 * k, 22 * k, 0x94FFFFFF);
-            c.drawText(text, x + 32 * k, y, header);
+            Symbols.draw(getContext(), c, icon, x + 10 * k, y - 6.5f * k, 20 * k, 0x94FFFFFF);
+            c.drawText(text, x + 34 * k, y, header);
         }
 
         /** A measurement: its header, the value with a grey note after it, and a thin bar (frac < 0: none yet). */
