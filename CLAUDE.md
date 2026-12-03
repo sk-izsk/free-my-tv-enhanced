@@ -66,7 +66,8 @@ before you do it, and let them do the taps on the TV.
   in front first: a plain `adb install -r` kills the home screen, Android falls back to the TV's Live TV app, and that
   tunes the last input). `perf-check.sh` sends only D-pad moves, never wakes a TV (it stops if one is in standby) and
   uses the Home intent, not the key. Run it on both TVs at the same time (two terminals or `&`), once before and once
-  after, same keys, the same TV each time; a run takes about 3 minutes.
+  after, same keys, the same TV each time; a run takes about 3 minutes. After installing a build, wait at least 1 minute
+  before its first measurement, so the TV settles. `perf-panels.sh` measures All Apps, a folder, Settings and TV Status.
 
 ## Installing it for someone
 

@@ -545,6 +545,49 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         status.invalidate();
     }
 
+    /** [custom] perf-panels.sh opens and closes All Apps, a folder and the panels without sending a key (adb's shell only: DUMP). */
+    private static final String PERF = "io.freemytv.PERF";
+    private final BroadcastReceiver perf = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String result = perfStep(String.valueOf(intent.getStringExtra("do")));
+            if (isOrderedBroadcast()) setResultData(result);
+        }
+    };
+
+    private String perfStep(String step) {
+        if (step.equals("all")) {
+            showAllApps();
+            return sheetOpen ? "all open" : "all closed";
+        }
+        if (step.equals("folder")) {
+            if (folderOpen) {
+                closeFolder();
+                return "folder closed";
+            }
+            if (!sheetOpen) return "all apps not open";
+            for (int i = 0; i < others.size(); i++) {
+                if (others.get(i).kind != HomeApps.FOLDER) continue;
+                if (gridIndex != i) {   // the tile has to be drawn with the focus first: ask again
+                    gridIndex = i;
+                    retargetGrid(false);
+                    return "folder focused";
+                }
+                openFolder(others.get(i), focusedCell);
+                return "folder open";
+            }
+            return "no folder";
+        }
+        if (step.equals("settings") || step.equals("status")) {
+            final boolean status = step.equals("status"), dark = night >= 0.5f;
+            ScreenBlur.capture(activity, handler, b -> {
+                if (status) TvStatusActivity.setBackdrop(b, dark); else SettingsActivity.setBackdrop(b, dark);
+                activity.startActivity(new Intent(activity, status ? TvStatusActivity.class : SettingsActivity.class));
+            });
+            return step + " opening";
+        }
+        return "unknown step";
+    }
+
     private final BroadcastReceiver deviceCallback = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             updateDevices();
@@ -804,6 +847,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         ImmichPhotos.syncIfDue(getContext(), ownReady);   // or a new choice from the Immich server, every 6 hours
         if (tvInputs != null) tvInputs.registerCallback(inputCallback, handler);
         startStatus();
+        getContext().registerReceiver(perf, new IntentFilter(PERF), android.Manifest.permission.DUMP, handler);   // [custom]
         handler.postDelayed(tick, 15_000);
         playing.start();
         checkNotices();
@@ -815,6 +859,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         updateSleep();      // a timer just set in Settings shows at once, not at the next tick
         if (allAppsOnResume) {
             allAppsOnResume = false;
+            if (!sheetOpen) frostSheet();   // [custom] the remote's Apps button comes this way too (a new intent pauses us)
             reset(false);
             openSheet();
         } else if (inputsOnResume) {
@@ -854,6 +899,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         recs.removeListener(this);
         if (tvInputs != null) tvInputs.unregisterCallback(inputCallback);
         stopStatus();
+        getContext().unregisterReceiver(perf);   // [custom]
     }
 
     void destroy() {
@@ -4352,6 +4398,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         menuLayer.invalidate();
     }
 
+    private final Paint folderBackPaint = new Paint(Paint.FILTER_BITMAP_FLAG);   // [custom]
+
     private void openFolder(HomeApps.Item it, RectF from) {
         Folders.Folder f = Folders.byKey(Folders.all(), it.key);
         if (f == null) return;
@@ -4360,6 +4408,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         ScreenBlur.capture(activity, handler, b -> {
             if (b == null) return;
             folderFrostPaint.setShader(screenShader(b));
+            Bitmap dim = b.copy(Bitmap.Config.ARGB_8888, true);   // the dim baked in, for around the panel
+            new Canvas(dim).drawColor(0x73000000);
+            folderBackPaint.setShader(screenShader(dim));
             folderFrosted = true;
             folderFrostKey = it.key;
             menuLayer.invalidate();
@@ -4409,13 +4460,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void drawFolder(Canvas c) {
         float v = Math.max(0, folderAnim.value), a = Ui.clamp(v);   // [custom] no undershoot below the tile
         if (a <= 0.002f || folderItem == null) return;
-        if (folderFrosted) {   // [custom] All Apps goes out of focus as the folder opens
-            folderFrostPaint.setAlpha(Math.round(255 * a));
-            c.drawRect(screen, folderFrostPaint);
-        }
         fill.setShader(null);
-        fill.setColor(Ui.alpha(folderFrosted ? 0x73000000 : 0xB3000000, a));
-        c.drawRect(screen, fill);
+        if (folderFrosted) {   // [custom] All Apps goes out of focus and dims: one full-screen draw (two choked the slower TV)
+            folderBackPaint.setAlpha(Math.round(255 * a));
+            c.drawRect(screen, folderBackPaint);
+        } else {
+            fill.setColor(Ui.alpha(0xB3000000, a));
+            c.drawRect(screen, fill);
+        }
         tmp.set(folderFrom.left + (folderPanel.left - folderFrom.left) * v, folderFrom.top + (folderPanel.top - folderFrom.top) * v,
                 folderFrom.right + (folderPanel.right - folderFrom.right) * v, folderFrom.bottom + (folderPanel.bottom - folderFrom.bottom) * v);
         float r = (GRID_RADIUS + (44 - GRID_RADIUS) * a) * k;

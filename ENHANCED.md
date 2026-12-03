@@ -47,8 +47,8 @@ on Free My TV*.
 | ![Settings](screenshots/settings-panel.jpg) | ![TV Status](screenshots/tv-status.jpg) | ![Folders](screenshots/all-apps-folders.jpg) |
 | **Select several** | **App menu** | **Font** |
 | ![Select several](screenshots/select-several.jpg) | ![App menu](screenshots/app-menu.jpg) | ![Font](screenshots/font.jpg) |
-| **Home Settings** | **Picks** | |
-| ![Home Settings](screenshots/home-settings.jpg) | ![Picks settings](screenshots/picks-settings.jpg) | |
+| **Home Settings** | **Picks** | **All Apps** |
+| ![Home Settings](screenshots/home-settings.jpg) | ![Picks settings](screenshots/picks-settings.jpg) | ![All Apps](screenshots/all-apps.jpg) |
 
 Every change to an original file carries a `[custom]` comment, so merging the original's updates stays easy.
 
@@ -166,7 +166,11 @@ after.txt` marks each number that got worse past its limit (janky +3 points, 90t
 to Home +10% and +10 ms, idle CPU +0.5 point):
 ```bash
 ./perf-check.sh <TV IP> after        # the build you want to judge
+./perf-panels.sh <TV IP> after       # All Apps, a folder opening and closing, the Settings panel, TV Status
 ```
+`perf-panels.sh` opens those screens with a broadcast that only adb may send (the home screen listens while it's in
+front), so it sends no OK key; it saves one `perf/<label>-<part>-<IP>.txt` per screen, for the same `compare`. The
+folder part needs a folder on that TV (`./perf-panels.sh <TV IP> after folder` runs that part only).
 Compare it with the build before the change, on the same TV, with the TV otherwise idle, and run each twice (one run
 varies by a few points):
 ```bash
