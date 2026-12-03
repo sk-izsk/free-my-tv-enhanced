@@ -176,7 +176,7 @@ public class SettingsActivity extends Activity {
         private static final int MAIN = 0, HOME_CHOICE = 1, HOME_SETTINGS = 2, REMOTE_KEYS = 3, PICKER = 4, SHELF_EDIT = 5,
                 POWER = 6, TMDB_KEY = 7, PICKS = 8, PICK_FROM = 9, WATCH_APPS = 10, ABOUT = 11;
         private static final float LIST_ROW_H = 68, LIST_ROW_GAP = 6;
-        private static final int PICK_VISIBLE = 9;
+        private static final int PICK_VISIBLE = 8;
         // [custom] The glass panel on the right (DX…DR, DT…DB on the 1920 × 1080 grid), as Weatherglass TV's settings: the rows sit inside it.
         private static final float DX = 1180, DR = 1890, DT = 36, DB = 912, RADIUS = 44, OFF = 60;
         private static final float LIST_X = 1206, LIST_R = 1864, LIST_TOP = 166, ROW_GAP = 8, CHOICE_H = 104;
@@ -445,7 +445,7 @@ public class SettingsActivity extends Activity {
                 top = LIST_TOP + 20 + row * (CHOICE_H + ROW_GAP);
                 height = CHOICE_H;
             } else {
-                top = LIST_TOP + 20 + row * (LIST_ROW_H + LIST_ROW_GAP);
+                top = LIST_TOP + 20 + (screen == PICKS ? row - picksTop : row) * (LIST_ROW_H + LIST_ROW_GAP);
                 height = LIST_ROW_H;
             }
             focusBox.set(LIST_X * k, top * k, LIST_R * k, (top + height) * k);
@@ -648,6 +648,8 @@ public class SettingsActivity extends Activity {
         /** The main rows' symbols (About has none: drawInfo). */
         private static final String[] ICONS = {"home", "bedtime", "settings", "apps", "smart_button", "hdmi", "gamepad", "clear_night", "tv_settings"};
         private final RectF panel = new RectF();
+        private int picksTop;          // the first visible row of Picks
+        private float aboutScroll, aboutH;   // About's scroll and the height of what it holds (grid px)
         private BitmapShader frostShader;
         private Bitmap frostShaderOf;
         private final Paint frostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -710,26 +712,52 @@ public class SettingsActivity extends Activity {
                     (LIST_X + 76) * k, cy + Ui.halfCap(heading), heading);
         }
 
-        /** A list longer than its window shows where it is: a thin track at the panel's right, with a thumb. */
+        /** A list longer than its window shows where it is: a thin track at the panel's right with a thumb, and an arrow where more is hidden. */
         private void drawScrollbar(Canvas c) {
-            int total = scrolling() ? listSize() : 0, rows = rowCount();
-            if (total <= rows || rows == 0) return;
-            float top = (LIST_TOP + 20) * k, track = rows * (LIST_ROW_H + LIST_ROW_GAP) * k - LIST_ROW_GAP * k;
-            float x = (LIST_R + 14) * k, wd = 4 * k;
+            float total, visible, top, trackTop, trackH;
+            if (screen == ABOUT) {
+                total = aboutH;
+                visible = ABOUT_VIEW_B - ABOUT_VIEW_T;
+                top = aboutScroll;
+                trackTop = ABOUT_VIEW_T;
+                trackH = visible;
+            } else {
+                int n = screen == PICKS ? picksLabels().length : scrolling() ? listSize() : 0;
+                int rows = screen == PICKS ? Math.min(SETTINGS_VISIBLE, n) : rowCount();
+                total = n;
+                visible = rows;
+                top = screen == PICKS ? picksTop : pickScroll;
+                trackTop = LIST_TOP + 20;
+                trackH = rows * (LIST_ROW_H + LIST_ROW_GAP) - LIST_ROW_GAP;
+            }
+            if (total <= visible + 0.5f || visible <= 0) return;
+            float x = (LIST_R + 14) * k, wd = 4 * k, ty0 = trackTop * k, th0 = trackH * k;
             glass.setColor(0x24FFFFFF);
-            tmp.set(x, top, x + wd, top + track);
+            tmp.set(x, ty0, x + wd, ty0 + th0);
             c.drawRoundRect(tmp, wd / 2, wd / 2, glass);
-            float th = Math.max(36 * k, track * rows / total);
-            float ty = top + (track - th) * pickScroll / Math.max(1, total - rows);
-            glass.setColor(0x99FFFFFF);
+            float th = Math.max(36 * k, th0 * visible / total);
+            float ty = ty0 + (th0 - th) * top / Math.max(1, total - visible);
+            glass.setColor(0xB3FFFFFF);
             tmp.set(x, ty, x + wd, ty + th);
             c.drawRoundRect(tmp, wd / 2, wd / 2, glass);
             glass.setColor(0x9E0B0B0D);
+            // An arrow where more is hidden: under the list, and above it once it has scrolled.
+            float cx = (DX + DR) / 2f * k;
+            if (top + visible < total - 0.5f) Symbols.draw(getContext(), c, "chevron_down", cx, (DB - 20) * k, 22 * k, 0x99FFFFFF);
+            if (top > 0.5f) {
+                c.save();
+                c.scale(1, -1, cx, (LIST_TOP + 4) * k);
+                Symbols.draw(getContext(), c, "chevron_down", cx, (LIST_TOP + 4) * k, 22 * k, 0x99FFFFFF);
+                c.restore();
+            }
         }
 
         /** About: the name, its author, the version, and what used to sit under the main rows (comparison, picks, notices). */
         private void drawAbout(Canvas c) {
             drawHeading(c, Ui.tr("About"));
+            c.save();
+            c.clipRect(DX * k, ABOUT_VIEW_T * k, DR * k, ABOUT_VIEW_B * k);
+            c.translate(0, -aboutScroll * k);
             float cx = (DX + DR) / 2f * k;
             Symbols.draw(getContext(), c, "sparkles", cx, 226 * k, 80 * k, 0xEBFFFFFF);
             title.setTextSize(44 * k);
@@ -740,6 +768,16 @@ public class SettingsActivity extends Activity {
             float y = drawComparison(c, 490 * k);
             y = drawRecs(c, y + 26 * k);
             drawNotices(c, y + 40 * k);
+            c.restore();
+            aboutH = (y + 40 * k) / k + 130;   // where the notices end, in grid px
+            aboutScroll = Math.max(0, Math.min(aboutScroll, Math.max(0, aboutH - ABOUT_VIEW_B)));
+        }
+
+        private static final float ABOUT_VIEW_T = 150, ABOUT_VIEW_B = 892;
+
+        private void scrollAbout(int dir) {
+            aboutScroll = Math.max(0, Math.min(aboutScroll + dir * 90, Math.max(0, aboutH - ABOUT_VIEW_B)));
+            invalidate();
         }
 
         private String rowIcon(int r) {
@@ -1088,6 +1126,7 @@ public class SettingsActivity extends Activity {
         private int rowAt(float x, float y) {
             if (x < LIST_X * k || x > LIST_R * k) return -1;
             for (int i = 0; i < rowCount(); i++) {
+                if (screen == PICKS && (i < picksTop || i >= picksTop + SETTINGS_VISIBLE)) continue;   // off the window
                 RectF r = rowBox(i);
                 if (!r.isEmpty() && r.contains(x, y)) return pickScroll + i;
             }
@@ -1100,6 +1139,10 @@ public class SettingsActivity extends Activity {
         }
 
         private void wheel(int dir) {
+            if (screen == ABOUT) {
+                scrollAbout(dir);
+                return;
+            }
             int before = curRow();
             if (scrolling()) {
                 if (dir > 0 && pickScroll + rowCount() < listSize()) pickScroll++;
@@ -1118,6 +1161,10 @@ public class SettingsActivity extends Activity {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
+                    if (screen == ABOUT) {
+                        if (down) scrollAbout(-1);
+                        return true;
+                    }
                     if (down && screen == HOME_SETTINGS && curRow() == TOP_ROW) commitWatch();
                     if (down && focus > 0) focus--;
                     else if (down && scrolling() && pickScroll > 0) pickScroll--;
@@ -1125,6 +1172,10 @@ public class SettingsActivity extends Activity {
                     spoken.focusMoved();
                     return true;
                 case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (screen == ABOUT) {
+                        if (down) scrollAbout(1);
+                        return true;
+                    }
                     if (down && screen == HOME_SETTINGS && curRow() == TOP_ROW) commitWatch();
                     if (down && focus < rowCount() - 1) focus++;
                     else if (down && scrolling() && pickScroll + rowCount() < listSize()) pickScroll++;
@@ -1234,7 +1285,7 @@ public class SettingsActivity extends Activity {
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
         /** Home Settings rows on screen at once (what fits above the hints at 1080p); a longer list scrolls. */
-        private static final int SETTINGS_VISIBLE = 9;
+        private static final int SETTINGS_VISIBLE = 8;
 
         private boolean dollar() {
             return "BRL".equals(Place.currency());
@@ -2943,14 +2994,20 @@ public class SettingsActivity extends Activity {
             String[] values = listValues();
             drawHeading(c, keys ? Ui.tr("Remote Buttons") : screen == POWER ? Ui.tr("Sleep Timer") : screen == PICKS ? Ui.tr("Picks") : group >= 0 ? groupName(group) : Ui.tr("Home Settings"));
             float pitch = LIST_ROW_H + LIST_ROW_GAP;
-            int rows = keys ? labels.length : rowCount(), from = keys ? 0 : pickScroll;
+            if (screen == PICKS) {   // [custom] more rows than the panel holds: a window that follows the focus
+                picksTop = Math.max(0, Math.min(picksTop, focus));
+                if (focus >= picksTop + SETTINGS_VISIBLE) picksTop = focus - SETTINGS_VISIBLE + 1;
+                picksTop = Math.max(0, Math.min(picksTop, labels.length - Math.min(SETTINGS_VISIBLE, labels.length)));
+            }
+            boolean picks = screen == PICKS;
+            int rows = keys ? labels.length : picks ? Math.min(SETTINGS_VISIBLE, labels.length) : rowCount(), from = keys ? 0 : picks ? picksTop : pickScroll;
             for (int i = 0; i < rows; i++) {
                 float y = (LIST_TOP + 20 + i * pitch) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = drawRowBackground(c, picks ? from + i : i);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 boolean watchRow = screen == HOME_SETTINGS && rowOf(from + i) == WATCH_ROW;   // [custom] was only `rowOf(from + i) == WATCH_ROW`: the Picks screen has a 9th row now
-                boolean locked = unavailable(i) != null, watchOff = !keys && watchRow && watchLocked();
+                boolean locked = unavailable(picks ? from + i : i) != null, watchOff = !keys && watchRow && watchLocked();
                 if (locked) values[from + i] = Ui.tr("Unavailable");
                 rowValue.setColor(blend(locked ? 0x59FFFFFF : 0xB3FFFFFF, locked ? 0x591C1C1E : 0xB31C1C1E, f));
                 if (watchOff) rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
@@ -2975,7 +3032,7 @@ public class SettingsActivity extends Activity {
             float hy = (LIST_TOP + 20 + rows * pitch + 36) * k;
             // A list longer than the screen says where we are in it, as the app picker does. Photos say where they come
             // from; on the Sleep Timer screen, the timer and Position open a list on OK.
-            String where = rows < labels.length ? (from + focus + 1) + " / " + labels.length + "  ·  " : "";
+            String where = rows < labels.length ? (picks ? focus + 1 : from + focus + 1) + " / " + labels.length + "  ·  " : "";
             hintBlock(c, where + (screen == HOME_SETTINGS && rowOf(from + focus) == PHOTOS_ROW ? (ImmichPhotos.configured(getContext())
                     ? Ui.tr("OK chooses where they come from: default, Immich or an album.")
                     : Photos.files(getContext()).isEmpty()
@@ -3156,6 +3213,7 @@ public class SettingsActivity extends Activity {
                 focus = 0;
             } else if (focus == 9) {
                 screen = ABOUT;
+                aboutScroll = 0;
                 focus = 0;
             } else {
                 // As the drawer's TV Settings: where nothing answers the standard request (an HY300 Pro+ in Free My TV
