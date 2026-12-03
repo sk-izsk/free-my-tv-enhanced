@@ -3,7 +3,10 @@ package io.freemytv;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -39,8 +42,17 @@ import java.util.concurrent.Executors;
  * Opened from the drawer's shortcut, a top button (HomeApps) or a remote button over any app (RemoteKeys). Back closes it. Nothing here may throw into :home (its watchdog counts crashes).
  */
 public class TvStatusActivity extends Activity {
-    // [custom] Weatherglass TV's drawer: 700 × 1008 at 36 from the right and the top edges of a 1920 × 1080 screen.
-    private static final float W = 700, H = 1008, MARGIN = 36;
+    // [custom] The same panel as Settings (SettingsActivity: 710 × 876, 30 from the right, 96 from the top of a 1920 × 1080 screen).
+    private static final float W = 710, H = 876, RIGHT = 30, TOP = 96, PAD = 44;   // PAD: room around the panel for its shadow
+    // The home screen as it was when TV Status was asked for from it, blurred (HomeView); none over another app.
+    private static volatile Bitmap frost;
+    private static volatile Boolean homeNight;
+
+    static void setBackdrop(Bitmap blurred, boolean night) {
+        frost = blurred;
+        homeNight = night;
+    }
+    private static final String[] ICONS = {"recents", "store", "home", "tv", "fan"};
     private static final String[] ACTIONS = {"Free memory", "Clear caches", "Restart home screen", "Reboot TV", "Performance mode"};
     private static final int REBOOT = 3, PERF = 4;
 
@@ -69,10 +81,10 @@ public class TvStatusActivity extends Activity {
         float k = dm.widthPixels / 1920f;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.gravity = Gravity.TOP | Gravity.END;
-        lp.x = Math.round(MARGIN * k);
-        lp.y = Math.round(MARGIN * k);
-        lp.width = Math.round(W * k);
-        lp.height = Math.round(H * k);
+        lp.x = Math.round((RIGHT - PAD) * k);
+        lp.y = Math.round((TOP - PAD) * k);
+        lp.width = Math.round((W + 2 * PAD) * k);
+        lp.height = Math.round((H + 2 * PAD) * k);
         getWindow().setAttributes(lp);
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         overridePendingTransition(0, 0);
@@ -96,6 +108,8 @@ public class TvStatusActivity extends Activity {
 
     @Override protected void onDestroy() {
         open = false;
+        frost = null;
+        homeNight = null;
         main.removeCallbacksAndMessages(null);
         io.shutdownNow();
         click.release();
@@ -118,26 +132,17 @@ public class TvStatusActivity extends Activity {
             long used = mi.totalMem - mi.availMem;
             memFrac = mi.totalMem > 0 ? used / (float) mi.totalMem : 0;
             memPct = Math.round(memFrac * 100) + "%";
-            memNote = gb(used) + " GB of " + gb(mi.totalMem) + " GB" + ours;
+            memNote = gb(used) + " GB of " + gb(mi.totalMem) + " GB";
             StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
             long total = fs.getTotalBytes(), free = fs.getAvailableBytes();
             storeFrac = total > 0 ? (total - free) / (float) total : 0;
             storePct = Math.round(storeFrac * 100) + "%";
-            storeNote = gb(free) + " GB free";
+            storeNote = gb(free) + " GB free of " + gb(total) + " GB";
             upValue = duration(SystemClock.elapsedRealtime());
             network();
         } catch (RuntimeException e) {
             AppLog.w("tv status: " + e.getMessage());
         }
-        io.execute(() -> {   // the home screen's own memory, off the main thread (it takes a moment)
-            try {
-                Debug.MemoryInfo d = new Debug.MemoryInfo();
-                Debug.getMemoryInfo(d);
-                String note = "  ·  Free My TV " + Math.round(d.getTotalPss() / 1024f) + " MB";
-                main.post(() -> { ours = note; view.invalidate(); });
-            } catch (Throwable ignored) {
-            }
-        });
         view.invalidate();
         if (open) main.postDelayed(this::refreshLocal, 2000);
     }
@@ -347,7 +352,7 @@ public class TvStatusActivity extends Activity {
      * the focused one in white (Apple TV's focus).
      */
     private final class PanelView extends View {
-        private static final float L = 26, R = 674, INSET = 24, ROWS_TOP = 596, LIST_H = 66, GAP = 2, BAR_H = 6;
+        private static final float L = 26, R = 684, INSET = 24, ROWS_TOP = 520, LIST_H = 60, GAP = 2, BAR_H = 6;
         private static final int BLUE = 0xFF5AA9FF, AMBER = 0xFFFFC266, INK = 0xFF1C1C1E;
         private final float k;
         private final boolean night;
@@ -357,11 +362,15 @@ public class TvStatusActivity extends Activity {
                 shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Shadows shadows = new Shadows();
         private final RectF r = new RectF();
+        private BitmapShader frostShader;
+        private Bitmap frostShaderOf;
+        private final Paint frostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
         PanelView(Context c, float k) {
             super(c);
             this.k = k;
-            night = HomeData.get(c).isNight(System.currentTimeMillis());
+            Boolean homeDark = homeNight;
+            night = homeDark != null ? homeDark : HomeData.get(c).isNight(System.currentTimeMillis());
             heading = Ui.text(Ui.displaySemibold, 40 * k, 0xFFFFFFFF);
             header = Ui.text(Ui.semibold, 18 * k, 0x94FFFFFF);
             header.setLetterSpacing(0.06f);
@@ -378,16 +387,38 @@ public class TvStatusActivity extends Activity {
         }
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-            sheen.setShader(new LinearGradient(0, 0, 0, 220 * k, night ? 0x1FFFFFFF : 0x29FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
-            border.setShader(new LinearGradient(0, 0, 0, h, 0x52FFFFFF, 0x14FFFFFF, Shader.TileMode.CLAMP));
+            sheen.setShader(new LinearGradient(0, PAD * k, 0, (PAD + 220) * k, night ? 0x1FFFFFFF : 0x29FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            border.setShader(new LinearGradient(0, PAD * k, 0, (PAD + H) * k, 0x52FFFFFF, 0x14FFFFFF, Shader.TileMode.CLAMP));
+            shadow.setMaskFilter(new android.graphics.BlurMaskFilter(22 * k, android.graphics.BlurMaskFilter.Blur.NORMAL));
         }
 
         @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), rad = 44 * k;
+            float w = W * k, h = H * k, rad = 44 * k;
+            c.save();
+            c.translate(PAD * k, PAD * k);
+            r.set(0, 0, w, h);
+            r.offset(-14 * k, 10 * k);
+            shadow.setColor(0x73000000);
+            shadows.draw(c, r, rad, 22 * k, shadow);   // the soft shadow round the panel, as Settings
             // Painted glass: TVs turn window blur off, so the panel can't show the screen behind blurred.
             r.set(0, 0, w, h);
-            // Nearly opaque: Weatherglass blurs the screen behind, which a plain window here can't.
-            fill.setColor(night ? 0xFA1C1C1E : 0xFA5A5A62);
+            Bitmap shot = frost;
+            if (shot != null) {
+                // The home screen behind, blurred (HomeView took the copy), under a lighter glass: as Settings.
+                if (frostShader == null || frostShaderOf != shot) {
+                    frostShaderOf = shot;
+                    frostShader = Frost.filter(new BitmapShader(shot, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), BitmapShader.FILTER_MODE_LINEAR);
+                    Matrix m = new Matrix();
+                    m.setScale(1920 * k / shot.getWidth(), 1080 * k / shot.getHeight());
+                    m.postTranslate(-(1920 - RIGHT - W) * k - PAD * k, -TOP * k - PAD * k);
+                    frostShader.setLocalMatrix(m);
+                    frostPaint.setShader(frostShader);
+                }
+                c.drawRoundRect(r, rad, rad, frostPaint);
+                fill.setColor(night ? 0x9E0B0B0D : 0x8A48484E);
+            } else {
+                fill.setColor(night ? 0xF21C1C1E : 0xF25A5A62);   // over another app: plain glass
+            }
             c.drawRoundRect(r, rad, rad, fill);
             c.drawRoundRect(r, rad, rad, sheen);
             r.inset(k, k);
@@ -396,12 +427,12 @@ public class TvStatusActivity extends Activity {
             c.drawText("TV Status", (L + 14) * k, 70 * k + Ui.halfCap(heading), heading);
 
             float x = (L + INSET) * k, width = (R - L - 2 * INSET) * k, mid = x + width / 2;
-            stat(c, "MEMORY", memPct, memNote, memFrac, x, width, 136);
-            stat(c, "STORAGE", storePct, storeNote, storeFrac, x, width, 240);
-            stat(c, "CPU", cpuPct, cpuNote, cpuFrac, x, width, 344);
-            c.drawText("UP FOR", x, 448 * k, header);
-            c.drawText("NETWORK", mid, 448 * k, header);
-            float y = 490 * k;
+            stat(c, "MEMORY", "apps", memPct, memNote, memFrac, x, width, 126);
+            stat(c, "STORAGE", "usb", storePct, storeNote, storeFrac, x, width, 222);
+            stat(c, "CPU", "bolt", cpuPct, cpuNote, cpuFrac, x, width, 318);
+            title(c, "UP FOR", "sync", x, 424 * k);
+            title(c, "NETWORK", "wifi", mid, 424 * k);
+            float y = 470 * k;
             c.drawText(upValue, x, y, big);
             for (int i = 0; i < 4; i++) {   // signal bars, as Weatherglass draws them
                 float bh = (9 + 5 * i) * k, bx = mid + i * 9 * k;
@@ -411,7 +442,6 @@ public class TvStatusActivity extends Activity {
             }
             c.drawText(netWord, mid + 46 * k, y, big);
             if (!netNote.isEmpty()) c.drawText(netNote, mid + 46 * k + big.measureText(netWord) + 16 * k, y, note);
-            c.drawText("CARE", x, 556 * k, header);
 
             for (int i = 0; i < ACTIONS.length; i++) {
                 float top = (ROWS_TOP + i * (LIST_H + GAP)) * k;
@@ -430,19 +460,32 @@ public class TvStatusActivity extends Activity {
                 boolean danger = i == REBOOT;
                 rowLabel.setColor(danger ? (f ? 0xFFD70015 : 0xFFFF6B64) : f ? INK : 0xF2FFFFFF);
                 float base = r.centerY() + Ui.halfCap(rowLabel);
-                c.drawText(ACTIONS[i], r.left + INSET * k, base, rowLabel);
+                Symbols.draw(getContext(), c, ICONS[i], r.left + (INSET + 12) * k, r.centerY(), 28 * k, rowLabel.getColor());
+                c.drawText(ACTIONS[i], r.left + (INSET + 48) * k, base, rowLabel);
                 rowValue.setColor(f ? 0x991C1C1E : 0x9EFFFFFF);
                 c.drawText(rowText[i], r.right - INSET * k, base, rowValue);
             }
-            c.drawText("Back  close", x, (H - 34) * k, small);
+            c.drawText("Back  close", x, (H - 20) * k, small);
+            c.restore();
+        }
+
+        /** A section's small grey header, with its symbol before it. */
+        private void title(Canvas c, String text, String icon, float x, float y) {
+            Symbols.draw(getContext(), c, icon, x + 10 * k, y - 6.5f * k, 20 * k, 0x94FFFFFF);
+            c.drawText(text, x + 34 * k, y, header);
         }
 
         /** A measurement: its header, the value with a grey note after it, and a thin bar (frac < 0: none yet). */
-        private void stat(Canvas c, String name, String val, String extra, float frac, float x, float width, float top) {
+        private void stat(Canvas c, String name, String icon, String val, String extra, float frac, float x, float width, float top) {
+            // The old design, no symbol: the name, then the value at the far left and its note at the far right, then the bar.
             c.drawText(name, x, top * k, header);
             float y = (top + 42) * k;
             c.drawText(val, x, y, big);
-            if (!extra.isEmpty()) c.drawText(extra, x + 90 * k, y, note);
+            if (!extra.isEmpty()) {
+                note.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(extra, x + width, y, note);
+                note.setTextAlign(Paint.Align.LEFT);
+            }
             y += 16 * k;
             fill.setColor(0x24FFFFFF);
             r.set(x, y, x + width, y + BAR_H * k);
