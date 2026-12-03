@@ -132,26 +132,17 @@ public class TvStatusActivity extends Activity {
             long used = mi.totalMem - mi.availMem;
             memFrac = mi.totalMem > 0 ? used / (float) mi.totalMem : 0;
             memPct = Math.round(memFrac * 100) + "%";
-            memNote = gb(used) + " GB of " + gb(mi.totalMem) + " GB" + ours;
+            memNote = gb(used) + " GB of " + gb(mi.totalMem) + " GB";
             StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
             long total = fs.getTotalBytes(), free = fs.getAvailableBytes();
             storeFrac = total > 0 ? (total - free) / (float) total : 0;
             storePct = Math.round(storeFrac * 100) + "%";
-            storeNote = gb(free) + " GB free";
+            storeNote = gb(free) + " GB free of " + gb(total) + " GB";
             upValue = duration(SystemClock.elapsedRealtime());
             network();
         } catch (RuntimeException e) {
             AppLog.w("tv status: " + e.getMessage());
         }
-        io.execute(() -> {   // the home screen's own memory, off the main thread (it takes a moment)
-            try {
-                Debug.MemoryInfo d = new Debug.MemoryInfo();
-                Debug.getMemoryInfo(d);
-                String note = "  ·  Free My TV " + Math.round(d.getTotalPss() / 1024f) + " MB";
-                main.post(() -> { ours = note; view.invalidate(); });
-            } catch (Throwable ignored) {
-            }
-        });
         view.invalidate();
         if (open) main.postDelayed(this::refreshLocal, 2000);
     }
@@ -361,7 +352,7 @@ public class TvStatusActivity extends Activity {
      * the focused one in white (Apple TV's focus).
      */
     private final class PanelView extends View {
-        private static final float L = 26, R = 684, INSET = 24, ROWS_TOP = 516, LIST_H = 62, GAP = 2, BAR_H = 6;
+        private static final float L = 26, R = 684, INSET = 24, ROWS_TOP = 520, LIST_H = 60, GAP = 2, BAR_H = 6;
         private static final int BLUE = 0xFF5AA9FF, AMBER = 0xFFFFC266, INK = 0xFF1C1C1E;
         private final float k;
         private final boolean night;
@@ -436,12 +427,12 @@ public class TvStatusActivity extends Activity {
             c.drawText("TV Status", (L + 14) * k, 70 * k + Ui.halfCap(heading), heading);
 
             float x = (L + INSET) * k, width = (R - L - 2 * INSET) * k, mid = x + width / 2;
-            stat(c, "MEMORY", "apps", memPct, memNote, memFrac, x, width, 132);
-            stat(c, "STORAGE", "usb", storePct, storeNote, storeFrac, x, width, 230);
+            stat(c, "MEMORY", "apps", memPct, memNote, memFrac, x, width, 124);
+            stat(c, "STORAGE", "usb", storePct, storeNote, storeFrac, x, width, 226);
             stat(c, "CPU", "bolt", cpuPct, cpuNote, cpuFrac, x, width, 328);
-            title(c, "UP FOR", "sync", x, 428 * k);
-            title(c, "NETWORK", "wifi", mid, 428 * k);
-            float y = 472 * k;
+            title(c, "UP FOR", "sync", x, 432 * k);
+            title(c, "NETWORK", "wifi", mid, 432 * k);
+            float y = 476 * k;
             c.drawText(upValue, x, y, big);
             for (int i = 0; i < 4; i++) {   // signal bars, as Weatherglass draws them
                 float bh = (9 + 5 * i) * k, bx = mid + i * 9 * k;
@@ -474,7 +465,7 @@ public class TvStatusActivity extends Activity {
                 rowValue.setColor(f ? 0x991C1C1E : 0x9EFFFFFF);
                 c.drawText(rowText[i], r.right - INSET * k, base, rowValue);
             }
-            c.drawText("Back  close", x, (H - 24) * k, small);
+            c.drawText("Back  close", x, (H - 20) * k, small);
             c.restore();
         }
 
@@ -489,7 +480,11 @@ public class TvStatusActivity extends Activity {
             title(c, name, icon, x, top * k);
             float y = (top + 42) * k;
             c.drawText(val, x, y, big);
-            if (!extra.isEmpty()) c.drawText(extra, x + 90 * k, y, note);
+            if (!extra.isEmpty()) {   // the value at the far left, its note at the far right
+                note.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(extra, x + width, y, note);
+                note.setTextAlign(Paint.Align.LEFT);
+            }
             y += 16 * k;
             fill.setColor(0x24FFFFFF);
             r.set(x, y, x + width, y + BAR_H * k);
