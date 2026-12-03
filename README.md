@@ -39,10 +39,10 @@ uninstalled, and one button brings the factory home screen back.
 
 | | |
 |---|---|
-| <img src="screenshots/tv-status.jpg" alt="TV Status panel over the home screen"> **TV Status** over the home screen or any app | <img src="screenshots/all-apps-folders.jpg" alt="All Apps with folders"> **Folders** in All Apps |
-| <img src="screenshots/add-to-folder.jpg" alt="Add to folder menu"> **Add to folder**: every folder, or a new one | <img src="screenshots/select-several.jpg" alt="Select several apps"> **Select several** apps at once |
-| <img src="screenshots/home-settings.jpg" alt="Home Settings with Shortcuts and TV Status button"> **Shortcuts** and the **TV Status button** | <img src="screenshots/shortcuts.jpg" alt="Shortcuts editor"> Choose and order the drawer's **shortcuts** |
-| <img src="screenshots/picks-settings.jpg" alt="Picks settings"> **Picks**: Your taste, genre rows, Performance mode | |
+| <img src="screenshots/settings-panel.jpg" alt="Settings as a glass panel over the home screen"> **Settings** as a glass panel | <img src="screenshots/tv-status.jpg" alt="TV Status panel over the home screen"> **TV Status** over the home screen or any app |
+| <img src="screenshots/all-apps-folders.jpg" alt="A folder open in All Apps"> **Folders** in All Apps | <img src="screenshots/select-several.jpg" alt="Select several apps"> **Select several** apps at once |
+| <img src="screenshots/app-menu.jpg" alt="Menu of an app in a folder"> **App menu**: move, select several, uninstall | <img src="screenshots/font.jpg" alt="Font choice in Settings"> Choose the **font** |
+| <img src="screenshots/home-settings.jpg" alt="Home Settings groups"> **Home Settings** in groups | <img src="screenshots/picks-settings.jpg" alt="Picks settings"> **Picks** settings |
 
 ## Install
 

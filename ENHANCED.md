@@ -42,11 +42,13 @@ on Free My TV*.
 
 ![Home screen with badges](screenshots/home-badges.jpg)
 
-| TV Status | Folders | Select several |
+| Settings | TV Status | Folders |
 |---|---|---|
-| ![TV Status](screenshots/tv-status.jpg) | ![Folders](screenshots/all-apps-folders.jpg) | ![Select several](screenshots/select-several.jpg) |
-| **Add to folder** | **Shortcuts** | **Settings** |
-| ![Add to folder](screenshots/add-to-folder.jpg) | ![Shortcuts](screenshots/shortcuts.jpg) | ![Home Settings](screenshots/home-settings.jpg) |
+| ![Settings](screenshots/settings-panel.jpg) | ![TV Status](screenshots/tv-status.jpg) | ![Folders](screenshots/all-apps-folders.jpg) |
+| **Select several** | **App menu** | **Font** |
+| ![Select several](screenshots/select-several.jpg) | ![App menu](screenshots/app-menu.jpg) | ![Font](screenshots/font.jpg) |
+| **Home Settings** | **Picks** | |
+| ![Home Settings](screenshots/home-settings.jpg) | ![Picks settings](screenshots/picks-settings.jpg) | |
 
 Every change to an original file carries a `[custom]` comment, so merging the original's updates stays easy.
 
