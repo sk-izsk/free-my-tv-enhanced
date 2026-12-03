@@ -477,21 +477,22 @@ public class TvStatusActivity extends Activity {
 
         /** A measurement: its header, the value with a grey note after it, and a thin bar (frac < 0: none yet). */
         private void stat(Canvas c, String name, String icon, String val, String extra, float frac, float x, float width, float top) {
-            // The symbol, the name and (far right) the note share one line; the value and its bar share the next.
-            title(c, name, icon, x, top * k);
+            // The old design, no symbol: the name, then the value at the far left and its note at the far right, then the bar.
+            c.drawText(name, x, top * k, header);
+            float y = (top + 42) * k;
+            c.drawText(val, x, y, big);
             if (!extra.isEmpty()) {
                 note.setTextAlign(Paint.Align.RIGHT);
-                c.drawText(extra, x + width, top * k, note);
+                c.drawText(extra, x + width, y, note);
                 note.setTextAlign(Paint.Align.LEFT);
             }
-            float y = (top + 44) * k, bx = x + 104 * k, mid = y - Ui.halfCap(big);
-            c.drawText(val, x, y, big);
+            y += 16 * k;
             fill.setColor(0x24FFFFFF);
-            r.set(bx, mid - BAR_H * k / 2, x + width, mid + BAR_H * k / 2);
+            r.set(x, y, x + width, y + BAR_H * k);
             c.drawRoundRect(r, BAR_H * k / 2, BAR_H * k / 2, fill);
             if (frac <= 0) return;
             fill.setColor(frac >= 0.85f ? AMBER : BLUE);
-            r.right = bx + (x + width - bx) * Math.min(1, frac);
+            r.right = x + width * Math.min(1, frac);
             c.drawRoundRect(r, BAR_H * k / 2, BAR_H * k / 2, fill);
         }
     }
