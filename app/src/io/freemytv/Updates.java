@@ -31,11 +31,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * Updates from GitHub's releases (Android only). Once a week, and from Home Settings > Updates, the latest release is
+ * Updates from GitHub's releases (Android only). Every few hours (Home Settings can turn it off), and from Home Settings > Updates, the latest release is
  * looked up; a newer one's FreeMyTV.apk is downloaded and checked (GitHub's size and SHA-256, a newer version, the
  * project's key), then handed on OK to Android's installer, which asks before installing. Only the APK from the
  * releases (--generic, the project's key) takes them: a build made on a computer has its own key and config, so it's
- * only told that a new version is out, and only when asked (nothing in the background could come of it).
+ * only told that a new version is out (the Settings button's orange dot).
  *
  * Checks and installs run in the main process (ModeJob, HomeReceiver), one at a time under this class's lock, and only
  * they write update.json; Settings, in :home, reads it, and the home screen keeps what it told in update-told.
@@ -82,17 +82,27 @@ final class Updates {
         return releaseKey;
     }
 
-    /** The week's check, as a job that waits for the network and survives restarts (scheduled once). */
+    private static final long EVERY = 4 * 3600_000L;   // [custom] was: the week's, on the release APK only
+
+    /**
+     * [custom] The check every few hours, as a job that waits for the network and survives restarts: scheduled once,
+     * dropped while Home Settings has it off.
+     */
     static void schedule(Context c) {
-        if (!takesReleases(c)) return;
         JobScheduler scheduler = c.getSystemService(JobScheduler.class);
-        if (scheduler == null || scheduler.getPendingJob(JOB) != null) return;
+        if (scheduler == null) return;
+        if (!Prefs.autoUpdates()) {
+            scheduler.cancel(JOB);
+            return;
+        }
+        JobInfo pending = scheduler.getPendingJob(JOB);
+        if (pending != null && pending.getIntervalMillis() == EVERY) return;
         PersistableBundle extras = new PersistableBundle();
         extras.putString("action", ModeJob.UPDATE);
         // A check that failed (no network, or GitHub's hourly limit on an address many homes share) tries again in
         // 30 minutes, then 1 hour, 2…
         scheduler.schedule(new JobInfo.Builder(JOB, new ComponentName(c, ModeJob.class)).setExtras(extras)
-                .setPeriodic(WEEK).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
+                .setPeriodic(EVERY).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
                 .setBackoffCriteria(30 * 60_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());
     }
 
@@ -136,6 +146,8 @@ final class Updates {
         try {
             o.put("state", state).put("version", version).put("error", error).put("at", System.currentTimeMillis());
             if (key != null) o.put(key, value);
+            // [custom] the newest release last seen: a check under way or failed doesn't forget it (news)
+            if (CURRENT.equals(state) || BUILD.equals(state) || READY.equals(state)) o.put("latest", version);
         } catch (org.json.JSONException ignored) {
         }
         save(c, o);
@@ -157,6 +169,17 @@ final class Updates {
         String up = o.optString("upstream");
         String s = ownSummary(o, installed);
         return !up.isEmpty() && compare(up, BASED_ON) > 0 ? s + " · " + Ui.trf("Free My TV {version} is out", "version", up) : s;
+    }
+
+    /** [custom] Something newer than what runs, this fork's release or Free My TV's: the Updates row's orange dot. */
+    static boolean news(JSONObject o, String installed) {
+        String up = o.optString("upstream");
+        return compare(o.optString("latest"), installed) > 0 || !up.isEmpty() && compare(up, BASED_ON) > 0;
+    }
+
+    /** [custom] When the state was last written (0: never), so the home screen reads it only when it changed. */
+    static long changed(Context c) {
+        return stateFile(c).lastModified();
     }
 
     private static String ownSummary(JSONObject o, String installed) {
@@ -204,6 +227,7 @@ final class Updates {
         try {
             set(c, CHECKING, "", "");
             String upstream = upstreamLatest();   // [custom] noted with every state below
+            if (upstream.isEmpty()) upstream = before.optString("upstream");   // [custom] unread: what was known stays
             JSONObject release;
             try {
                 release = new JSONObject(get(LATEST));

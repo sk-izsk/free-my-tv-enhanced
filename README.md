@@ -18,6 +18,7 @@ uninstalled, and one button brings the factory home screen back.
 
 **Added by Enhanced** (details in [ENHANCED.md](ENHANCED.md)):
 - **All Apps in glass**: the home screen blurred behind it, and All Apps blurred inside an open folder
+- **Update dot**: a check every 4 hours (can be switched off), and an orange dot on Settings when something new is out
 - **Folders** in All Apps, Apple TV style, and **Select several** to move many apps at once (ticked cards have a blue
   ring), with **Back** returning to the folder you were in and **Uninstall** for apps you installed (always asks first)
 - **TV Status:** memory, storage, CPU, uptime and network, with Free memory, Clear caches, Restart home screen,
@@ -107,7 +108,8 @@ Enhanced has its own version numbers (1.0.0 and up), and its own releases on
 [this repository](https://github.com/sk-izsk/free-my-tv-enhanced/releases).
 
 - **On the TV:** Home Settings → *Updates* checks this repository's releases. It tells you when a new Enhanced is
-  out, and also when Free My TV itself has a newer version.
+  out, and also when Free My TV itself has a newer version. It also checks by itself every 4 hours (the switch is
+  under that row, on by default), and an orange dot on the Settings button says something newer is out.
 - **To update:** you build it yourself, signed with your own key, so the TV can't install someone else's APK over it.
   Get the new code and build again:
   ```bash

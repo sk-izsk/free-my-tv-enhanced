@@ -70,7 +70,7 @@ public class SettingsActivity extends Activity {
         super.onCreate(savedInstanceState);
         if (openFireHome(getIntent())) return;
         Watchdog.install(this);
-        Updates.schedule(this);   // the week's update check, once (a fresh install has had no boot or update yet)
+        Updates.schedule(this);   // the automatic update check, once (a fresh install has had no boot or update yet)
         Ui.init(this);
         SleepTimer.listen(this);   // :home may start here, from the launcher icon
         SleepTimer.check(this);
@@ -225,6 +225,8 @@ public class SettingsActivity extends Activity {
         private String choiceNow = "";
         private final List<String[]> cities = new ArrayList<>();
         private String cityStatus = "";
+        private boolean updateNews;   // [custom] read with updates, drawn every frame
+        private final Paint newsDot = new Paint(Paint.ANTI_ALIAS_FLAG);   // [custom]
         private JSONObject updates = new JSONObject();   // Updates' file (the main process writes it), read in poll
         private long checkAskedAt, installAskedAt;       // OK on Updates, on the wall clock as the file's "at"
         private String installed = "";                   // this app's version (an update starts a new process)
@@ -278,6 +280,7 @@ public class SettingsActivity extends Activity {
                 recs = Recs.status(getContext());
                 String updatesWas = updatesValue();
                 updates = Updates.state(getContext());
+                updateNews = Updates.news(updates, installed);   // [custom]
                 if (screen == HOME_SETTINGS && curRow() == updatesRow() && !updatesWas.equals(updatesValue())) {
                     spoken.focusMoved();   // TalkBack reads the Updates row's new value
                 }
@@ -798,7 +801,7 @@ public class SettingsActivity extends Activity {
             if (r == shortcutsRow()) return "smart_button";
             if (r == statusKeyRow()) return "tv_settings";
             if (r == keyRow() || r == watchmodeRow()) return "toggle";
-            if (r == updatesRow()) return "sync";
+            if (r == updatesRow() || r == autoRow()) return "sync";
             switch (r) {
                 case 0: return "accessibility";
                 case 1: return "snowflake";
@@ -857,6 +860,7 @@ public class SettingsActivity extends Activity {
                 rowLabel.setColor(ink);
                 float base = cy + Ui.halfCap(rowLabel);
                 c.drawText(labels[i], rowRect.left + 76 * k, base, rowLabel);
+                if (updateNews && i == 2) drawNews(c, rowRect.left + 76 * k, labels[i]);   // [custom] Home Settings leads to it
                 float right = rowRect.right - 30 * k;
                 if (off) {
                     rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
@@ -951,6 +955,12 @@ public class SettingsActivity extends Activity {
         }
 
         /** List row: no background; focused, white with a shadow (the Apple TV focus). Returns how focused it is. */
+        /** [custom] The orange dot after a row's label: something new behind it. */
+        private void drawNews(Canvas c, float x, String label) {
+            newsDot.setColor(0xFFFF9F0A);
+            c.drawCircle(x + rowLabel.measureText(label) + 16 * k, rowRect.centerY(), 6 * k, newsDot);
+        }
+
         private float drawRowBackground(Canvas c, int i) {
             float f = Ui.clamp(pop[i].value);
             if (f > 0.01f) {
@@ -1329,6 +1339,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("TV Status button"));   // [custom] statusKeyRow()
             l.add(Ui.tr("TMDB key"));
             l.add(Ui.tr("Watchmode key"));
+            l.add(Ui.tr("Check every 4 hours"));   // [custom] autoRow()
             l.add(Ui.tr("Updates"));
             return l.toArray(new String[0]);
         }
@@ -1339,10 +1350,15 @@ public class SettingsActivity extends Activity {
         }
 
         private int keyRow() {
-            return updatesRow() - 2;
+            return updatesRow() - 3;   // [custom] was - 2
         }
 
         private int watchmodeRow() {
+            return updatesRow() - 2;   // [custom] was - 1
+        }
+
+        /** [custom] The automatic check's switch: numbered before Updates, shown under it. */
+        private int autoRow() {
             return updatesRow() - 1;
         }
 
@@ -1383,6 +1399,7 @@ public class SettingsActivity extends Activity {
                 default:
                     for (int i = 0; i < 7; i++) r.add(GROUP_MARK - i);
                     r.add(updatesRow());
+                    r.add(autoRow());   // [custom]
             }
             int[] out = new int[r.size()];
             for (int i = 0; i < out.length; i++) out[i] = r.get(i);
@@ -1623,6 +1640,7 @@ public class SettingsActivity extends Activity {
             v[LIVE_BUTTON_ROW] = liveButtonValue();
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[STATUS_ICONS_ROW] = onOff(Prefs.statusIcons());
+            v[autoRow()] = onOff(Prefs.autoUpdates());   // [custom]
             v[WEATHER_ROW] = onOff(Prefs.weather());
             v[CITY_ROW] = !cityStatus.isEmpty() ? cityStatus : Prefs.city().isEmpty() ? "—" : Prefs.city();
             v[FORECAST_ROW] = Prefs.forecast().equals("days") ? Ui.tr("Next days") : Ui.tr("Next hours");
@@ -1630,13 +1648,13 @@ public class SettingsActivity extends Activity {
             if (HOME_ROW >= 0) v[HOME_ROW] = onOff(HomeAssistant.on(getContext()));
             v[QUOTES_ROW] = onOff(Prefs.quotes());
             // No quotes widget, nowhere to show prices: the coins read as off (and stay locked) until it is back on.
-            for (int i = COIN_ROWS; i < v.length - 6; i++) v[i] = onOff(Prefs.quotes() && Prefs.coin(i - COIN_ROWS));   // [custom] 6: our three rows
-            v[v.length - 6] = fontValue();   // [custom]
-            v[v.length - 5] = shortcutsValue();   // [custom]
-            v[v.length - 4] = statusKeyValue();   // [custom]
-            v[v.length - 3] = keyValue(Recs.key());
-            v[v.length - 2] = keyValue(Recs.watchmodeKey());
-            v[v.length - 1] = updatesValue();
+            for (int i = COIN_ROWS; i < fontRow(); i++) v[i] = onOff(Prefs.quotes() && Prefs.coin(i - COIN_ROWS));   // [custom] up to our rows
+            v[fontRow()] = fontValue();   // [custom] by row, not by distance from the end: a new row can't shift them
+            v[shortcutsRow()] = shortcutsValue();   // [custom]
+            v[statusKeyRow()] = statusKeyValue();   // [custom]
+            v[keyRow()] = keyValue(Recs.key());
+            v[watchmodeRow()] = keyValue(Recs.watchmodeKey());
+            v[updatesRow()] = updatesValue();
             return v;
         }
 
@@ -2069,6 +2087,11 @@ public class SettingsActivity extends Activity {
                         return;
                     }
                     if (row == shortcutsRow()) return;   // [custom] its own list (OK)
+                    if (row == autoRow()) {   // [custom]
+                        Prefs.setAutoUpdates(!Prefs.autoUpdates());
+                        Updates.schedule(getContext());
+                        return;
+                    }
                     if (row >= keyRow() || !Prefs.quotes()) return;   // the keys and Updates act on OK only
                     Prefs.setCoin(row - COIN_ROWS, !Prefs.coin(row - COIN_ROWS));
                     break;
@@ -3022,6 +3045,9 @@ public class SettingsActivity extends Activity {
                 float lx = rowRect.left + 76 * k;   // [custom] after the row's symbol
                 Symbols.draw(getContext(), c, listIcon(from + i), rowRect.left + 39 * k, rowRect.centerY(), 30 * k, rowLabel.getColor());
                 c.drawText(labels[from + i], lx, base, rowLabel);
+                if (updateNews && screen == HOME_SETTINGS && rowOf(from + i) == updatesRow()) {   // [custom]
+                    drawNews(c, lx, labels[from + i]);
+                }
                 float right = rowRect.right - 30 * k;
                 if (!keys && !locked && watchRow) {
                     float cw = Symbols.width(getContext(), "chevron_right", 22 * k);
@@ -3052,6 +3078,7 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) <= GROUP_MARK ? Ui.tr("OK opens the group.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == autoRow() ? Ui.tr("An orange dot on Settings says something new is out.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
                     : Ui.tr("OK or the arrows change the value.")), LIST_X * k + 30 * k, hy, hint);

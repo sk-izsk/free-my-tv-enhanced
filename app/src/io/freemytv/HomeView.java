@@ -730,6 +730,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             recs.refreshIfStale();
             genreRows.refreshIfStale();   // [custom]
             checkNotices();
+            checkNews();   // [custom]
             updatePalette();
             checkNight(true);
             updatePicks();      // new ones every hour
@@ -847,6 +848,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         ImmichPhotos.syncIfDue(getContext(), ownReady);   // or a new choice from the Immich server, every 6 hours
         if (tvInputs != null) tvInputs.registerCallback(inputCallback, handler);
         startStatus();
+        checkNews();   // [custom]
         getContext().registerReceiver(perf, new IntentFilter(PERF), android.Manifest.permission.DUMP, handler);   // [custom]
         handler.postDelayed(tick, 15_000);
         playing.start();
@@ -6732,6 +6734,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      * The round buttons (Live TV, HDMI Inputs and Settings by default): icon-only glass circles (light by day, smoked at
      * night); the focused one turns white with a dark icon (the tvOS focus) and its name appears below it.
      */
+    private boolean updateNews;   // [custom]
+    private long newsRead = -1;
+    private final Paint newsDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** [custom] The Settings button's orange dot: something newer than what runs. Reads the file only when it changed. */
+    private void checkNews() {
+        long changed = Updates.changed(getContext());
+        if (changed == newsRead) return;
+        newsRead = changed;
+        boolean news = Updates.news(Updates.state(getContext()), Updates.installedVersion(getContext()));
+        if (news == updateNews) return;
+        updateNews = news;
+        status.invalidate();
+    }
+
     private void drawLightButtons(Canvas c) {
         applyTone();
         drawStatusIcons(c);
@@ -6767,6 +6784,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             Symbols.draw(getContext(), c, it.symbol, cell.centerX(), cell.centerY(), 27 * k * s,
                     blend(tone(L_INK, 0xEBFFFFFF), L_INK, f));
+            if (updateNews && it.kind == HomeApps.SETTINGS) {   // [custom]
+                newsDot.setColor(0xFFFF9F0A);
+                c.drawCircle(cell.centerX() + rad * 0.68f, cell.centerY() - rad * 0.68f, 8 * k * s, newsDot);
+            }
             if (f > 0.01f) {
                 String label = it.label;
                 float half = lTip.measureText(label) / 2;

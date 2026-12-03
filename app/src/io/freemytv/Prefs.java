@@ -306,6 +306,12 @@ final class Prefs {
     /** Wi-Fi/Ethernet, Bluetooth and USB icons at the top-left of the home screen. */
     static boolean statusIcons() { return sp().getBoolean("statusicons", false); }
     static void setStatusIcons(boolean on) { put("statusicons", on); }
+    /** [custom] A check for new releases every few hours; committed: the main process may start right after. */
+    static boolean autoUpdates() { return sp().getBoolean("autoUpdates", true); }
+    static void setAutoUpdates(boolean on) {
+        sp().edit().putBoolean("autoUpdates", on).commit();
+        version++;
+    }
 
     // MARK: - City
 

@@ -38,7 +38,7 @@ on Free My TV*.
 | **Home Settings in groups** | Changed | The 29 rows are seven groups (Look & feel, Home screen, Photos & screensaver, Picks & watching, Widgets, Remote & TV, Keys) and Updates, last. OK opens a group, Back returns to the list; every row works as before |
 | **Settings as a glass panel** | Changed | Settings is a fixed-size translucent panel on the right, over the home screen (blurred inside the panel when opened from the gear or a shelf item; the look of Weatherglass TV's settings and of TV Status): a symbol on every row, the groups and their rows with their own symbols, a thin scroll bar on long lists, and *About* at the bottom (name, author, version, the comparison, picks status and notices that sat under the rows) |
 | **Glass everywhere** | Changed | TV Status is the same size and place as Settings, with a symbol on every section and row, the soft shadow and the home screen blurred behind it when opened on the home screen, from a button or the remote (plain glass over another app). The card dialogs (where to open a pick, held-OK menus) blur the screen behind them the same way. All Apps shows the screen it was opened from, blurred, and an open folder's panel shows All Apps blurred (the dark sheet and solid panel when there was nothing to copy, such as All Apps asked for from inside another app the first time). A folder opens the Apple TV way: All Apps blurs as the panel grows from the tile, and the preview's four apps fly to their places |
-| **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out |
+| **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out. A check **every 4 hours** (switch under Home Settings → *Updates*, on by default) and an **orange dot** on the Settings button, the *Home Settings* row and the *Updates* row when something newer is out |
 
 ![Home screen with badges](screenshots/home-badges.jpg)
 
@@ -91,7 +91,7 @@ or *Watchmode key*, with a QR code for your phone).
 - Enhanced's version (`versionName` in `app/AndroidManifest.xml`) is its own: 1.0.0, then 1.0.1 for fixes, 1.1.0
   for new features. `versionCode` starts at 100 and goes up by one with every release. `Updates.BASED_ON` notes the
   Free My TV release last merged (never shown; it only tells when the original has a newer one).
-- *Home Settings → Updates* checks this repository's releases (tag `v1.0.0` and so on), and also says when Free My TV
+- *Home Settings → Updates* (and a check every 4 hours, switchable there) checks this repository's releases (tag `v1.0.0` and so on), and also says when Free My TV
   has a newer release than the one merged.
 - A weekly GitHub workflow (`.github/workflows/upstream-watch.yml`) fails, and GitHub emails
   the owner, when Free My TV publishes a release newer than `BASED_ON`, so its updates aren't missed.
@@ -155,6 +155,7 @@ English text for the rest (the app already shows English for a missing key).
 | Pick and card dialogs | Press OK, then hold OK, on a pick, a Continue Watching card and a genre card | The dialog is dark glass with a white focus row, in light and dark mode; hide is red; Back closes it |
 | Font | Home Settings → *Font*, OK opens a list (Default, Comic Neue, JetBrains Mono), OK picks one, Back returns; go Home | The home screen, settings and TV Status redraw in the new font; *Default* brings Inter back; no text is cut off in a card title or the shelf (JetBrains Mono is wide). `./perf-check.sh <IP>` the same before and after |
 | Home Settings groups | Open Home Settings, open each group, change one row in each (a toggle, Font, City, a key screen), Back out | The list shows seven groups and *Updates*; every row of every group is where the table above says; coming back from a picker or a key screen lands on the same group and row; Updates shows its value on the top list |
+| Update check and dot | With something newer out, go Home; open Settings, Home Settings; scroll to the bottom; switch *Check every 4 hours* off and on | An orange dot on the Settings button, the *Home Settings* row and *Updates*; none when everything is current. `adb shell dumpsys jobscheduler io.freemytv` lists job 2900 with a 4 h period while the switch is on, and not while it's off |
 | Settings panel | Open Settings; go down to *About* and open it; open Home Settings and a long group; Back out of each | The panel keeps its size on every page; each row has a symbol; a list longer than the window shows a scroll bar and moves it; About shows the name, version, comparison, picks and notices; the home screen's perf is unchanged (`./perf-check.sh <IP>` before and after) |
 | Settings survive | Install over the old build | Folders, shelf order and Home Settings are still there |
 
