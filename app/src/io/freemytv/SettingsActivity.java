@@ -694,7 +694,7 @@ public class SettingsActivity extends Activity {
             if (text == null) {
                 c.drawText(Ui.tr("Settings"), (LIST_X + 14) * k, cy + Ui.halfCap(heading), heading);
                 version.setTextAlign(Paint.Align.RIGHT);
-                c.drawText(installed, (LIST_R - 14) * k, cy + Ui.halfCap(version), version);
+                c.drawText("Free My TV Enhanced " + installed, (LIST_R - 14) * k, cy + Ui.halfCap(version), version);
                 version.setTextAlign(Paint.Align.CENTER);
                 return;
             }

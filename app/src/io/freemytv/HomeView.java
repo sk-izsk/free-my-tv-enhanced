@@ -279,6 +279,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final RectF menuPanel = new RectF();
     private final Set<String> hiddenNow = new HashSet<>();   // hidden this session (a reload already under way may not know)
     private boolean menuOpen;
+    private Bitmap menuFrost;   // [custom] the screen behind the dialog, blurred (ScreenBlur), taken as it opens
+    private BitmapShader menuFrostShader;
+    private final Paint menuFrostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private boolean menuFrostWait;
     private Paint menuSheen, menuRim;   // [custom] the dialog panel's top sheen and rim (TV Status's look)
     private int menuIndex;
     private WatchNext.Item menuItem;
@@ -3617,11 +3621,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             openInputs();
             return;
         }
-        if (it.kind == HomeApps.SETTINGS) {   // [custom] the panel's glass is this screen, blurred (ScreenBlur)
+        final boolean statusPanel = it.intent != null && it.intent.getComponent() != null
+                && it.intent.getComponent().getClassName().endsWith("TvStatusActivity");
+        if (it.kind == HomeApps.SETTINGS || statusPanel) {   // [custom] the panel's glass is this screen, blurred (ScreenBlur)
             final int x = Math.round(r.left), y = Math.round(r.top), rw = Math.round(r.width()), rh = Math.round(r.height());
             final boolean dark = night >= 0.5f;
             ScreenBlur.capture(activity, handler, blurred -> {
-                SettingsActivity.setBackdrop(blurred, dark);
+                if (statusPanel) TvStatusActivity.setBackdrop(blurred, dark); else SettingsActivity.setBackdrop(blurred, dark);
                 if (!HomeApps.open(activity, it, this, x, y, rw, rh)) showToast(Ui.trf("Couldn't open {app}.", "app", it.label));
             });
             return;
@@ -5882,6 +5888,26 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         menuSheen.setShader(new LinearGradient(0, top, 0, top + 220 * k, tone(0x29FFFFFF, 0x1FFFFFFF), 0x00FFFFFF, Shader.TileMode.CLAMP));
         menuRim.setShader(new LinearGradient(0, top, 0, top + rows, 0x52FFFFFF, 0x14FFFFFF, Shader.TileMode.CLAMP));
+        if (!menuOpen) {   // [custom] opening: the glass is the screen as it is now; the dialog waits for that copy (a frame or two)
+            menuFrost = null;
+            menuFrostWait = true;
+            ScreenBlur.capture(activity, handler, b -> {
+                menuFrost = b;
+                if (b != null) {
+                    menuFrostShader = Frost.filter(new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), BitmapShader.FILTER_MODE_LINEAR);
+                    Matrix m = new Matrix();
+                    m.setScale((float) w / b.getWidth(), (float) h / b.getHeight());
+                    menuFrostShader.setLocalMatrix(m);
+                    menuFrostPaint.setShader(menuFrostShader);
+                }
+                menuFrostWait = false;
+                if (menuOpen) {
+                    menu.snap(0);
+                    menu.target = 1;
+                }
+                menuLayer.invalidate();
+            });
+        }
     }
 
     private void menuRow(int i, RectF out) {
@@ -6013,6 +6039,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Only while it shows (its layer is invisible otherwise); texts were cut to size when it opened. */
     private void drawMenu(Canvas c) {
+        if (menuFrostWait) return;
         float v = menu.value, a = Ui.clamp(v);
         if (a <= 0.004f) return;
         fill.setShader(null);
@@ -6026,7 +6053,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.22f, 0.5f) * a));
         shadows.draw(c, tmp, r, DEEP_BLUR * k, shadowDeep);
         // [custom] As TV Status's panel: painted glass (TVs turn window blur off), a sheen at the top and a thin rim.
-        fill.setColor(Ui.alpha(tone(0xEC5A5A62, 0xEC1C1C1E), a));
+        if (menuFrost != null) {   // blurred screen behind, under a lighter glass (as Settings)
+            menuFrostPaint.setAlpha(Math.round(255 * a));
+            c.drawRoundRect(menuPanel, r, r, menuFrostPaint);
+            fill.setColor(Ui.alpha(tone(0x8A48484E, 0x9E0B0B0D), a));
+        } else {
+            fill.setColor(Ui.alpha(tone(0xEC5A5A62, 0xEC1C1C1E), a));
+        }
         c.drawRoundRect(menuPanel, r, r, fill);
         if (menuSheen != null) {
             menuSheen.setAlpha(Math.round(255 * a));

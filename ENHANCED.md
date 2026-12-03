@@ -37,6 +37,7 @@ on Free My TV*.
 | **Font** | New | Home Settings → *Font*: Default (Inter), Comic Neue (handwritten look) or JetBrains Mono (code). Bundled in the app (about 1 MB), no download; it changes this app's own text only, never other apps' |
 | **Home Settings in groups** | Changed | The 29 rows are seven groups (Look & feel, Home screen, Photos & screensaver, Picks & watching, Widgets, Remote & TV, Keys) and Updates, last. OK opens a group, Back returns to the list; every row works as before |
 | **Settings as a glass panel** | Changed | Settings is a fixed-size translucent panel on the right, over the home screen (blurred inside the panel when opened from the gear or a shelf item; the look of Weatherglass TV's settings and of TV Status): a symbol on every row, the groups and their rows with their own symbols, a thin scroll bar on long lists, and *About* at the bottom (name, author, version, the comparison, picks status and notices that sat under the rows) |
+| **Glass everywhere** | Changed | TV Status is the same size and place as Settings, with a symbol on every section and row, the soft shadow and the home screen blurred behind it when opened from the home screen (plain glass over another app). The card dialogs (where to open a pick, held-OK menus) blur the screen behind them the same way |
 | **Updates** | Checks Free My TV's releases | Checks Enhanced's releases, and says when a newer Free My TV is out |
 
 ![Home screen with badges](screenshots/home-badges.jpg)
