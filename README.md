@@ -12,8 +12,8 @@ own: for those TVs, use [the original project](https://github.com/simbasjungles/
 
 ## Video
 
-<p align="center"><a href="screenshots/video.mp4"><img src="screenshots/video.jpg" width="900" alt="Watch the 30-second video of Free My TV Enhanced"></a></p>
-<p align="center"><a href="screenshots/video.mp4"><b>▶ Watch the 30-second tour</b></a></p>
+<p align="center"><a href="screenshots/video.mp4?raw=true"><img src="screenshots/video.jpg" width="900" alt="Watch the 30-second video of Free My TV Enhanced"></a></p>
+<p align="center"><a href="screenshots/video.mp4?raw=true"><b>▶ Watch the 30-second tour</b></a></p>
 
 ## What you get
 
