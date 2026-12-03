@@ -178,8 +178,8 @@ public class SettingsActivity extends Activity {
         private static final float LIST_ROW_H = 68, LIST_ROW_GAP = 6;
         private static final int PICK_VISIBLE = 9;
         // [custom] The glass panel on the right (DX…DR, DT…DB on the 1920 × 1080 grid), as Weatherglass TV's settings: the rows sit inside it.
-        private static final float DX = 1020, DR = 1890, DT = 36, DB = 912, RADIUS = 44, OFF = 60;
-        private static final float LIST_X = 1046, LIST_R = 1864, LIST_TOP = 166, ROW_GAP = 8, CHOICE_H = 104;
+        private static final float DX = 1180, DR = 1890, DT = 36, DB = 912, RADIUS = 44, OFF = 60;
+        private static final float LIST_X = 1206, LIST_R = 1864, LIST_TOP = 166, ROW_GAP = 8, CHOICE_H = 104;
         // The main menu: nine rows, then the comparison, the picks (with the Watchmode credit) and two notices, all on
         // one 1080 px screen: the rows share the 462 px that seven took.
         private static final float MAIN_TOP = 186, ROW_H = 64, MAIN_GAP = 4;
@@ -824,14 +824,14 @@ public class SettingsActivity extends Activity {
                     // Switching: the current step in place of the value, with the spinning arc.
                     String text = busyText.isEmpty() ? Ui.tr("Starting…") : busyText;
                     rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
-                    String shown = TextUtils.ellipsize(text, new TextPaint(rowValue), 330 * k, TextUtils.TruncateAt.END).toString();
+                    String shown = TextUtils.ellipsize(text, new TextPaint(rowValue), 300 * k, TextUtils.TruncateAt.END).toString();
                     c.drawText(shown, right, base, rowValue);
                     float sx = right - rowValue.measureText(shown) - 26 * k;
                     spinner.setColor(blend(0xFFFFFFFF, INK, f));
                     Ui.spinner(c, sx, cy, 12 * k, seconds * 1.3f, spinner);
                 } else {
                     rowValue.setColor(blend(0x8CFFFFFF, 0x8C1C1C1E, f));
-                    c.drawText(TextUtils.ellipsize(values[i], new TextPaint(rowValue), 330 * k, TextUtils.TruncateAt.END).toString(), right, base, rowValue);
+                    c.drawText(TextUtils.ellipsize(values[i], new TextPaint(rowValue), 300 * k, TextUtils.TruncateAt.END).toString(), right, base, rowValue);
                 }
             }
 
@@ -843,7 +843,7 @@ public class SettingsActivity extends Activity {
             } else if (!working && !error.isEmpty()) {
                 // The whole message, on up to five lines: some say what to do (the Wi-Fi one, #14). A stalled switch's
                 // ends with a command, which must never be cut: eight there.
-                int width = Math.round(770 * k);
+                int width = Math.round((LIST_R - LIST_X - 60) * k);
                 if (errorLayout == null || !error.equals(errorShown) || errorLayout.getWidth() != width) {
                     errorShown = error;
                     TextPaint small = new TextPaint(warn);
@@ -856,6 +856,18 @@ public class SettingsActivity extends Activity {
                 errorLayout.draw(c);
                 c.restore();
             }
+        }
+
+        /** A hint under a list: wrapped inside the panel, on up to two lines, a little smaller. */
+        private void hintBlock(Canvas c, String text, float x, float y, Paint p) {
+            TextPaint tp = new TextPaint(p);
+            tp.setTextSize(19 * k);
+            StaticLayout l = StaticLayout.Builder.obtain(text, 0, text.length(), tp, Math.round((LIST_R - LIST_X - 60) * k))
+                    .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build();
+            c.save();
+            c.translate(x, y - l.getLineBaseline(0));
+            l.draw(c);
+            c.restore();
         }
 
         /** The About symbol (an "i" in a circle), drawn: the symbol set has none. */
@@ -884,7 +896,7 @@ public class SettingsActivity extends Activity {
             else if (!error.isEmpty()) line = Ui.trf("Error: {error}.", "error", error);
             else if (count > 0) line = Ui.trf("On · {n} titles from the TV's apps, new ones every hour.", "n", count);
             else line = Ui.tr("Fetching titles…");
-            c.drawText(TextUtils.ellipsize(line, notice, 790 * k, TextUtils.TruncateAt.END).toString(), x, y + 42 * k, notice);
+            c.drawText(TextUtils.ellipsize(line, notice, (LIST_R - LIST_X - 60) * k, TextUtils.TruncateAt.END).toString(), x, y + 42 * k, notice);
             version.setTextAlign(Paint.Align.LEFT);
             c.drawText(Ui.tr("This product uses the TMDB API but is not endorsed or certified by TMDB."), x, y + 78 * k, version);
             if (!Recs.watchmodeKey().isEmpty()) {
@@ -921,7 +933,7 @@ public class SettingsActivity extends Activity {
             JSONObject b = metrics == null ? null : metrics.optJSONObject(HomeMode.FREE);
             if (a == null && b == null) {   // before the first switch: what the table will hold, not six dashes
                 String line = Ui.tr("Measured at each switch, for both home screens.");
-                c.drawText(TextUtils.ellipsize(line, notice, 790 * k, TextUtils.TruncateAt.END).toString(), x, y + 42 * k, notice);
+                c.drawText(TextUtils.ellipsize(line, notice, (LIST_R - LIST_X - 60) * k, TextUtils.TruncateAt.END).toString(), x, y + 42 * k, notice);
                 return y + 82 * k;
             }
             // [custom] the longer name pushes the Original column left, so the two headers don't overlap
@@ -954,7 +966,7 @@ public class SettingsActivity extends Activity {
                 JSONObject o = notices.optJSONObject(i);
                 if (o == null) continue;
                 String line = ago(o.optLong("at")) + " · " + o.optString("text");
-                c.drawText(TextUtils.ellipsize(line, notice, 790 * k, TextUtils.TruncateAt.END).toString(), x, y + (42 + 38 * shown) * k, notice);
+                c.drawText(TextUtils.ellipsize(line, notice, (LIST_R - LIST_X - 60) * k, TextUtils.TruncateAt.END).toString(), x, y + (42 + 38 * shown) * k, notice);
                 shown++;
             }
             if (shown == 0) c.drawText(Ui.tr("None yet."), x, y + 42 * k, notice);
@@ -981,7 +993,7 @@ public class SettingsActivity extends Activity {
                 }
             }
             Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
-            c.drawText(Ui.tr("Switching takes a few seconds; the screen blinks while it measures."), LIST_X * k + 30 * k,
+            hintBlock(c, Ui.tr("Switching takes a few seconds; the screen blinks while it measures."), LIST_X * k + 30 * k,
                     (LIST_TOP + 20 + 2 * (CHOICE_H + ROW_GAP) + 40) * k, hint);
         }
 
@@ -2071,7 +2083,7 @@ public class SettingsActivity extends Activity {
         // MARK: - TMDB key (from a phone through KeyPage's QR code, or typed with the remote)
 
         private static final int K_NEW = 0, K_TYPE = 1, K_REMOVE = 2;
-        private static final float QR_SIDE = 300;
+        private static final float QR_SIDE = 200;
 
         private static String keyLabel(int id) {
             return id == K_NEW ? Ui.tr("New code") : id == K_TYPE ? Ui.tr("Type it with the remote") : Ui.tr("Remove the key");
@@ -2097,7 +2109,7 @@ public class SettingsActivity extends Activity {
             String purpose = watchmode ? Ui.tr("The key makes a pick open the title's page in its app, where the app allows it.")
                     : Ui.tr("The key brings the picks: what's trending on your streaming apps, with their photos on the screensaver.");
             keyPurpose = StaticLayout.Builder.obtain(purpose, 0, purpose.length(), notice, Math.round((LIST_R - LIST_X - 60) * k))
-                    .setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).build();
+                    .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build();
             keyHelp = purpose + " " + steps.replace('\n', ' ');
             startKeyPage();
         }
@@ -2574,7 +2586,7 @@ public class SettingsActivity extends Activity {
             drawHeading(c, Ui.tr("Continue Watching apps"));
             Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             if (watchApps == null || watchApps.isEmpty() && watchHiddenCount == 0) {
-                c.drawText(watchApps == null ? Ui.tr("Looking for the apps…")
+                hintBlock(c, watchApps == null ? Ui.tr("Looking for the apps…")
                         : Ui.tr("No app on this TV shares what you watch."), LIST_X * k + 30 * k, (LIST_TOP + 56) * k, hint);
                 return;
             }
@@ -2591,11 +2603,11 @@ public class SettingsActivity extends Activity {
                 rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
                 float base = rowRect.centerY() + Ui.halfCap(rowLabel);
                 String label = hiddenRow ? hiddenLabel() : watchApps.get(at)[1];
-                c.drawText(TextUtils.ellipsize(label, new TextPaint(rowLabel), 560 * k, TextUtils.TruncateAt.END).toString(), rowRect.left + 30 * k, base, rowLabel);
+                c.drawText(TextUtils.ellipsize(label, new TextPaint(rowLabel), 440 * k, TextUtils.TruncateAt.END).toString(), rowRect.left + 30 * k, base, rowLabel);
                 if (!hiddenRow) c.drawText(onOff(on), rowRect.right - 30 * k, base, rowValue);
             }
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
-            c.drawText(Ui.tr("OK turns an app on or off in Continue Watching."), LIST_X * k + 30 * k, hy, hint);
+            hintBlock(c, Ui.tr("OK turns an app on or off in Continue Watching."), LIST_X * k + 30 * k, hy, hint);
         }
 
         // MARK: - Shelf editor
@@ -2795,7 +2807,7 @@ public class SettingsActivity extends Activity {
                 rowValue.setColor(off ? blend(0x59FFFFFF, 0x591C1C1E, f)
                         : locked && place >= 0 ? blend(0x4DFFFFFF, 0x4D1C1C1E, f) : blend(0xB3FFFFFF, 0xB31C1C1E, f));
                 float base = rowRect.centerY() + Ui.halfCap(rowLabel);
-                c.drawText(TextUtils.ellipsize(app[1], new TextPaint(rowLabel), 520 * k, TextUtils.TruncateAt.END).toString(), rowRect.left + 30 * k, base, rowLabel);
+                c.drawText(TextUtils.ellipsize(app[1], new TextPaint(rowLabel), 440 * k, TextUtils.TruncateAt.END).toString(), rowRect.left + 30 * k, base, rowLabel);
                 float right = rowRect.right - 30 * k;
                 if (place >= 0 && !off) {
                     // On the shelf: a check, as in the pickers, after its place.
@@ -2808,10 +2820,10 @@ public class SettingsActivity extends Activity {
             Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
             if (!editingTop && !editingInputs && !editingOpenWith && !editingGenres && !editingShortcuts && HomeApps.lowRam(getContext())) {   // [custom]
-                c.drawText(Ui.tr("This TV has little memory, so the shelf holds fewer apps."), LIST_X * k + 30 * k, hy + 38 * k, hint);
+                hintBlock(c, Ui.tr("This TV has little memory, so the shelf holds fewer apps."), LIST_X * k + 30 * k, hy + 46 * k, hint);
             }
             int max = HomeApps.maxShelf(getContext());
-            c.drawText(editingTop ? Ui.tr("OK adds or removes a button. ← → change the order.")
+            hintBlock(c, editingTop ? Ui.tr("OK adds or removes a button. ← → change the order.")
                     : editingInputs ? Ui.tr("OK shows or hides an input. ← → change the order.")
                     : editingShortcuts ? Ui.tr("OK shows or hides a shortcut. ← → change the order.")   // [custom]
                     : editingOpenWith ? Ui.tr("OK adds or removes an app. ← → change the order.")   // [custom]
@@ -2886,7 +2898,7 @@ public class SettingsActivity extends Activity {
             }
             Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
-            c.drawText((pickScroll + focus + 1) + " / " + pickLabels.size() + "  ·  " + Ui.tr("OK picks, Back cancels."),
+            hintBlock(c, (pickScroll + focus + 1) + " / " + pickLabels.size() + "  ·  " + Ui.tr("OK picks, Back cancels."),
                     LIST_X * k + 30 * k, hy, hint);
         }
 
@@ -2920,7 +2932,7 @@ public class SettingsActivity extends Activity {
             }
             Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
-            c.drawText(services.isEmpty() ? Ui.tr("No streaming apps on this TV.")
+            hintBlock(c, services.isEmpty() ? Ui.tr("No streaming apps on this TV.")
                     : Ui.tr("Titles from a service that is off are left out of the picks."),
                     LIST_X * k + 30 * k, hy, hint);
         }
@@ -2964,7 +2976,7 @@ public class SettingsActivity extends Activity {
             // A list longer than the screen says where we are in it, as the app picker does. Photos say where they come
             // from; on the Sleep Timer screen, the timer and Position open a list on OK.
             String where = rows < labels.length ? (from + focus + 1) + " / " + labels.length + "  ·  " : "";
-            c.drawText(where + (screen == HOME_SETTINGS && rowOf(from + focus) == PHOTOS_ROW ? (ImmichPhotos.configured(getContext())
+            hintBlock(c, where + (screen == HOME_SETTINGS && rowOf(from + focus) == PHOTOS_ROW ? (ImmichPhotos.configured(getContext())
                     ? Ui.tr("OK chooses where they come from: default, Immich or an album.")
                     : Photos.files(getContext()).isEmpty()
                     ? Ui.tr("Send them from a computer: see “Your own photos” in the README.")
@@ -2981,7 +2993,7 @@ public class SettingsActivity extends Activity {
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
                     : Ui.tr("OK or the arrows change the value.")), LIST_X * k + 30 * k, hy, hint);
             if (keys) {
-                c.drawText(RemoteKeys.VESTEL ? Ui.tr("YouTube, Prime Video and Google Play: the TV itself controls those buttons.")
+                hintBlock(c, RemoteKeys.VESTEL ? Ui.tr("YouTube, Prime Video and Google Play: the TV itself controls those buttons.")
                         : RemoteKeys.KTC ? Ui.tr("Netflix, YouTube and Prime Video: the TV itself controls those buttons.")
                         : RemoteKeys.SONY ? Ui.tr("Sony default: the button opens what it always did.")
                         : RemoteKeys.PHILIPS_GTV ? Ui.tr("Philips default: the button opens what it always did.")
@@ -2992,10 +3004,10 @@ public class SettingsActivity extends Activity {
                         : RemoteKeys.GOOGLE_STREAMER ? Ui.tr("The other buttons: the TV itself controls them.")
                         : RemoteKeys.ONN ? Ui.tr("onn default: the button opens what it always did.")
                         : RemoteKeys.supported() ? Ui.tr("Disney and Globoplay: the TV itself controls those buttons.")
-                        : Ui.tr("TCL remote buttons: on this TV they work as always."), LIST_X * k + 30 * k, hy + 38 * k, hint);
+                        : Ui.tr("TCL remote buttons: on this TV they work as always."), LIST_X * k + 30 * k, hy + 46 * k, hint);
                 // No key service on this TV (RemoteKeys.FILTER_SAFE): inside other apps the buttons do nothing.
-                if (!RemoteKeys.FILTER_SAFE) c.drawText(Ui.tr("On this TV they work on Free My TV Enhanced's home screen only."),
-                        LIST_X * k + 30 * k, hy + 76 * k, hint);
+                if (!RemoteKeys.FILTER_SAFE) hintBlock(c, Ui.tr("On this TV they work on Free My TV Enhanced's home screen only."),
+                        LIST_X * k + 30 * k, hy + 92 * k, hint);
             }
         }
 
