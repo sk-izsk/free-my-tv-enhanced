@@ -997,6 +997,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (recents != null) recents.closeNow();
         handler.removeCallbacks(holdStart);
         okHeld = holdArmed = false;
+        closeFolder();        // [custom] never left open: closeMenu(true) hides the layer the folder is drawn on, and a
+        folderAnim.snap(0);   // hidden folder still took every key, so the home screen looked frozen until Back
         closeMenu(true);
         Choreographer.getInstance().removeFrameCallback(this);
         handler.removeCallbacks(tick);
