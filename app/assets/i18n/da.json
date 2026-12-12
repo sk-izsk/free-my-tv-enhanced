@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "Nogle",
  "shelf|Off": "Fra",
- "stops apps in the background": "lukker apps i baggrunden",
  "talkback|Sunrise {time}": "Solopgang {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "tv'et bad om TLS (trådløs fejlfinding); brug USB-fejlfinding",
  "the TV rejected the app's key": "tv'et afviste appens nøgle",

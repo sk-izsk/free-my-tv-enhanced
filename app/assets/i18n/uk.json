@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "Деякі",
  "shelf|Off": "Вимк.",
- "stops apps in the background": "закриває програми у фоні",
  "talkback|Sunrise {time}": "Схід {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "телевізор запросив TLS (бездротове налагодження); використовуйте налагодження через USB",
  "the TV rejected the app's key": "телевізор відхилив ключ застосунку",

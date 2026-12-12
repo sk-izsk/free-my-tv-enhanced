@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "部分",
  "shelf|Off": "关",
- "stops apps in the background": "关闭后台运行的应用",
  "talkback|Sunrise {time}": "日出 {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "电视要求 TLS（无线调试）；请使用 USB 调试",
  "the TV rejected the app's key": "电视拒绝了应用的密钥",

@@ -601,7 +601,6 @@
  "services|None": "Egyik sem",
  "services|Some": "Néhány",
  "shelf|Off": "Ki",
- "stops apps in the background": "bezárja a háttérben futó appokat",
  "talkback|Sunrise {time}": "Napkelte {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "a televízió TLS-t kért (vezeték nélküli hibakeresés); használj USB-hibakeresést",
  "the TV rejected the app's key": "a televízió elutasította az alkalmazás kulcsát",

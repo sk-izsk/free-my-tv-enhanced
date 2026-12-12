@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "Unele",
  "shelf|Off": "Dezactivat",
- "stops apps in the background": "închide aplicațiile din fundal",
  "talkback|Sunrise {time}": "Răsărit {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "televizorul a cerut TLS (depanare wireless); folosește depanarea USB",
  "the TV rejected the app's key": "televizorul a respins cheia aplicației",

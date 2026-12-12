@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "Some",
  "shelf|Off": "Off",
- "stops apps in the background": "stops apps in the background",
  "talkback|Sunrise {time}": "Sunrise {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "the TV asked for TLS (wireless debugging); use USB debugging",
  "the TV rejected the app's key": "the TV rejected the app's key",

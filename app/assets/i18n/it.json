@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "Alcuni",
  "shelf|Off": "Disattivo",
- "stops apps in the background": "chiude le app in background",
  "talkback|Sunrise {time}": "Alba {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "la TV ha chiesto TLS (debug wireless); usa il debug USB",
  "the TV rejected the app's key": "la TV ha rifiutato la chiave dell'app",

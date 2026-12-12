@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "Ορισμένες",
  "shelf|Off": "Ανενεργό",
- "stops apps in the background": "κλείνει τις εφαρμογές στο παρασκήνιο",
  "talkback|Sunrise {time}": "Ανατολή {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "η τηλεόραση ζήτησε TLS (ασύρματος εντοπισμός σφαλμάτων), χρησιμοποιήστε τον εντοπισμό σφαλμάτων USB",
  "the TV rejected the app's key": "η τηλεόραση απέρριψε το κλειδί της εφαρμογής",

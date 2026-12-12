@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "بعضها",
  "shelf|Off": "إيقاف",
- "stops apps in the background": "يغلق التطبيقات في الخلفية",
  "talkback|Sunrise {time}": "الشروق عند {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "طلب التلفزيون TLS (التصحيح اللاسلكي)؛ استخدم تصحيح USB",
  "the TV rejected the app's key": "رفض التلفزيون مفتاح التطبيق",

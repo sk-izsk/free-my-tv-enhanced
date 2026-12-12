@@ -171,7 +171,8 @@ final class Adb implements Closeable {
                 try {
                     m = adb.read();
                 } catch (EOFException | SocketTimeoutException e) {
-                    throw new IOException(offeredKey ? Ui.tr("debugging permission wasn't accepted on the TV") : Ui.tr("the TV's ADB didn't respond"));
+                    if (offeredKey) throw new NotAllowed(Ui.tr("debugging permission wasn't accepted on the TV"));   // [custom] NotAllowed
+                    throw new IOException(Ui.tr("the TV's ADB didn't respond"));
                 }
                 if (m.command == CNXN) {
                     s.setSoTimeout(20_000);
@@ -196,7 +197,7 @@ final class Adb implements Closeable {
                         long until = SystemClock.elapsedRealtime() + approvalMs;
                         while (adb.in.available() == 0) {
                             if (SystemClock.elapsedRealtime() > until) {
-                                throw new IOException(Ui.tr("debugging permission wasn't accepted on the TV"));
+                                throw new NotAllowed(Ui.tr("debugging permission wasn't accepted on the TV"));   // [custom] NotAllowed
                             }
                             SystemClock.sleep(2000);
                             Adb fresh = signedIn(keys);
@@ -207,7 +208,7 @@ final class Adb implements Closeable {
                         }
                     }
                 } else {
-                    throw new IOException(Ui.tr("the TV rejected the app's key"));
+                    throw new NotAllowed(Ui.tr("the TV rejected the app's key"));   // [custom] NotAllowed
                 }
             }
         } catch (IOException | RuntimeException e) {
@@ -262,6 +263,13 @@ final class Adb implements Closeable {
                 send(CLSE, local, m.arg0, null);
                 return result.toString("UTF-8");
             }
+        }
+    }
+
+    /** [custom] The TV doesn't know or refused the app's key: trying again only shows the TV's prompt again. */
+    static final class NotAllowed extends IOException {
+        NotAllowed(String message) {
+            super(message);
         }
     }
 

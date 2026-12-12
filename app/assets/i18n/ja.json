@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "一部",
  "shelf|Off": "オフ",
- "stops apps in the background": "バックグラウンドのアプリを閉じます",
  "talkback|Sunrise {time}": "日の出 {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "テレビが TLS（ワイヤレス デバッグ）を求めました。USB デバッグを使ってください",
  "the TV rejected the app's key": "テレビがアプリの鍵を拒否しました",

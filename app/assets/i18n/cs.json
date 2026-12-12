@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "Některé",
  "shelf|Off": "Vypnuto",
- "stops apps in the background": "zavře aplikace na pozadí",
  "talkback|Sunrise {time}": "Východ {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "televizor požádal o TLS (bezdrátové ladění); použijte ladění přes USB",
  "the TV rejected the app's key": "televizor odmítl klíč aplikace",

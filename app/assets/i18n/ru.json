@@ -601,7 +601,6 @@
  "services|None": "Нет",
  "services|Some": "Часть",
  "shelf|Off": "Выкл.",
- "stops apps in the background": "закрывает приложения в фоне",
  "talkback|Sunrise {time}": "Восход {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "телевизор запросил TLS (беспроводная отладка); используйте отладку по USB",
  "the TV rejected the app's key": "телевизор отклонил ключ приложения",

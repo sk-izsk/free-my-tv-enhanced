@@ -601,7 +601,6 @@
  "services|None": "None",
  "services|Some": "Osa",
  "shelf|Off": "Pois",
- "stops apps in the background": "sulkee taustalla olevat sovellukset",
  "talkback|Sunrise {time}": "Aurinko nousee {time}",
  "the TV asked for TLS (wireless debugging); use USB debugging": "televisio pyysi TLS:ää (langaton vianetsintä); käytä USB-vianetsintää",
  "the TV rejected the app's key": "televisio hylkäsi sovelluksen avaimen",

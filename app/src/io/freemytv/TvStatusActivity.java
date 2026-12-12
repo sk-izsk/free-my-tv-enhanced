@@ -85,7 +85,7 @@ public class TvStatusActivity extends Activity {
     private long lastCpuAt, cpuWait = 3000;
     private int focus;
     private boolean rebootArmed, busy;
-    private String hintClose, hintReboot, hintCacheOnly, hintAppInfo, titleText, footer;
+    private String hintReboot, hintCacheOnly, hintAppInfo, titleText, footer;
     private String[] upper;
 
     // Storage details: a second page in the same panel.
@@ -111,7 +111,6 @@ public class TvStatusActivity extends Activity {
         overridePendingTransition(0, 0);
         labels = new String[] {Ui.tr("Storage details"), Ui.tr("Clear caches"), Ui.tr("Close background apps"),
                 Ui.tr("Restart home screen"), Ui.tr("Reboot TV"), Ui.tr("Performance mode")};
-        hintClose = Ui.tr("stops apps in the background");
         hintReboot = Ui.tr("about 40 s");
         java.util.Locale loc = Ui.locale();
         upper = new String[] {Ui.tr("Memory").toUpperCase(loc), Ui.tr("Storage").toUpperCase(loc), Ui.tr("CPU").toUpperCase(loc),
@@ -122,7 +121,6 @@ public class TvStatusActivity extends Activity {
         hintAppInfo = Ui.tr("OK: App info, where Clear cache is");
         noAdb = Capabilities.missing(this, Capabilities.NEED_ADB);
         java.util.Arrays.fill(rowText, "");
-        rowText[CLOSE] = hintClose;
         rowText[REBOOT] = hintReboot;
         if (noAdb != null) for (int i = 0; i < PERF; i++) if (i != RESTART) rowText[i] = Ui.tr("Unavailable");
         view = new PanelView(this, k);
@@ -228,19 +226,28 @@ public class TvStatusActivity extends Activity {
         }
         io.execute(() -> {
             long[] now = null;
+            String refused = null;
             try {
                 if (cpuAdb == null) cpuAdb = Adb.connect(getApplicationContext(), 10_000, null);
                 now = DiskStats.cpu(cpuAdb.shell("head -1 /proc/stat"));
             } catch (Throwable e) {
                 AppLog.w("tv status cpu: " + e.getMessage());
+                if (e instanceof Adb.NotAllowed) refused = e.getMessage();
                 Adb a = cpuAdb;
                 cpuAdb = null;
                 if (a != null) a.close();
             }
             final long[] sample = now;
+            final String why = refused;
             final long at = SystemClock.elapsedRealtime();
             main.post(() -> {
                 if (!open) return;
+                if (why != null) {   // asked once: no more prompts on the TV while the panel is open
+                    cpuPct = Ui.tr("Unavailable");
+                    cpuNote = why;
+                    view.invalidate();
+                    return;
+                }
                 if (sample == null) {
                     if (cpuFrac < 0) cpuPct = Ui.tr("Unavailable");
                     cpuWait = Math.min(30_000, cpuWait * 2);
@@ -369,6 +376,8 @@ public class TvStatusActivity extends Activity {
                 }
             } catch (java.net.SocketTimeoutException e) {
                 result = Ui.tr("Still working: check again in a minute");
+            } catch (Adb.NotAllowed e) {
+                result = e.getMessage();
             } catch (Throwable e) {
                 AppLog.w("tv status action: " + e.getMessage());
                 result = Ui.tr("Couldn't reach the TV's ADB: try again");
@@ -454,6 +463,8 @@ public class TvStatusActivity extends Activity {
                 }
                 note = got.isEmpty() ? Ui.tr("No app keeps more than 1 MB of cache.")
                         : Ui.trf("{n} MB of cache in all. Android measures this now and then, not live.", "n", total[0] / MB);
+            } catch (Adb.NotAllowed e) {
+                note = e.getMessage();
             } catch (Throwable e) {
                 AppLog.w("tv status storage: " + e.getMessage());
                 note = Ui.tr("Couldn't reach the TV's ADB: try again");
@@ -489,6 +500,8 @@ public class TvStatusActivity extends Activity {
                 try (Adb adb = Adb.connect(getApplicationContext(), 15_000, null)) {
                     Adb.Result r = adb.run("pm clear --cache-only " + a[0], 60_000);
                     result = r.ok() && !r.out.contains("Error") ? Ui.tr("Cleared") : refused(r);
+                } catch (Adb.NotAllowed e) {
+                    result = e.getMessage();
                 } catch (Throwable e) {
                     result = Ui.tr("Couldn't reach the TV's ADB: try again");
                 }
