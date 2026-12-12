@@ -68,7 +68,7 @@ public class PhotosActivity extends Activity {
         private static final float CELL_W = 328, CELL_H = 184.5f, GAP_X = 28, GAP_Y = 34, GRID_TOP = 322, OPTIONS_Y = 178;
         private static final int AMBER = 0xFFFFC266, INK = 0xFF1C1C1E;
         /** The options row's buttons. */
-        private static final int O_SLIDE = 0, O_ORDER = 1, O_HOME = 2, O_REMOVE = 3, OPTIONS = 4;
+        private static final int O_SLIDE = 0, O_ORDER = 1, O_HOME = 2, O_REMOVE = 3, O_PHONE = 4, OPTIONS = 5;   // [custom] O_PHONE
         /** The menu on a photo. */
         private static final int M_SAVER = 0, M_HOME = 1, M_MOVE = 2, M_VIEW = 3, M_REMOVE = 4, MENU = 5;
 
@@ -116,6 +116,12 @@ public class PhotosActivity extends Activity {
         private final RectF menuBox = new RectF(), hit = new RectF();
         private float menuRowH, menuPad;
         private float touchX, touchY;
+        // [custom] Add from phone: the page (PhotoPage), its QR code and what the panel says; open while phoneOpen.
+        private PhotoPage phonePage;
+        private Bitmap phoneQr;
+        private String phoneStatus = "";
+        private boolean phoneOpen;
+        private final Paint qrPaint = new Paint();   // no filtering: the code's modules stay sharp
 
         PhotosView(Activity a) {
             super(a);
@@ -138,6 +144,7 @@ public class PhotosActivity extends Activity {
             for (int i = 0; i < OPTIONS; i++) optionBox[i] = new RectF();
             reload();
             focus = photos.isEmpty() ? -1 : 0;
+            if (photos.isEmpty()) option = O_PHONE;   // [custom] nothing yet: the way to add some
             setContentDescription(Ui.tr("My Photos"));
             spoken = new Spoken(this, new Spoken.Source() {
                 @Override public void items(List<Integer> out) {
@@ -180,6 +187,7 @@ public class PhotosActivity extends Activity {
 
         void release() {
             released = true;
+            stopPhonePage();   // [custom]
             worker.shutdownNow();
             thumbs.evictAll();
             if (whole != null) whole.recycle();
@@ -320,7 +328,7 @@ public class PhotosActivity extends Activity {
                     left + title.measureText(Ui.tr("My Photos")) + 28 * k, 118 * k, count);
             drawOptions(c, left);
             if (photos.isEmpty()) {
-                String none = Ui.tr("Send them from a computer: see “Your own photos” in the README.");
+                String none = Ui.tr("Add them from your phone (the button above), or from a computer: see the README.");   // [custom]
                 fit(empty, none, 30 * k, getWidth() - 2 * left);
                 c.drawText(none, getWidth() / 2f, 620 * k, empty);
             }
@@ -329,10 +337,92 @@ public class PhotosActivity extends Activity {
             for (int i = first; i < last; i++) if (i != focus) drawPhoto(c, i, home);
             if (focus >= first && focus < last) drawPhoto(c, focus, home);
             if (menuOpen) drawMenu(c);
+            if (phoneOpen) {   // [custom]
+                drawPhone(c);
+                return;
+            }
             String h = hintText();
             fit(hint, h, 24 * k, getWidth() - 2 * left);
             c.drawText(h, left, 1040 * k, hint);
             hint.setTextSize(24 * k);
+        }
+
+        // MARK: - [custom] Add from phone
+
+        private void startPhonePage() {
+            stopPhonePage();
+            phoneOpen = true;
+            java.net.InetAddress lan = KeyPage.lanAddress(ctx());
+            if (lan == null) {
+                phoneStatus = Ui.tr("The TV isn't on a network.");
+            } else {
+                try {
+                    phonePage = new PhotoPage(ctx(), lan, phoneListener);
+                    phoneQr = SettingsActivity.SettingsView.qrBitmap(Qr.encode(phonePage.url));
+                    activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    phoneStatus = Ui.tr("Waiting for your phone. The code works for 5 minutes.");
+                } catch (java.io.IOException | RuntimeException e) {
+                    stopPhonePage();
+                    phoneOpen = true;
+                    phoneStatus = Ui.trf("Error: {error}.", "error", String.valueOf(e.getMessage()));
+                }
+            }
+            announceForAccessibility(phoneStatus);
+        }
+
+        private void stopPhonePage() {
+            if (phonePage != null) phonePage.close();
+            phonePage = null;
+            phoneQr = null;
+            phoneOpen = false;
+            activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+
+        private final PhotoPage.Listener phoneListener = new PhotoPage.Listener() {
+            @Override public void received(int total) {
+                main.post(() -> {
+                    if (released) return;
+                    phoneStatus = Ui.plural("plural|one:{n} photo received|other:{n} photos received", total);
+                    invalidate();
+                    Photos.importInbox(ctx(), () -> {
+                        if (released) return;
+                        reload();
+                        invalidate();
+                    });
+                });
+            }
+
+            @Override public void closed(PhotoPage page, boolean expired) {
+                main.post(() -> {
+                    if (page != phonePage) return;
+                    phonePage = null;
+                    phoneQr = null;
+                    if (expired) phoneStatus = Ui.tr("This code has expired.");
+                    invalidate();
+                });
+            }
+        };
+
+        /** The panel over the grid: the code, what to do with it, and how many came. */
+        private void drawPhone(Canvas c) {
+            fill.setColor(0xD9000000);
+            c.drawRect(0, 0, getWidth(), getHeight(), fill);
+            float cx = getWidth() / 2f, size = 420 * k, top = 210 * k;
+            c.drawText(Ui.tr("Add from phone"), cx - title.measureText(Ui.tr("Add from phone")) / 2, 150 * k, title);
+            if (phoneQr != null) {
+                rect.set(cx - size / 2, top, cx + size / 2, top + size);
+                fill.setColor(0xFFFFFFFF);
+                c.drawRoundRect(rect, 18 * k, 18 * k, fill);
+                c.drawBitmap(phoneQr, null, rect, qrPaint);
+            }
+            empty.setTextSize(30 * k);
+            String how = Ui.tr("Scan it with your phone's camera, then choose photos.");
+            fit(empty, how, 30 * k, getWidth() - 2 * left());
+            c.drawText(how, cx, top + size + 70 * k, empty);
+            fit(empty, phoneStatus, 30 * k, getWidth() - 2 * left());
+            c.drawText(phoneStatus, cx, top + size + 124 * k, empty);
+            empty.setTextSize(30 * k);
+            c.drawText(Ui.tr("Back: close"), left(), 1040 * k, hint);
         }
 
         private float left() {
@@ -348,7 +438,8 @@ public class PhotosActivity extends Activity {
                     Ui.tr("Each photo"), slide,
                     Ui.tr("Order"), Photos.shuffled(ctx()) ? Ui.tr("Shuffled") : Ui.tr("In order"),
                     Ui.tr("Home background"), home,
-                    "", Ui.tr("Remove all")};
+                    "", Ui.tr("Remove all"),
+                    "", Ui.tr("Add from phone")};   // [custom]
         }
 
         private void drawOptions(Canvas c, float left) {
@@ -515,7 +606,7 @@ public class PhotosActivity extends Activity {
                         "row", Ui.tr("Top of the screen"), "value", Ui.tr("Clock"));
             }
             if (menuOpen) return Ui.tr("OK picks, Back cancels.");
-            if (focus < 0) return option == O_REMOVE ? "" : Ui.tr("OK changes the value.");   // ← → go along the row
+            if (focus < 0) return option == O_REMOVE || option == O_PHONE ? "" : Ui.tr("OK changes the value.");   // ← → go along the row [custom] O_PHONE
             return Ui.tr("OK: what to do with this photo. Back: done.");
         }
 
@@ -539,6 +630,13 @@ public class PhotosActivity extends Activity {
                 if (!ok && code != KeyEvent.KEYCODE_BACK && !arrow(code)) return false;
                 if (down && e.getRepeatCount() == 0) closeWhole();
                 return true;
+            }
+            if (phoneOpen) {   // [custom] the QR panel: Back closes it, the other keys of the remote's pad do nothing
+                if (code == KeyEvent.KEYCODE_BACK && down) {
+                    stopPhonePage();
+                    invalidate();
+                }
+                return code == KeyEvent.KEYCODE_BACK || ok || arrow(code);
             }
             if (!down) return ok || code == KeyEvent.KEYCODE_BACK;
             if (ok && e.getRepeatCount() > 0) return true;
@@ -646,6 +744,9 @@ public class PhotosActivity extends Activity {
                     break;
                 case O_REMOVE:
                     askRemove(null);
+                    break;
+                case O_PHONE:   // [custom]
+                    startPhonePage();
                     break;
             }
         }

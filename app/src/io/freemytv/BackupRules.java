@@ -25,7 +25,7 @@ final class BackupRules {
     static final List<String> CHOICES = Collections.unmodifiableList(Arrays.asList("language", "temperature", "theme",
             "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace", "darkFrom", "darkUntil",
             "blur",
-            "font", "picksSource", "perfMode"));   // [custom] the last three
+            "font", "picksSource", "perfMode", "bedtime"));   // [custom] the last four
     /** [custom] Enhanced's own lists and folders (ENHANCED.md): long ones, and some hold names with spaces. */
     static final List<String> OWN = Collections.unmodifiableList(Arrays.asList("allAppsOrder", "openWith",
             "shortcutsHidden", "shortcutsOrder", "tasteGenres", "tasteLoved", "tasteNo", "genreRows", "folders"));
@@ -73,6 +73,7 @@ final class BackupRules {
             case "font": return one(value, "inter", "comic", "mono");   // [custom]
             case "picksSource": return one(value, "trending", "taste");   // [custom]
             case "perfMode": return one(value, "auto", "full", "light");   // [custom] Performance mode
+            case "bedtime": return value instanceof Integer && (Integer) value >= -1 && (Integer) value < 1440;   // [custom]
             case "language": return value instanceof String && (value.equals("auto") || languages.contains(value));
             case "temperature": return one(value, "auto", "C", "F");
             case "theme": return one(value, "auto", "light", "dark", "schedule");

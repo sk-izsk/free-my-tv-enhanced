@@ -35,6 +35,7 @@ public class HomeActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         CacheBudget.trimOnce(getCacheDir());   // [custom] the app's own cache stays under 40 MB
+        Bedtime.schedule(this);   // [custom] an alarm doesn't survive a restart
         // Fire TV: HomeActivity answers HOME too, but its manifest entry keeps resumeWhilePausing, which on Fire OS
         // leaves window focus on Amazon's paused launcher. Hand every launch to FireHomeActivity, the Fire TV home.
         if (HomeMode.AMAZON && !(this instanceof FireHomeActivity)) {

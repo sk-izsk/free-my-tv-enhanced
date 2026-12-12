@@ -855,7 +855,9 @@ public class SettingsActivity extends Activity {
             c.drawText("By iZsk", cx, 356 * k, subtitle);
             c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 392 * k, subtitle);
             c.drawText(versionName(getContext()), cx, 428 * k, version);
-            float y = drawComparison(c, 490 * k);
+            c.drawText(learned == null ? Ui.tr("Press a button on the remote to see its code.")   // [custom] button learning
+                    : Ui.trf("Last button: {key}", "key", learned), cx, 470 * k, version);
+            float y = drawComparison(c, 520 * k);   // [custom] was 490
             y = drawRecs(c, y + 26 * k);
             drawNotices(c, y + 40 * k);
             c.restore();
@@ -878,6 +880,7 @@ public class SettingsActivity extends Activity {
             }
             if (r >= COIN_ROWS && r < contrastRow()) return "bitcoin";   // [custom] contrastRow
             if (r == contrastRow()) return "lightbulb";   // [custom]
+            if (r == guestRow()) return "wifi";   // [custom]
             if (r == HOME_ROW) return "lightbulb";
             if (r == fontRow()) return "settings";
             if (r == shortcutsRow()) return "smart_button";
@@ -1280,8 +1283,23 @@ public class SettingsActivity extends Activity {
             spoken.focusMoved();
         }
 
+        /** [custom] About: the last button that reached this window, as RemoteKeys would need it (code, scan code, remote). */
+        private String learned;
+
+        private void learn(KeyEvent e) {
+            int code = e.getKeyCode();
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                    || (code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT)) return;
+            android.view.InputDevice d = e.getDevice();
+            learned = KeyEvent.keyCodeToString(code) + " · " + code + " · scan " + e.getScanCode()
+                    + (d == null ? "" : String.format(java.util.Locale.ROOT, " · %04x:%04x", d.getVendorId(), d.getProductId()));
+            announceForAccessibility(learned);
+            invalidate();
+        }
+
         boolean onKey(KeyEvent e) {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+            if (screen == ABOUT && down && e.getRepeatCount() == 0) learn(e);   // [custom] then the key goes on as before
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
                     if (screen == ABOUT) {
@@ -1475,6 +1493,7 @@ public class SettingsActivity extends Activity {
             l.add("Solana");
             if (dollar()) l.add(Ui.tr("Dollar"));
             l.add(Ui.tr("High contrast"));      // [custom] contrastRow()
+            l.add(Ui.tr("Guest Wi-Fi"));        // [custom] guestRow()
             l.add(Ui.tr("Font"));               // [custom] fontRow()
             l.add(Ui.tr("Shortcuts"));          // [custom] shortcutsRow()
             l.add(Ui.tr("TV Status button"));   // [custom] statusKeyRow()
@@ -1549,7 +1568,7 @@ public class SettingsActivity extends Activity {
                     r.add(BLUR_ROW); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(smallClockRow()); r.add(1); r.add(SOUNDS_ROW);
                     r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     break;
-                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
+                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow());   // [custom] guestRow r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
                 case 2: r.add(PHOTOS_ROW); r.add(SAVER_ROW); break;
                 case 3: r.add(PICKS_ROW); r.add(WATCH_ROW); break;
                 case 4:
@@ -1575,6 +1594,40 @@ public class SettingsActivity extends Activity {
         private void setGroup(int g) {
             group = g;
             gRows = buildRows(g);
+        }
+
+        /** [custom] Guest Wi-Fi: the name and the password, typed with the TV's keyboard; an empty name forgets it. */
+        private void askGuestWifi() {
+            String[] now = GuestWifiActivity.saved(getContext());
+            android.widget.LinearLayout box = new android.widget.LinearLayout(activity);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            android.widget.EditText name = new android.widget.EditText(activity), pass = new android.widget.EditText(activity);
+            name.setSingleLine();
+            name.setHint(Ui.tr("Network name"));
+            pass.setSingleLine();
+            pass.setHint(Ui.tr("Password (empty: an open network)"));
+            pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+            if (now != null) {
+                name.setText(now[0]);
+                pass.setText(now[1]);
+            }
+            box.addView(name);
+            box.addView(pass);
+            AlertDialog.Builder b = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("Guest Wi-Fi"))
+                    .setView(box)
+                    .setPositiveButton(Ui.tr("OK"), (d, w) -> guestSaved(GuestWifiActivity.save(getContext(),
+                            name.getText().toString().trim(), pass.getText().toString())))
+                    .setNegativeButton(Ui.tr("Cancel"), null);
+            if (now != null) b.setNeutralButton(Ui.tr("Remove"), (d, w) -> guestSaved(GuestWifiActivity.save(getContext(), null, "")));
+            b.show();
+        }
+
+        private void guestSaved(String why) {
+            if (why != null) Toast.makeText(getContext(), why, Toast.LENGTH_LONG).show();
+            Prefs.changed();   // the drawer builds its shortcuts again
+            invalidate();
+            spoken.focusMoved();
         }
 
         /** [custom] Search: a word typed with the TV's keyboard; the rows whose name has it make a page. */
@@ -1657,6 +1710,11 @@ public class SettingsActivity extends Activity {
 
         /** [custom] High contrast: the first of our rows after the coins (the coins end before it). */
         private int contrastRow() {
+            return keyRow() - 8;
+        }
+
+        /** [custom] Guest Wi-Fi: the network the drawer's Guest Wi-Fi tile shows as a QR code. */
+        private int guestRow() {
             return keyRow() - 7;
         }
 
@@ -1889,6 +1947,8 @@ public class SettingsActivity extends Activity {
                         : HomeData.unitUsd(k) ? Ui.tr("On, in dollars") : Ui.tr("On");
             }
             v[contrastRow()] = onOff(Prefs.highContrast());   // [custom]
+            String[] guest = GuestWifiActivity.saved(getContext());   // [custom] the name only, never the password
+            v[guestRow()] = guest == null ? Ui.tr("Off") : guest[0];
             v[fontRow()] = fontValue();   // [custom] by row, not by distance from the end: a new row can't shift them
             v[shortcutsRow()] = shortcutsValue();   // [custom]
             v[statusKeyRow()] = statusKeyValue();   // [custom]
@@ -2060,10 +2120,20 @@ public class SettingsActivity extends Activity {
          * Sleep Timer's rows, by what they set: the timer, whether it shows on screen and (where it shows over other
          * apps) where. Values are picked from lists (OK), as on the TV's own settings; ← → step them.
          */
-        private static final int P_SLEEP = 0, P_SHOW = 1, P_WHERE = 2;
+        private static final int P_SLEEP = 0, P_SHOW = 1, P_WHERE = 2, P_BEDTIME = 3;   // [custom] P_BEDTIME
 
         private int[] powerRows() {
-            return Prefs.sleepShown() ? new int[] {P_SLEEP, P_SHOW, P_WHERE} : new int[] {P_SLEEP, P_SHOW};
+            return Prefs.sleepShown() ? new int[] {P_SLEEP, P_BEDTIME, P_SHOW, P_WHERE} : new int[] {P_SLEEP, P_BEDTIME, P_SHOW};
+        }
+
+        /** [custom] Bedtime's value: Off, or the time in the TV's own clock format. */
+        private String bedtimeValue() {
+            int m = Prefs.bedtime();
+            if (m < 0) return Ui.tr("Off");
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.set(java.util.Calendar.HOUR_OF_DAY, m / 60);
+            cal.set(java.util.Calendar.MINUTE, m % 60);
+            return android.text.format.DateFormat.getTimeFormat(getContext()).format(cal.getTime());
         }
 
         private int powerRow() {
@@ -2084,6 +2154,7 @@ public class SettingsActivity extends Activity {
                 switch (rows[i]) {
                     case P_SLEEP: out[i] = Ui.tr("Sleep Timer"); break;
                     case P_SHOW: out[i] = Ui.tr("Show Time Left"); break;
+                    case P_BEDTIME: out[i] = Ui.tr("Bedtime"); break;   // [custom]
                     default: out[i] = Ui.tr("Position");
                 }
             }
@@ -2097,6 +2168,7 @@ public class SettingsActivity extends Activity {
                 switch (rows[i]) {
                     case P_SLEEP: out[i] = sleepLeft == 0 ? Ui.tr("Off") : Ui.trf("{time} left", "time", SleepTimer.duration(sleepLeft)); break;
                     case P_SHOW: out[i] = onOff(Prefs.sleepShown()); break;
+                    case P_BEDTIME: out[i] = bedtimeValue(); break;   // [custom]
                     default: out[i] = SleepOverlay.placeName(Prefs.sleepPlace());
                 }
             }
@@ -2292,6 +2364,9 @@ public class SettingsActivity extends Activity {
                 if (row == P_SLEEP) {
                     SleepTimer.step(getContext(), dir);
                     sleepLeft = SleepTimer.minutesLeft(getContext());
+                } else if (row == P_BEDTIME) {   // [custom]
+                    Prefs.setBedtime(Bedtime.step(Prefs.bedtime(), dir));
+                    Bedtime.schedule(getContext());
                 } else if (row == P_SHOW) {
                     Prefs.setSleepShown(!Prefs.sleepShown());
                     SleepOverlay.update(getContext());
@@ -2609,7 +2684,7 @@ public class SettingsActivity extends Activity {
         }
 
         /** The QR code's modules as a bitmap, one pixel each, with the light margin readers need (4 modules). */
-        private static Bitmap qrBitmap(boolean[][] modules) {
+        static Bitmap qrBitmap(boolean[][] modules) {   // [custom] package: My Photos' Add from phone too
             int quiet = 4, n = modules.length + 2 * quiet;
             int[] pixels = new int[n * n];
             java.util.Arrays.fill(pixels, 0xFFFFFFFF);
@@ -3491,6 +3566,7 @@ public class SettingsActivity extends Activity {
                     : Photos.files(getContext()).isEmpty()
                     ? Ui.tr("Send them from a computer: see “Your own photos” in the README.")
                     : Ui.tr("OK opens them; the arrows turn them on or off."))
+                    : screen == POWER && powerRow() == P_BEDTIME ? Ui.tr("← → set the time. Each day then, the TV turns off a minute later.")   // [custom]
                     : screen == POWER && powerRow() != P_SHOW && unavailable(focus) == null ? Ui.tr("OK opens the list. ← → change the value.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == POWER_ON_ROW && unavailable(focus) == null
                     ? Ui.tr("Only after a full start, not from standby.")
@@ -3652,6 +3728,9 @@ public class SettingsActivity extends Activity {
             } else if (screen == WATCH_APPS) {
                 toggleWatchApp();
                 invalidate();
+                return;
+            } else if (screen == HOME_SETTINGS && curRow() == guestRow()) {   // [custom] Guest Wi-Fi
+                askGuestWifi();
                 return;
             } else if (screen == HOME_SETTINGS && curRow() == SEARCH_MARK) {   // [custom] Search: type, then the matches
                 askSearch();

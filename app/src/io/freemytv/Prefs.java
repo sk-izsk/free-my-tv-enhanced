@@ -545,6 +545,11 @@ final class Prefs {
     /** [custom] Folder animation (Home Settings): ours (blur, the panel grows, apps fly in), or off: they just switch. */
     static boolean folderAnimation() { return sp().getBoolean("folderAnimation", true); }
 
+    /** [custom] Bedtime (Sleep Timer > Bedtime): minutes of the day, or -1 when off. */
+    static int bedtime() { return sp().getInt("bedtime", -1); }
+
+    static void setBedtime(int minutes) { put("bedtime", minutes); }
+
     /** [custom] High contrast: the home screen's grey text drawn brighter, for bright backdrops and weak eyes. */
     static boolean highContrast() { return sp().getBoolean("contrast", false); }
 

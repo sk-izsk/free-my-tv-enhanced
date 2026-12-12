@@ -242,6 +242,18 @@
 
         <!-- The quick settings panel the remote's Settings button opens in Free My TV mode (RemoteKeys), over what's
              playing: a window on the left of the screen, not the whole screen. -->
+        <!-- [custom] Guest Wi-Fi (ENHANCED.md): the saved network's QR code -->
+        <activity
+            android:name=".GuestWifiActivity"
+            android:process=":home"
+            android:exported="false"
+            android:label="Free My TV"
+            android:taskAffinity="io.freemytv.settings"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
+            android:theme="@style/FreeMyTV.Home" />
+
         <!-- [custom] TV Status (ENHANCED.md): a panel over the home screen -->
         <activity
             android:name=".TvStatusActivity"

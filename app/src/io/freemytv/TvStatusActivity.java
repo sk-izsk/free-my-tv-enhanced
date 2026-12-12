@@ -37,7 +37,7 @@ import java.util.concurrent.ExecutorService;
  * drawn as the "TV Status" section of Weatherglass TV's settings drawer (github.com/faizaldjoo/weatherglass-tv, MIT:
  * its layout, sizes and colors). Memory, storage, CPU (sampled through the TV's own ADB while open, over one
  * connection), how long the TV has been up and its network; and the rows: Storage details (the apps with the most
- * cache, from Android's own record), Clear caches (pm trim-caches), Close background apps (am kill-all), Restart home
+ * cache, from Android's own record), Apps using memory (dumpsys meminfo's summary, read on demand), Clear caches (pm trim-caches), Close background apps (am kill-all), Restart home
  * screen, Reboot TV (OK twice) and Performance mode. Each says how it really went: the commands' exit codes are read
  * (Adb.run), and a refusal, a timeout or an unchanged number is said as such, never as success.
  * Opened from the drawer's shortcut, a top button (HomeApps) or a remote button over any app (RemoteKeys). Back closes it
@@ -54,8 +54,8 @@ public class TvStatusActivity extends Activity {
         frost = blurred;
         homeNight = night;
     }
-    private static final String[] ICONS = {"usb", "store", "recents", "home", "tv", "fan"};
-    private static final int STORAGE = 0, CLEAR = 1, CLOSE = 2, RESTART = 3, REBOOT = 4, PERF = 5;
+    private static final String[] ICONS = {"usb", "apps", "store", "recents", "home", "tv", "fan"};
+    private static final int STORAGE = 0, MEMORY = 1, CLEAR = 2, CLOSE = 3, RESTART = 4, REBOOT = 5, PERF = 6;
     /** Storage details' rows: at most this many apps, each with at least 1 MB of cache. */
     private static final int TOP_APPS = 8;
     private static final long MB = 1048576;
@@ -85,11 +85,12 @@ public class TvStatusActivity extends Activity {
     private long lastCpuAt, cpuWait = 3000;
     private int focus;
     private boolean rebootArmed, busy;
-    private String hintReboot, hintCacheOnly, hintAppInfo, titleText, footer;
+    private String hintReboot, hintCacheOnly, hintAppInfo, hintForceStop, titleText, footer;
     private String[] upper;
 
     // Storage details: a second page in the same panel.
     private boolean details;
+    private int detailsOf = STORAGE;   // STORAGE or MEMORY
     private String detailsNote = "";
     private final java.util.List<String[]> apps = new java.util.ArrayList<>();   // {package, label, right-hand text}
     private int appFocus;
@@ -109,7 +110,7 @@ public class TvStatusActivity extends Activity {
         getWindow().setAttributes(lp);
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         overridePendingTransition(0, 0);
-        labels = new String[] {Ui.tr("Storage details"), Ui.tr("Clear caches"), Ui.tr("Close background apps"),
+        labels = new String[] {Ui.tr("Storage details"), Ui.tr("Apps using memory"), Ui.tr("Clear caches"), Ui.tr("Close background apps"),
                 Ui.tr("Restart home screen"), Ui.tr("Reboot TV"), Ui.tr("Performance mode")};
         hintReboot = Ui.tr("about 40 s");
         java.util.Locale loc = Ui.locale();
@@ -119,6 +120,7 @@ public class TvStatusActivity extends Activity {
         titleText = Ui.tr("TV Status");
         hintCacheOnly = Ui.tr("OK: clear that app's cache");
         hintAppInfo = Ui.tr("OK: App info, where Clear cache is");
+        hintForceStop = Ui.tr("OK: App info, where Force stop is");
         noAdb = Capabilities.missing(this, Capabilities.NEED_ADB);
         java.util.Arrays.fill(rowText, "");
         rowText[REBOOT] = hintReboot;
@@ -347,9 +349,9 @@ public class TvStatusActivity extends Activity {
             new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 400);
             return;
         }
-        if (i == STORAGE) {
+        if (i == STORAGE || i == MEMORY) {
             click.open();
-            openDetails();
+            openDetails(i);
             return;
         }
         busy = true;
@@ -443,8 +445,9 @@ public class TvStatusActivity extends Activity {
      * live scan), so it's read once, with no scanning of anything. OK on an app clears its cache where Android can
      * (pm clear --cache-only, Android 14+), else opens its App info, which has Clear cache. Never plain pm clear.
      */
-    private void openDetails() {
+    private void openDetails(int which) {
         details = true;
+        detailsOf = which;
         appFocus = 0;
         apps.clear();
         detailsNote = Ui.tr("One moment…");
@@ -453,6 +456,12 @@ public class TvStatusActivity extends Activity {
             String note;
             java.util.List<String[]> got = new java.util.ArrayList<>();
             try (Adb adb = Adb.connect(getApplicationContext(), 15_000, null)) {
+                if (which == MEMORY) {   // what each process holds now, from the system's own summary (on demand: it's heavy)
+                    for (DiskStats.Proc pr : DiskStats.topMemory(adb.shell(DiskStats.MEMINFO), TOP_APPS)) {
+                        got.add(new String[] {pr.pkg(), pr.name, Ui.trf("{n} MB", "n", pr.kb / 1024)});
+                    }
+                    throw new Done(got.isEmpty() ? Ui.tr("The TV didn't say.") : Ui.tr("What each app holds in memory now, most first."));
+                }
                 if (cacheOnly == null) {
                     cacheOnly = Build.VERSION.SDK_INT >= 34 && adb.shell("pm help 2>&1").contains("--cache-only");
                 }
@@ -462,6 +471,8 @@ public class TvStatusActivity extends Activity {
                 }
                 note = got.isEmpty() ? Ui.tr("No app keeps more than 1 MB of cache.")
                         : Ui.trf("{n} MB of cache in all. Android measures this now and then, not live.", "n", total[0] / MB);
+            } catch (Done d) {
+                note = d.getMessage();
             } catch (Adb.NotAllowed e) {
                 note = e.getMessage();
             } catch (Throwable e) {
@@ -473,8 +484,11 @@ public class TvStatusActivity extends Activity {
                 if (!open || !details) return;
                 android.content.pm.PackageManager pm = getPackageManager();
                 for (String[] a : got) {
+                    if (a[0] == null) continue;   // "system" and other processes that aren't an app
                     try {
-                        a[1] = pm.getApplicationLabel(pm.getApplicationInfo(a[0], 0)).toString();
+                        String label = pm.getApplicationLabel(pm.getApplicationInfo(a[0], 0)).toString();
+                        int c = a[1].indexOf(':');
+                        a[1] = c < 0 ? label : label + " · " + a[1].substring(c + 1);   // an app's second process
                     } catch (Exception ignored) {   // not visible to us: its package name
                     }
                 }
@@ -486,11 +500,22 @@ public class TvStatusActivity extends Activity {
         });
     }
 
+    /** Ends the memory page's read early with its note. */
+    private static final class Done extends Exception {
+        Done(String note) {
+            super(note, null, false, false);
+        }
+    }
+
     private void actOnApp(int i) {
         if (i < 0 || i >= apps.size() || busy) return;
         final String[] a = apps.get(i);
+        if (a[0] == null) {   // the system itself: nothing to open
+            click.move();
+            return;
+        }
         click.open();
-        if (Boolean.TRUE.equals(cacheOnly)) {
+        if (detailsOf == STORAGE && Boolean.TRUE.equals(cacheOnly)) {
             busy = true;
             a[2] = Ui.tr("One moment…");
             view.invalidate();
@@ -585,7 +610,7 @@ public class TvStatusActivity extends Activity {
      * the focused one in white (Apple TV's focus).
      */
     private final class PanelView extends View {
-        private static final float L = 26, R = 684, INSET = 24, ROWS_TOP = 498, LIST_H = 56, GAP = 2, BAR_H = 6;
+        private static final float L = 26, R = 684, INSET = 24, ROWS_TOP = 462, LIST_H = 52, GAP = 2, BAR_H = 6;
         private static final int BLUE = 0xFF5AA9FF, AMBER = 0xFFFFC266, INK = 0xFF1C1C1E;
         private final float k;
         private final boolean night;
@@ -667,12 +692,12 @@ public class TvStatusActivity extends Activity {
                 return;
             }
             c.drawText(titleText, (L + 14) * k, 70 * k + Ui.halfCap(heading), heading);
-            stat(c, upper[0], "apps", memPct, memNote, memFrac, x, width, 126);
-            stat(c, upper[1], "usb", storePct, storeNote, storeFrac, x, width, 222);
-            stat(c, upper[2], "bolt", cpuPct, cpuNote, cpuFrac, x, width, 318);
-            title(c, upper[3], "sync", x, 424 * k);
-            title(c, upper[4], "wifi", mid, 424 * k);
-            float y = 466 * k;
+            stat(c, upper[0], "apps", memPct, memNote, memFrac, x, width, 122);
+            stat(c, upper[1], "usb", storePct, storeNote, storeFrac, x, width, 208);
+            stat(c, upper[2], "bolt", cpuPct, cpuNote, cpuFrac, x, width, 294);
+            title(c, upper[3], "sync", x, 392 * k);
+            title(c, upper[4], "wifi", mid, 392 * k);
+            float y = 434 * k;
             c.drawText(upValue, x, y, big);
             for (int i = 0; i < 4; i++) {   // signal bars, as Weatherglass draws them
                 float bh = (9 + 5 * i) * k, bx = mid + i * 9 * k;
@@ -692,7 +717,7 @@ public class TvStatusActivity extends Activity {
 
         /** Storage details: its title, the note, and an app a row with its cache on the right. */
         private void drawDetails(Canvas c, float x, float width) {
-            c.drawText(labels[STORAGE], (L + 14) * k, 70 * k + Ui.halfCap(heading), heading);
+            c.drawText(labels[detailsOf], (L + 14) * k, 70 * k + Ui.halfCap(heading), heading);
             float y = 136 * k;
             if (!detailsNote.equals(noteOf)) {   // wrapped once per note, not every frame
                 noteOf = detailsNote;
@@ -706,7 +731,7 @@ public class TvStatusActivity extends Activity {
                 String[] a = apps.get(i);
                 row(c, (220 + i * (LIST_H + GAP)) * k, i == appFocus, false, "store", a[1], a[2]);
             }
-            c.drawText(Boolean.TRUE.equals(cacheOnly) ? hintCacheOnly : hintAppInfo, x, (H - 14) * k, small);
+            c.drawText(detailsOf == MEMORY ? hintForceStop : Boolean.TRUE.equals(cacheOnly) ? hintCacheOnly : hintAppInfo, x, (H - 14) * k, small);
         }
 
         /** One row: white when focused (Apple TV's focus), its symbol, the label and, on the right, its value. */

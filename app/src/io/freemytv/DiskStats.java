@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * [custom] What TV Status reads from the TV's ADB, parsed: /proc/stat's CPU line and `dumpsys diskstats`' app sizes
- * (Android's own record, made now and then by the system, not a live scan). No Android classes, so
+ * [custom] What TV Status reads from the TV's ADB, parsed: /proc/stat's CPU line, `dumpsys diskstats`' app sizes
+ * (Android's own record, made now and then by the system, not a live scan) and `dumpsys meminfo`'s PSS by process. No Android classes, so
  * tests/DiskStatsTest.java runs it on a computer.
  */
 final class DiskStats {
@@ -59,6 +59,50 @@ final class DiskStats {
         }
         Collections.sort(all, (a, b) -> Long.compare(b.cache, a.cache));
         return all.size() > max ? new ArrayList<>(all.subList(0, max)) : all;
+    }
+
+    /** The command TV Status runs: the summary only, cut on the TV (the whole dump is a few hundred KB). */
+    static final String MEMINFO = "dumpsys meminfo | sed -n '/^Total PSS by process:/,/^$/p' | head -40";
+
+    /** One process: its name ("com.app" or "com.app:service") and PSS in KB. */
+    static final class Proc {
+        final String name;
+        final long kb;
+
+        Proc(String name, long kb) {
+            this.name = name;
+            this.kb = kb;
+        }
+
+        /** The package, without the process' own part after ':' (null for "system" and other non-packages). */
+        String pkg() {
+            int c = name.indexOf(':');
+            String p = c < 0 ? name : name.substring(0, c);
+            return PACKAGE.matcher(p).matches() ? p : null;
+        }
+    }
+
+    /** "Total PSS by process:" lines as processes, largest first (the dump's own order), at most max. */
+    static List<Proc> topMemory(String text, int max) {
+        List<Proc> out = new ArrayList<>();
+        boolean in = false;
+        for (String l : text.split("\n")) {
+            String t = l.trim();
+            if (t.startsWith("Total PSS by process")) { in = true; continue; }
+            if (!in) continue;
+            if (t.isEmpty()) break;
+            int colon = t.indexOf("K: ");
+            if (colon < 0) continue;
+            String rest = t.substring(colon + 3);
+            int paren = rest.indexOf(" (pid ");
+            String name = paren < 0 ? rest.trim() : rest.substring(0, paren).trim();
+            try {
+                out.add(new Proc(name, Long.parseLong(t.substring(0, colon).replace(",", "").replace(".", "").trim())));
+            } catch (NumberFormatException ignored) {
+            }
+            if (out.size() >= max) break;
+        }
+        return out;
     }
 
     private static String line(String dump, String prefix) {

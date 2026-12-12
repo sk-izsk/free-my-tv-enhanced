@@ -28,7 +28,7 @@ uninstalled, and one button brings the factory home screen back.
 - **Folders** in All Apps, Apple TV style, and **Select several** to move many apps at once (ticked cards have a blue
   ring), with **Back** returning to the folder you were in and **Uninstall** for apps you installed (always asks first)
 - **TV Status:** memory, storage, CPU, uptime and network, with Storage details (the apps with the most cache),
-  Clear caches, Close background apps, Restart home screen, Reboot TV and a Performance mode switch; each says how it
+  Apps using memory, Clear caches, Close background apps, Restart home screen, Reboot TV and a Performance mode switch; each says how it
   really went. It opens over any app with **two quick presses of a remote button you
   choose**.
 - **Your taste:** suggestions from the genres and titles you like (*Love it* / *Not for me*)
@@ -41,6 +41,8 @@ uninstalled, and one button brings the factory home screen back.
 - **Your drawer, your way:** choose which shortcuts and top buttons show, and their order
 - **Performance mode** (Auto, Full or Light) for slower TVs, and **High contrast** for brighter grey text
 - **Undo** for shelf and folder changes, and **Search** in Home Settings
+- **Bedtime** (the TV turns off at a set time each day), **photos from your phone** by QR code, a **Guest Wi-Fi** QR
+  code in the drawer, and remote button codes in About
 - **Everything in Free My TV 2.0:** Fire TV, Plex sign-in, My Photos, inputs on the shelf, Bluetooth audio, a small
   clock, burn-in protection, export and import settings; plus a **Folder animation** switch
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another

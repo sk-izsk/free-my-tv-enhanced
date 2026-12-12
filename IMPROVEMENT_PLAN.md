@@ -234,7 +234,8 @@ worse.
 | | Settings sync onto `BackupRules` (no keys, checked input) | F01 |
 | **1.5.0** (UI) | Auto / Full / Light | F12, A2 |
 | | Settings search, Undo toast, first-use hint, new-app badge | §6 |
-| **later, one at a time** | Photos by QR from the phone; Guest Wi-Fi QR; Bedtime; app lock (decide first) | §8 |
+| **1.6.0** (features) | Photos by QR from the phone; Guest Wi-Fi QR; Bedtime; Apps using memory (TV Status); remote button codes (About) | §8 |
+| **still open** | Usual-app focus (needs usage access through ADB, and Original and the watchdog taking it back: do it with the owner); app lock (owner's decision) | §8 |
 | ongoing | Pull pieces out of `HomeView` and Settings when a feature touches them; settings row registry | F13, §7 |
 
 ## 10. Reference projects

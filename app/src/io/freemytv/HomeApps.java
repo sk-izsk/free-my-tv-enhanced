@@ -542,6 +542,10 @@ final class HomeApps {
         if (tvSettings != null && !tvSettings.equals(answers(c, apps))) device(c, items, "app-settings", Ui.tr("App Settings"), "apps", apps);
         if (!Prefs.recents().equals("off")) items.add(shortcut(RECENTS, "recents", Ui.tr("Recent Apps"), "recents"));   // opt-in (Home Settings)
         device(c, items, "tv-status", Ui.tr("TV Status"), "bolt", statusIntent());   // [custom]
+        if (GuestWifiActivity.has(c)) {   // [custom] only once a network is saved (Home Settings > Guest Wi-Fi)
+            device(c, items, "guest-wifi", Ui.tr("Guest Wi-Fi"), "wifi",
+                    new Intent().setComponent(new ComponentName("io.freemytv", "io.freemytv.GuestWifiActivity")));
+        }
         // HY300 projectors (Hotack, Allwinner H713): keystone and focus live in the maker's settings app, and the
         // stock home screen was the only way to its Miracast receiver. Each shows only where the TV has it.
         // The Amlogic ones (txhd2) carry the HTC app too, but its keystone crashes there (SurfaceFlinger refuses code

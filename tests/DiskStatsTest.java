@@ -30,6 +30,13 @@ public class DiskStatsTest {
         check(DiskStats.topCaches(dump, 1, 1048576, new long[1]).size() == 1, "diskstats: at most max");
         check(DiskStats.topCaches("Package Names: [\"com.a.b\"]\nCache Sizes: [1,2]\n", 8, 0, new long[1]).isEmpty(), "diskstats: arrays that don't line up");
         check(DiskStats.topCaches("nothing here", 8, 0, new long[1]).isEmpty(), "diskstats: no arrays");
+        String mem = "Total PSS by process:\n    190,849K: com.google.android.gms (pid 17042)\n"
+                + "    123,590K: system (pid 801)\n    110,265K: io.freemytv:home (pid 29612 / activities)\n\nTotal PSS by OOM\n";
+        List<DiskStats.Proc> p = DiskStats.topMemory(mem, 8);
+        check(p.size() == 3 && p.get(0).kb == 190849 && p.get(0).pkg().equals("com.google.android.gms"), "meminfo: KB and package");
+        check(p.size() == 3 && p.get(1).pkg() == null && p.get(2).name.equals("io.freemytv:home")
+                && p.get(2).pkg().equals("io.freemytv"), "meminfo: system has no package; a process keeps its own part");
+        check(DiskStats.topMemory(mem, 2).size() == 2 && DiskStats.topMemory("nothing", 8).isEmpty(), "meminfo: at most max, none without the section");
         if (failed > 0) System.exit(1);
     }
 }
