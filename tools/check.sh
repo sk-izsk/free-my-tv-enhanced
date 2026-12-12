@@ -32,6 +32,7 @@ if [ "$what" = all ] || [ "$what" = android ]; then
   bash tools/test-cache-budget.sh
   bash tools/test-bedtime.sh
   bash tools/test-qr-pages.sh
+  bash tools/test-home-extras.sh
 fi
 
 if [ "$what" = all ] || [ "$what" = web ]; then

@@ -37,7 +37,7 @@ public final class BackupRulesTest {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")
-                && BackupRules.managed().size() == 20 + 6 + 16 + 9 + 10 + 3 + 2, "the managed list");   // [custom] contrast, perfMode, bedtime
+                && BackupRules.managed().size() == 20 + 6 + 16 + 9 + 10 + 3 + 3, "the managed list");   // [custom] contrast, perfMode, bedtime, usualFirst
         check(ok("perfMode", "light") && ok("perfMode", "auto") && !ok("perfMode", "fast") && ok("contrast", true)
                 && !ok("contrast", "on"), "[custom] Performance mode's three words and High contrast");
         check(ok("bedtime", -1) && ok("bedtime", 1335) && !ok("bedtime", 1440) && !ok("bedtime", "22:00"), "[custom] Bedtime's minutes");

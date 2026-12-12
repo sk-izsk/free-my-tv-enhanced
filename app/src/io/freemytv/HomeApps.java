@@ -1060,11 +1060,19 @@ final class HomeApps {
 
     /** Opens the item with the system zoom transition growing out of the card (the app starts opening right away). */
     static boolean open(Activity a, Item it, View from, int x, int y, int w, int h) {
-        return open(a, it, ActivityOptions.makeScaleUpAnimation(from, x, y, Math.max(w, 1), Math.max(h, 1)).toBundle());
+        boolean opened = open(a, it, ActivityOptions.makeScaleUpAnimation(from, x, y, Math.max(w, 1), Math.max(h, 1)).toBundle());
+        // [custom] Usual app first: an app opened from the home screen counts (not a pick's title, not a locked app)
+        if (opened && it.kind == APP && it.uri == null && !AppLock.locked(a, it.pkg)) UsualApp.opened(a, it.pkg);
+        return opened;
     }
 
     /** Opens the item; `options` for the transition, or null (the screensaver has no card to grow out of). */
     static boolean open(Context a, Item it, android.os.Bundle options) {
+        if (it.kind == APP && AppLock.locked(a, it.pkg) && !AppLock.pass(it.pkg)) {   // [custom] App lock: the PIN first
+            if (a instanceof Activity) AppLock.askToOpen((Activity) a, it.pkg, it.label, () -> open(a, it, options));
+            else android.widget.Toast.makeText(a, Ui.trf("{app} is locked", "app", it.label), android.widget.Toast.LENGTH_SHORT).show();
+            return true;
+        }
         // plain: tried when `intent` finds nothing (the app's own home, when it won't take the title's address)
         Intent intent, plain = null;
         switch (it.kind) {

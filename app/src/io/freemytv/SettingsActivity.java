@@ -113,6 +113,7 @@ public class SettingsActivity extends Activity {
         super.onResume();
         if (view == null) return;
         view.resume();
+        view.guestValue = null;   // [custom] read again: apps may have been locked in All Apps meanwhile
         HomeApps.whenCvteArrives(cvteArrived);
         // From ADB: am start -n io.freemytv/.SettingsActivity --ez screensaver true (straight to the preview).
         if (preview == null && getIntent().getBooleanExtra("screensaver", false)) {
@@ -881,6 +882,8 @@ public class SettingsActivity extends Activity {
             if (r >= COIN_ROWS && r < contrastRow()) return "bitcoin";   // [custom] contrastRow
             if (r == contrastRow()) return "lightbulb";   // [custom]
             if (r == guestRow()) return "wifi";   // [custom]
+            if (r == usualRow()) return "home";   // [custom]
+            if (r == lockRow()) return "toggle";   // [custom]
             if (r == HOME_ROW) return "lightbulb";
             if (r == fontRow()) return "settings";
             if (r == shortcutsRow()) return "smart_button";
@@ -1494,6 +1497,8 @@ public class SettingsActivity extends Activity {
             if (dollar()) l.add(Ui.tr("Dollar"));
             l.add(Ui.tr("High contrast"));      // [custom] contrastRow()
             l.add(Ui.tr("Guest Wi-Fi"));        // [custom] guestRow()
+            l.add(Ui.tr("Usual app first"));    // [custom] usualRow()
+            l.add(Ui.tr("App lock"));           // [custom] lockRow()
             l.add(Ui.tr("Font"));               // [custom] fontRow()
             l.add(Ui.tr("Shortcuts"));          // [custom] shortcutsRow()
             l.add(Ui.tr("TV Status button"));   // [custom] statusKeyRow()
@@ -1568,7 +1573,7 @@ public class SettingsActivity extends Activity {
                     r.add(BLUR_ROW); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(smallClockRow()); r.add(1); r.add(SOUNDS_ROW);
                     r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     break;
-                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow());   // [custom] guestRow r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
+                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow()); r.add(usualRow()); r.add(lockRow());   // [custom] r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
                 case 2: r.add(PHOTOS_ROW); r.add(SAVER_ROW); break;
                 case 3: r.add(PICKS_ROW); r.add(WATCH_ROW); break;
                 case 4:
@@ -1594,6 +1599,59 @@ public class SettingsActivity extends Activity {
         private void setGroup(int g) {
             group = g;
             gRows = buildRows(g);
+        }
+
+        /** [custom] Guest Wi-Fi's and App lock's values come from files: read when Settings opens and after a change. */
+        private String guestValue, lockValue;
+
+        private void readFileRows() {
+            String[] guest = GuestWifiActivity.saved(getContext());   // the name only, never the password
+            guestValue = guest == null ? Ui.tr("Off") : guest[0];
+            lockValue = !AppLock.on(getContext()) ? Ui.tr("Off")
+                    : Ui.plural("plural|one:{n} app locked|other:{n} apps locked", AppLock.count(getContext()));
+        }
+
+        /** [custom] App lock: a new PIN, or (with the PIN) change it or turn the lock off. */
+        private void lockOk() {
+            if (!AppLock.on(getContext())) {
+                askNewPin();
+                return;
+            }
+            AppLock.ask(activity, Ui.tr("App lock"), () -> new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("App lock"))
+                    .setItems(new String[] {Ui.tr("Change PIN"), Ui.tr("Turn off")}, (d, which) -> {
+                        if (which == 0) {
+                            askNewPin();
+                        } else {
+                            AppLock.turnOff(getContext());
+                            lockChanged(Ui.tr("App lock is off."));
+                        }
+                    })
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .show());
+        }
+
+        private void askNewPin() {
+            android.widget.EditText field = new android.widget.EditText(activity);
+            field.setSingleLine();
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+            field.setHint(Ui.tr("A PIN has 4 to 8 digits."));
+            new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("New PIN"))
+                    .setView(field)
+                    .setPositiveButton(Ui.tr("OK"), (d, w) -> {
+                        String why = AppLock.setPin(getContext(), field.getText().toString());
+                        lockChanged(why != null ? why : Ui.tr("PIN saved. In All Apps, hold OK on an app and pick Lock."));
+                    })
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .show();
+        }
+
+        private void lockChanged(String say) {
+            Toast.makeText(getContext(), say, Toast.LENGTH_LONG).show();
+            readFileRows();
+            invalidate();
+            spoken.focusMoved();
         }
 
         /** [custom] Guest Wi-Fi: the name and the password, typed with the TV's keyboard; an empty name forgets it. */
@@ -1625,6 +1683,7 @@ public class SettingsActivity extends Activity {
 
         private void guestSaved(String why) {
             if (why != null) Toast.makeText(getContext(), why, Toast.LENGTH_LONG).show();
+            readFileRows();
             Prefs.changed();   // the drawer builds its shortcuts again
             invalidate();
             spoken.focusMoved();
@@ -1710,11 +1769,21 @@ public class SettingsActivity extends Activity {
 
         /** [custom] High contrast: the first of our rows after the coins (the coins end before it). */
         private int contrastRow() {
-            return keyRow() - 8;
+            return keyRow() - 10;
         }
 
         /** [custom] Guest Wi-Fi: the network the drawer's Guest Wi-Fi tile shows as a QR code. */
         private int guestRow() {
+            return keyRow() - 9;
+        }
+
+        /** [custom] Usual app first (UsualApp). */
+        private int usualRow() {
+            return keyRow() - 8;
+        }
+
+        /** [custom] App lock (AppLock): its PIN; the apps are locked in All Apps. */
+        private int lockRow() {
             return keyRow() - 7;
         }
 
@@ -1947,8 +2016,10 @@ public class SettingsActivity extends Activity {
                         : HomeData.unitUsd(k) ? Ui.tr("On, in dollars") : Ui.tr("On");
             }
             v[contrastRow()] = onOff(Prefs.highContrast());   // [custom]
-            String[] guest = GuestWifiActivity.saved(getContext());   // [custom] the name only, never the password
-            v[guestRow()] = guest == null ? Ui.tr("Off") : guest[0];
+            if (guestValue == null) readFileRows();   // [custom] read once, not at every frame drawn
+            v[guestRow()] = guestValue;
+            v[usualRow()] = onOff(Prefs.usualFirst());   // [custom]
+            v[lockRow()] = lockValue;
             v[fontRow()] = fontValue();   // [custom] by row, not by distance from the end: a new row can't shift them
             v[shortcutsRow()] = shortcutsValue();   // [custom]
             v[statusKeyRow()] = statusKeyValue();   // [custom]
@@ -2391,6 +2462,13 @@ public class SettingsActivity extends Activity {
             }
             int row = curRow();
             if (row < 0) return;   // a group line on the top page: OK opens it
+            if (row == usualRow()) {   // [custom] Usual app first: off forgets what it learned
+                boolean on = !Prefs.usualFirst();
+                Prefs.setUsualFirst(on);
+                if (!on) UsualApp.forget(getContext());
+                spoken.focusMoved();
+                return;
+            }
             if (row == contrastRow()) {   // [custom] High contrast
                 Prefs.setHighContrast(!Prefs.highContrast());
                 spoken.focusMoved();
@@ -3728,6 +3806,9 @@ public class SettingsActivity extends Activity {
             } else if (screen == WATCH_APPS) {
                 toggleWatchApp();
                 invalidate();
+                return;
+            } else if (screen == HOME_SETTINGS && curRow() == lockRow()) {   // [custom] App lock
+                lockOk();
                 return;
             } else if (screen == HOME_SETTINGS && curRow() == guestRow()) {   // [custom] Guest Wi-Fi
                 askGuestWifi();

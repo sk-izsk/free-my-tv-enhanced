@@ -1050,7 +1050,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         closeMenu(!animated);
         if (recents != null) recents.close();   // Home closes Recent Apps too (twice opens it: HomeActivity)
         zone = Z_SHELF;
-        shelfIndex = 0;
+        shelfIndex = usualIndex();   // [custom] Usual app first (0 while it's off)
         cardIndex = 0;
         sheetOpen = false;
         drawerOpen = false;
@@ -1070,6 +1070,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (tab != 0) selectTab(0);
         retarget(!animated);
         motionDirty = true;
+    }
+
+    /** [custom] The shelf place of the app opened most at this time of day (UsualApp), else the first. */
+    private int usualIndex() {
+        String pkg = UsualApp.now(getContext());
+        if (pkg != null) for (int i = 0; i < shelf.size(); i++) if (pkg.equals(shelf.get(i).pkg)) return i;
+        return 0;
     }
 
     /** The round buttons at the top right (Settings > Top Buttons), with their names in the current language. */
@@ -4191,6 +4198,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (it.kind == HomeApps.APP && it.pkg != null) menuOptions[n++] = Ui.tr("Add to folder");   // [custom] phase 6
         if (it.kind == HomeApps.APP && it.pkg != null) menuOptions[n++] = Ui.tr("Select several");   // [custom]
         if (it.kind == HomeApps.APP && it.pkg != null) menuOptions[n++] = Ui.tr("App info");
+        if (it.kind == HomeApps.APP && it.pkg != null && AppLock.on(getContext())) {   // [custom] App lock
+            menuOptions[n++] = AppLock.locked(getContext(), it.pkg) ? Ui.tr("Unlock") : Ui.tr("Lock");
+        }
         if (it.kind == HomeApps.APP && HomeMode.mayUninstall(getContext(), it.pkg)) menuOptions[n++] = Ui.tr("Uninstall");   // [custom]
         menuOptions[n++] = Ui.tr("Cancel");
         menuCount = n;
@@ -4230,6 +4240,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             gridDirty = true;
             sheetLayer.invalidate();
             click.open();
+            return;
+        }
+        if (option.equals(Ui.tr("Lock"))) {   // [custom] App lock
+            AppLock.setLocked(getContext(), it.pkg, true);
+            showToast(Ui.trf("{app} is locked", "app", it.label));
+            return;
+        }
+        if (option.equals(Ui.tr("Unlock"))) {   // [custom] the PIN first
+            AppLock.ask(activity, Ui.tr("Unlock"), () -> {
+                AppLock.setLocked(getContext(), it.pkg, false);
+                showToast(Ui.trf("{app} is unlocked", "app", it.label));
+            });
             return;
         }
         if (option.equals(Ui.tr("Move"))) {

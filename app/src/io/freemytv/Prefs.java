@@ -553,6 +553,11 @@ final class Prefs {
     /** [custom] High contrast: the home screen's grey text drawn brighter, for bright backdrops and weak eyes. */
     static boolean highContrast() { return sp().getBoolean("contrast", false); }
 
+    /** [custom] Usual app first (UsualApp): Home focuses the shelf app opened most at this time of day. */
+    static boolean usualFirst() { return sp().getBoolean("usualFirst", false); }
+
+    static void setUsualFirst(boolean on) { put("usualFirst", on); }
+
     static void setHighContrast(boolean on) { put("contrast", on); }
 
     /** [custom] How many more times All Apps says "Hold OK on an app for more" (3, then 0 after the first hold). */
