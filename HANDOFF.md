@@ -25,7 +25,7 @@ Compare janky %, p90/p99 and PSS with the previous build; never ship a slower on
 - 1.7.0 vs 1.6.0: frames equal on both TVs (perf/ab170*, perf/ab170r*), but home-screen PSS read ~15-25 MB higher
   for 1.7.0 in most runs. Not yet explained (nothing new runs while the home screen draws; GPU memory swings).
   Confirm with `adb shell dumpsys meminfo io.freemytv:home` on both versions before calling it a regression.
-- Folder move has no sliding animation yet (the shelf's reorder spring could be reused); All Apps move neither.
+- Wiggle and slides in All Apps and folders (Move, Select several) are untested on a TV.
 - Tags: the local repo holds the ORIGINAL project's tags v1.4.0, v1.5.0, v2.0.0 (fetched from upstream). Do not push
   those. This fork's releases go 1.3.2 -> 1.7.0: tag `v1.7.0` on the merge commit in dev after the PR is merged, then
   `gh release create v1.7.0 --repo sk-izsk/free-my-tv-enhanced --title "Free My TV Enhanced 1.7.0: ..." --notes-file <notes>`

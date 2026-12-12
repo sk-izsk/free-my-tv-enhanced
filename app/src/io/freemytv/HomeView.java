@@ -409,6 +409,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // "All Apps" sheet
     private List<HomeApps.Item> others = new ArrayList<>();
     private Spring[] gridFocus = new Spring[0];
+    // [custom] All Apps' Move: the moved app and the ones it passes slide into their places, as on the shelf.
+    private Spring[] gridSlideX = new Spring[0], gridSlideY = new Spring[0];
+    /** [custom] The shelf's wiggle, for a lifted app in All Apps or a folder and for ticked apps (0 otherwise). */
+    private float liftWiggle;
+
+    private float wiggleAngle(boolean lifted) {
+        return lifted ? liftWiggle : 0;
+    }
     // [custom] An open folder's focus glides from app to app, and a moved app and its neighbor slide into their places.
     private final Spring[] folderFocus = new Spring[3 * F_COLUMNS], folderSlideX = new Spring[3 * F_COLUMNS],
             folderSlideY = new Spring[3 * F_COLUMNS];
@@ -1402,6 +1410,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (menuMoving || nightMoving && menuOpen) menuLayer.invalidate();
         else if (!menuOpen && !folderShown() && menuLayer.getVisibility() == VISIBLE) menuLayer.setVisibility(INVISIBLE);   // [custom] folderShown
         boolean folderMoving = folderAnim.step(dt) | step(folderFocus, dt) | step(folderSlideX, dt) | step(folderSlideY, dt);   // [custom]
+        boolean lifting = appMoving || folderAppMoving || selecting || folderSelecting;   // [custom] the shelf's wiggle
+        liftWiggle = lifting ? WIGGLE_DEG * (float) Math.sin(SystemClock.uptimeMillis() * (2 * Math.PI / WIGGLE_MS)) : 0;
+        boolean gridSliding = step(gridSlideX, dt) | step(gridSlideY, dt);
+        if (lifting || gridSliding) { sheetLayer.invalidate(); gridDirty = true; }
+        if (folderAppMoving || folderSelecting) menuLayer.invalidate();
+        folderMoving |= lifting || gridSliding;
         if (folderMoving || selMoving && folderSelecting) menuLayer.invalidate();
         boolean recentMoving = recents != null && recents.step(dt);
         if (recents != null) {
@@ -2940,6 +2954,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = 0; focusKey != null && i < list.size(); i++) if (focusKey.equals(list.get(i).key)) gridIndex = i;
         gridFocus = new Spring[list.size()];
         for (int i = 0; i < gridFocus.length; i++) gridFocus[i] = new Spring(0.3f, 0.82f, 0);
+        gridSlideX = new Spring[list.size()];   // [custom]
+        gridSlideY = new Spring[list.size()];
+        for (int i = 0; i < gridSlideX.length; i++) { gridSlideX[i] = new Spring(0.3f, 0.82f, 0); gridSlideY[i] = new Spring(0.3f, 0.82f, 0); }
         gridLabels = null;
         gridIndex = Math.min(gridIndex, Math.max(0, list.size() - 1));
         retargetGrid(true);
@@ -3116,10 +3133,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (y > h || y + GRID_ROW * k < 0) continue;
             float x = left + col * (GRID_W + GRID_GAP) * k;
             gridCell.set(x, y, x + GRID_W * k, y + GRID_H * k);
+            if (i < gridSlideX.length) gridCell.offset(gridSlideX[i].value, gridSlideY[i].value);   // [custom] sliding
             float f = gridFocus[i].value;
             boolean tick = selecting && others.get(i).kind == HomeApps.APP;   // [custom]
             boolean on = tick && selected.contains(others.get(i).pkg);
+            float tilt = wiggleAngle(appMoving && i == gridIndex || on);   // [custom] the shelf's wiggle
+            if (tilt != 0) { c.save(); c.rotate(tilt, gridCell.centerX(), gridCell.centerY()); }
             drawCard(c, others.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, appMoving && i == gridIndex ? 0.16f : 0.08f);   // [custom] lifted
+            if (tilt != 0) c.restore();
             if (tick) drawCheck(c, cell, on);
             else if (others.get(i).fresh) {   // [custom] installed today: a blue dot in the corner
                 c.drawCircle(cell.right - 16 * k, cell.top + 16 * k, 7 * k, freshDot);
@@ -4342,6 +4363,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         List<HomeApps.Item> list = new ArrayList<>(others);
         list.add(next, list.remove(gridIndex));
         others = list;
+        int step = next > gridIndex ? 1 : -1;   // [custom] each app slides from the place it had
+        for (int j = gridIndex; j != next; j += step) gridSlideFrom(j, j + step);
+        gridSlideFrom(next, gridIndex);
         Spring moving = gridFocus[gridIndex];   // the focus travels with the app
         gridFocus[gridIndex] = gridFocus[next];
         gridFocus[next] = moving;
@@ -4350,6 +4374,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         retargetGrid(false);
         click.move();
         gridDirty = true;
+    }
+
+    private void gridSlideFrom(int now, int was) {
+        if (now >= gridSlideX.length) return;
+        float px = (GRID_W + GRID_GAP) * k, py = GRID_ROW * k;
+        gridSlideX[now].snap((was % COLUMNS - now % COLUMNS) * px);
+        gridSlideY[now].snap((was / COLUMNS - now / COLUMNS) * py);
+        gridSlideX[now].target = gridSlideY[now].target = 0;
     }
 
     private void dropGridMove() {
@@ -4885,7 +4917,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 gridCell.offset(folderSlideX[i].value, folderSlideY[i].value);   // [custom]
                 float f = folderFocus[i].value;
                 boolean on = folderSelecting && selected.contains(folderApps.get(i).pkg);
+                float tilt = wiggleAngle(folderAppMoving && i == folderIndex || on);   // [custom]
+                if (tilt != 0) { c.save(); c.rotate(tilt, gridCell.centerX(), gridCell.centerY()); }
                 drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, folderAppMoving && f > 0 ? 0.16f : 0.08f);
+                if (tilt != 0) c.restore();
                 if (folderSelecting) drawCheck(c, cell, on);
                 gridLabel.setColor(f > 0 ? 0xFFFFFFFF : gridDim);   // [custom] gridDim
                 c.drawText(gridLabelFor(folderApps.get(i)), gridCell.centerX(), gridCell.bottom + 40 * k, gridLabel);
@@ -4941,6 +4976,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             c.translate(fromX + (cx - fromX) * e, fromY + (cy - fromY) * e);
             c.scale(fromW + (1 - fromW) * e, fromH + (1 - fromH) * e);
             c.translate(-cx, -cy);
+            c.rotate(wiggleAngle(folderAppMoving && i == folderIndex || on), cx, cy);   // [custom] the shelf's wiggle
             drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, folderAppMoving && f > 0 ? 0.16f : 0.08f);   // [custom] lifted
             if (folderSelecting) drawCheck(c, cell, on);
             if (content > 0.01f) {
