@@ -171,7 +171,8 @@ final class Adb implements Closeable {
                 try {
                     m = adb.read();
                 } catch (EOFException | SocketTimeoutException e) {
-                    throw new IOException(offeredKey ? Ui.tr("debugging permission wasn't accepted on the TV") : Ui.tr("the TV's ADB didn't respond"));
+                    if (offeredKey) throw new NotAllowed(Ui.tr("debugging permission wasn't accepted on the TV"));   // [custom] NotAllowed
+                    throw new IOException(Ui.tr("the TV's ADB didn't respond"));
                 }
                 if (m.command == CNXN) {
                     s.setSoTimeout(20_000);
@@ -196,7 +197,7 @@ final class Adb implements Closeable {
                         long until = SystemClock.elapsedRealtime() + approvalMs;
                         while (adb.in.available() == 0) {
                             if (SystemClock.elapsedRealtime() > until) {
-                                throw new IOException(Ui.tr("debugging permission wasn't accepted on the TV"));
+                                throw new NotAllowed(Ui.tr("debugging permission wasn't accepted on the TV"));   // [custom] NotAllowed
                             }
                             SystemClock.sleep(2000);
                             Adb fresh = signedIn(keys);
@@ -207,7 +208,7 @@ final class Adb implements Closeable {
                         }
                     }
                 } else {
-                    throw new IOException(Ui.tr("the TV rejected the app's key"));
+                    throw new NotAllowed(Ui.tr("the TV rejected the app's key"));   // [custom] NotAllowed
                 }
             }
         } catch (IOException | RuntimeException e) {
@@ -262,6 +263,58 @@ final class Adb implements Closeable {
                 send(CLSE, local, m.arg0, null);
                 return result.toString("UTF-8");
             }
+        }
+    }
+
+    /** [custom] The TV doesn't know or refused the app's key: trying again only shows the TV's prompt again. */
+    static final class NotAllowed extends IOException {
+        NotAllowed(String message) {
+            super(message);
+        }
+    }
+
+    /** [custom] A command's output and exit code; code -1: it ended without saying (unknown, never success). */
+    static final class Result {
+        final int code;
+        final String out;
+
+        Result(int code, String out) {
+            this.code = code;
+            this.out = out;
+        }
+
+        boolean ok() { return code == 0; }
+
+        /** Its first line, for a message (never the whole output). */
+        String firstLine() {
+            String t = out.trim();
+            int n = t.indexOf('\n');
+            t = n < 0 ? t : t.substring(0, n);
+            return t.length() > 80 ? t.substring(0, 80) : t;
+        }
+    }
+
+    /**
+     * [custom] Runs a fixed command with its exit code, which the shell service doesn't report (an error printed as
+     * output used to read as success). Waits up to timeoutMs for an answer; a timeout throws, and says nothing about
+     * whether the TV still does the work.
+     */
+    Result run(String command, int timeoutMs) throws IOException {
+        int was = socket.getSoTimeout();
+        socket.setSoTimeout(timeoutMs);
+        try {
+            String raw = shell(command + " 2>&1; echo __rc=$?");
+            int i = raw.lastIndexOf("__rc=");
+            if (i < 0) return new Result(-1, raw);
+            int code;
+            try {
+                code = Integer.parseInt(raw.substring(i + 5).trim());
+            } catch (NumberFormatException e) {
+                code = -1;
+            }
+            return new Result(code, raw.substring(0, i));
+        } finally {
+            socket.setSoTimeout(was);
         }
     }
 

@@ -34,9 +34,11 @@ report() {   # report <part>
   printf '%s\n' "$g" | grep -m4 -E '^(50|90|95|99)th percentile'
   echo "home PSS: $((m / 1024)) MB"
   jank=$(printf '%s\n' "$g" | grep -m1 'Janky frames:' | sed -E 's/.*\(([0-9.]+)%\).*/\1/')
-  p90=$(printf '%s\n' "$g" | grep -m1 '^90th percentile' | sed -E 's/.*: *([0-9]+)ms.*/\1/')
+  pct() { printf '%s\n' "$g" | grep -m1 "^$1th percentile" | sed -E 's/.*: *([0-9]+)ms.*/\1/'; }
+  frames=$(printf '%s\n' "$g" | grep -m1 'Total frames rendered' | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+  pss=""; [ -n "${m:-}" ] && pss=$((m / 1024))
   mkdir -p perf
-  printf 'janky_pct=%s\np90_ms=%s\npss_mb=%s\n' "$jank" "$p90" "$((m / 1024))" > "perf/$label-$1-$ip.txt"
+  printf 'frames=%s\njanky_pct=%s\np90_ms=%s\np99_ms=%s\npss_mb=%s\n' "$frames" "$jank" "$(pct 90)" "$(pct 99)" "$pss" > "perf/$label-$1-$ip.txt"
 }
 awake; home; sleep 4; home; sleep 3
 

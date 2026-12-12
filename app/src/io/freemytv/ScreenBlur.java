@@ -20,6 +20,10 @@ final class ScreenBlur {
     }
 
     static void capture(Activity a, Handler on, Done done) {
+        if (Ui.lite) {   // [custom] Light: flat panels, so no copy of the screen at all (posted: callers expect it later)
+            on.post(() -> done.run(null));
+            return;
+        }
         final Bitmap small = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         try {
             PixelCopy.request(a.getWindow(), small, result -> {

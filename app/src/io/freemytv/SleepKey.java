@@ -12,6 +12,10 @@ import android.content.Intent;
 public class SleepKey extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         try {
+            if (Bedtime.ACTION.equals(intent.getAction())) {   // [custom] Bedtime's daily alarm
+                Bedtime.fire(context.getApplicationContext(), intent.getLongExtra("at", 0));
+                return;
+            }
             SleepTimer.next(context.getApplicationContext());
         } catch (RuntimeException e) {   // never a crash here: :home's watchdog counts it as the home screen's
             AppLog.w("Sleep timer button: " + e);

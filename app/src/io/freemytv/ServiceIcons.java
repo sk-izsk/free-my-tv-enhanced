@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * [custom] The streaming app's own icon (Netflix's red N, Prime Video's…), read from the TV once in the background and
@@ -26,8 +25,8 @@ final class ServiceIcons {
     private static final Map<String, Bitmap> CACHE = new ConcurrentHashMap<>();
     private static final Set<String> ASKED = ConcurrentHashMap.newKeySet();   // loading, loaded or failed: asked once
     private static final Map<String, Long> FAILED = new ConcurrentHashMap<>();   // a logo that couldn't be fetched (offline): asked again after a minute
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
-    private static final ExecutorService NET = Executors.newSingleThreadExecutor();   // TMDB's logos: a slow server never holds the app icons
+    private static final ExecutorService IO = Workers.single("service-icons");
+    private static final ExecutorService NET = Workers.single("service-logos");   // TMDB's logos: a slow server never holds the app icons
 
     /** The icon at `px` pixels, or null while it loads (`onLoaded` runs when it is in), or when the app has none. */
     static Bitmap get(Context c, String pkg, int px, Runnable onLoaded) {

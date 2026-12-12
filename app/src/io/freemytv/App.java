@@ -9,6 +9,7 @@ public class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
         Prefs.init(this);
+        Prefs.autoLight = HomeApps.lowRam(this);   // [custom] Performance mode: Auto
         Ui.lite = Prefs.performance();   // [custom] Performance mode
         Place.init(this);
         fireHome();

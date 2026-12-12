@@ -34,6 +34,8 @@ public class HomeActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CacheBudget.trimOnce(getCacheDir());   // [custom] the app's own cache stays under 40 MB
+        Bedtime.schedule(this);   // [custom] an alarm doesn't survive a restart
         // Fire TV: HomeActivity answers HOME too, but its manifest entry keeps resumeWhilePausing, which on Fire OS
         // leaves window focus on Amazon's paused launcher. Hand every launch to FireHomeActivity, the Fire TV home.
         if (HomeMode.AMAZON && !(this instanceof FireHomeActivity)) {
@@ -61,7 +63,7 @@ public class HomeActivity extends Activity {
         setContentView(home);
         getWindow().setBackgroundDrawable(null);
         if (wantsAllApps(getIntent())) home.showAllApps();
-        else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
+        else if (wantsInputs(getIntent())) home.showInputs();   // [custom] VIEW_INPUTS too
         // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
         if (HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000 && "live".equals(Prefs.powerOn())) {
             org.json.JSONObject s = HomeMode.state(this);
@@ -230,7 +232,7 @@ public class HomeActivity extends Activity {
             home.showAllApps();
             return;
         }
-        if (intent.getBooleanExtra(EXTRA_INPUTS, false)) {
+        if (wantsInputs(intent)) {   // [custom] VIEW_INPUTS too (InputsHome)
             home.showInputs();
             return;
         }
@@ -239,6 +241,12 @@ public class HomeActivity extends Activity {
         lastHome = twice ? 0 : now;
         if (twice) home.showRecents();
         else home.reset(true);
+    }
+
+    /** [custom] Our drawer's inputs: from the key service, or Hisense's Input key through InputsHome (HomeMode.inputsAnswer). */
+    private static boolean wantsInputs(Intent intent) {
+        return intent != null && (intent.getBooleanExtra(EXTRA_INPUTS, false)
+                || "com.android.tv.action.VIEW_INPUTS".equals(intent.getAction()));
     }
 
     /** When Home was last pressed, and how soon the second press counts (Settings > Home Settings). */
@@ -255,7 +263,13 @@ public class HomeActivity extends Activity {
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_COMPLETE) Recs.get(this).trim();
+        // [custom] From BACKGROUND (the home screen is off screen and in the cached list), not only COMPLETE: a 2 GB
+        // TV that swaps reached COMPLETE late or never. What's released is what isn't on the first screen when Home
+        // comes back (Recs keeps Explore's picks), so the return stays as fast.
+        if (level >= TRIM_MEMORY_BACKGROUND) {
+            Recs.get(this).trim();
+            if (home != null) home.trimHidden();
+        }
     }
 
     /** The key is one of Remote Buttons' rows on this TV. */

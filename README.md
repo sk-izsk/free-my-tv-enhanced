@@ -26,9 +26,11 @@ uninstalled, and one button brings the factory home screen back.
 - **Update dot**: a check every 4 hours (can be switched off), and an orange dot on Settings when something new is out
 - **Add to the shelf** by holding OK on any app, in All Apps or inside a folder.
 - **Folders** in All Apps, Apple TV style, and **Select several** to move many apps at once (ticked cards have a blue
-  ring), with **Back** returning to the folder you were in and **Uninstall** for apps you installed (always asks first)
-- **TV Status:** memory, storage, CPU, uptime and network, with Free memory, Clear caches, Restart home screen,
-  Reboot TV and a Performance mode switch. It opens over any app with **two quick presses of a remote button you
+  ring), **Move** to reorder the apps inside a folder, **Back** returning to the folder you were in and **Uninstall**
+  for apps you installed (always asks first)
+- **TV Status:** memory, storage, CPU, uptime and network, with Storage details (the apps with the most cache),
+  Apps using memory, Clear caches, Close background apps, Restart home screen, Reboot TV and a Performance mode switch; each says how it
+  really went. It opens over any app with **two quick presses of a remote button you
   choose**.
 - **Your taste:** suggestions from the genres and titles you like (*Love it* / *Not for me*)
 - **Badges on every card:** runtime or seasons, rating, the year (a show's span, like *2022–26*), the genre and the streaming app's own icon; a long *Because you loved …* title scrolls
@@ -38,7 +40,14 @@ uninstalled, and one button brings the factory home screen back.
 - **Remote buttons that fix themselves:** when the TV closes the app at standby, its remote button helper comes back by
   itself
 - **Your drawer, your way:** choose which shortcuts and top buttons show, and their order
-- **Performance mode** for slower TVs
+- **Performance mode** (Auto, Full or Light) for slower TVs, and **High contrast** for brighter grey text
+- **Undo** for shelf and folder changes, and **Search** in Home Settings
+- **Bedtime** (the TV turns off at a set time each day), **photos from your phone** by QR code, a **Guest Wi-Fi** QR
+  code in the drawer, and remote button codes in About
+- **Remote buttons in apps** On or Off: Off keeps held keys repeating at once in every app (the remote's app buttons
+  then work on the home screen only)
+- **App lock** (a PIN for the apps you choose, on this home screen) and **Usual app first** (Home lands on the app you
+  open most at this time of day)
 - **Everything in Free My TV 2.0:** Fire TV, Plex sign-in, My Photos, inputs on the shelf, Bluetooth audio, a small
   clock, burn-in protection, export and import settings; plus a **Folder animation** switch
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another

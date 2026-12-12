@@ -10,16 +10,31 @@ set -u
 if [ "${1:-}" = compare ]; then
   # [custom] Limits over run-to-run noise (after CleanYourTV's docs/workflows/perf-ab.md): janky +3 points (the bedroom TV moves that much between runs of one build), 90th
   # percentile +2 ms, PSS +2 MB, return to Home +10% and +10 ms, idle CPU +0.5 point.
+  # [custom] Every number the before file has must be in the after file, and both must be numbers: a missing or
+  # blank one (a capture that failed) fails the compare instead of passing as 0. p99 +6 ms, and frames must be > 0.
   b=${2:?before file}; a=${3:?after file}
-  awk -F= 'NR==FNR { before[$1] = $2; next }
-    { k = $1; x = before[k]; y = $2; bad = 0
-      if (k == "janky_pct" && y - x > 3) bad = 1
-      if (k == "p90_ms" && y - x > 2) bad = 1
-      if (k == "pss_mb" && y - x > 2) bad = 1
-      if (k == "home_return_ms" && y - x > 10 && y > x * 1.1) bad = 1
-      if (k == "idle_cpu_pct" && y - x > 0.5) bad = 1
-      printf "%-15s %8s -> %-8s %s\n", k, x, y, bad ? "WORSE" : "ok"; fail += bad }
-    END { exit fail > 0 }' "$b" "$a"
+  awk -F= 'function num(v) { return v ~ /^-?[0-9]+(\.[0-9]+)?$/ }
+    NR==FNR { before[$1] = $2; order[++n] = $1; next }
+    { after[$1] = $2; seen[$1] = 1 }
+    END {
+      for (i = 1; i <= n; i++) {
+        k = order[i]; x = before[k]; y = after[k]; bad = 0; why = ""
+        if (!num(x)) { bad = 1; why = "BAD BEFORE" }
+        else if (!(k in seen) || !num(y)) { bad = 1; why = "MISSING" }
+        else {
+          if (k == "frames" && y + 0 <= 0) bad = 1
+          if (k == "janky_pct" && y - x > 3) bad = 1
+          if (k == "p90_ms" && y - x > 2) bad = 1
+          if (k == "p99_ms" && y - x > 6) bad = 1
+          if (k == "pss_mb" && y - x > 2) bad = 1
+          if (k == "home_return_ms" && y - x > 10 && y > x * 1.1) bad = 1
+          if (k == "idle_cpu_pct" && y - x > 0.5) bad = 1
+          why = bad ? "WORSE" : "ok"
+        }
+        printf "%-15s %8s -> %-8s %s\n", k, x, y, why; fail += bad
+      }
+      if (n == 0) { print "empty before file"; fail = 1 }
+      exit fail > 0 }' "$b" "$a"
   exit $?
 fi
 ip=${1:?TV address}; label=${2:-run}
@@ -57,7 +72,7 @@ echo "== $label ($ip)"
 printf '%s\n' "$g" | grep -m1 -E 'Total frames rendered'
 printf '%s\n' "$g" | grep -m1 -E 'Janky frames:'
 printf '%s\n' "$g" | grep -m4 -E '^(50|90|95|99)th percentile'
-echo "home PSS: $((m / 1024)) MB"
+echo "home PSS: $((${m:-0} / 1024)) MB"
 
 # [custom] Back to Home from an app, three times: the median of what Android reports (am start -W TotalTime).
 times=""
@@ -65,9 +80,9 @@ for i in 1 2 3; do
   wake
   adb -s "$T" shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 3
   t=$(adb -s "$T" shell timeout 20 am start -W -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | awk '/TotalTime/ {print $2}')
-  times="$times ${t:-0}"; sleep 3
+  times="$times ${t:-NA}"; sleep 3   # [custom] a failed reading stays NA (the median of fewer, or the compare fails)
 done
-home=$(echo $times | tr ' ' '\n' | sort -n | sed -n 2p)
+home=$(echo $times | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -n | awk '{v[NR] = $1} END {if (NR) print v[int((NR + 1) / 2)]}')   # [custom]
 echo "back to Home: ${home} ms (median of$times)"
 wake
 # [custom] The home screen's CPU over 10 s while nothing moves (its process's ticks; 100 a second per core).
@@ -78,7 +93,13 @@ t0=$(tk); sleep 10; t1=$(tk)
 cpu=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 10 }')
 echo "idle CPU: ${cpu}%"
 mkdir -p perf
+# [custom] Frames and p50/p95/p99 too; the raw gfxinfo beside it. A value that couldn't be read is left blank, which
+# the compare refuses.
+pct() { printf '%s\n' "$g" | grep -m1 "^$1th percentile" | sed -E 's/.*: *([0-9]+)ms.*/\1/'; }
+frames=$(printf '%s\n' "$g" | grep -m1 'Total frames rendered' | sed -E 's/[^0-9]*([0-9]+).*/\1/')
 jank=$(printf '%s\n' "$g" | grep -m1 'Janky frames:' | sed -E 's/.*\(([0-9.]+)%\).*/\1/')
-p90=$(printf '%s\n' "$g" | grep -m1 '^90th percentile' | sed -E 's/.*: *([0-9]+)ms.*/\1/')
-printf 'janky_pct=%s\np90_ms=%s\npss_mb=%s\nhome_return_ms=%s\nidle_cpu_pct=%s\n' "$jank" "$p90" "$((m / 1024))" "$home" "$cpu" > "perf/$label-$ip.txt"
+pss=""; [ -n "${m:-}" ] && pss=$((m / 1024))
+printf 'frames=%s\njanky_pct=%s\np50_ms=%s\np90_ms=%s\np95_ms=%s\np99_ms=%s\npss_mb=%s\nhome_return_ms=%s\nidle_cpu_pct=%s\n' \
+  "$frames" "$jank" "$(pct 50)" "$(pct 90)" "$(pct 95)" "$(pct 99)" "$pss" "$home" "$cpu" > "perf/$label-$ip.txt"
+printf '%s\n' "$g" > "perf/$label-$ip.gfxinfo"
 echo "saved perf/$label-$ip.txt"

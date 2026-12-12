@@ -9,7 +9,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * [custom] The badges of the Continue Watching row (length, rating, year), the same as the picks'. The TV's watch data
@@ -21,7 +20,7 @@ final class WatchInfo {
 
     private static final String[] NONE = new String[3];   // looked up this run and not found: not asked again until a restart
     private static final Map<String, String[]> CACHE = new ConcurrentHashMap<>();
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO = Workers.single("watch-info");
     private static final String SEP = "\u0001";
 
     private static String key(WatchNext.Item it) {
@@ -56,6 +55,9 @@ final class WatchInfo {
         final SharedPreferences sp = c.getApplicationContext().getSharedPreferences("watchinfo", Context.MODE_PRIVATE);
         IO.execute(() -> {
             boolean fresh = false;
+            // Titles leave Continue Watching but stayed saved for good, old key versions too: past 300, start over.
+            // shortcut: drops every title at once (each is one TMDB lookup again), keep an order if lookups matter.
+            if (sp.getAll().size() > 300) sp.edit().clear().apply();
             for (WatchNext.Item it : todo) {
                 String k = key(it);
                 if (CACHE.containsKey(k)) continue;

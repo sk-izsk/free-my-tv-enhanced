@@ -525,6 +525,13 @@ final class Prefs {
         return out;
     }
 
+    /** [custom] Undo: the shelf as shelf() read it, joined (null: never edited, the built-in list). */
+    static void restoreShelf(String joined) {
+        if (joined == null) sp().edit().remove("shelf").apply();
+        else put("shelf", joined);
+        version++;
+    }
+
     static void setShelf(List<String> packages) {
         StringBuilder sb = new StringBuilder();
         for (String p : packages) sb.append(sb.length() == 0 ? "" : ",").append(p);
@@ -537,6 +544,29 @@ final class Prefs {
 
     /** [custom] Folder animation (Home Settings): ours (blur, the panel grows, apps fly in), or off: they just switch. */
     static boolean folderAnimation() { return sp().getBoolean("folderAnimation", true); }
+
+    /** [custom] Bedtime (Sleep Timer > Bedtime): minutes of the day, or -1 when off. */
+    static int bedtime() { return sp().getInt("bedtime", -1); }
+
+    static void setBedtime(int minutes) { put("bedtime", minutes); }
+
+    /** [custom] High contrast: the home screen's grey text drawn brighter, for bright backdrops and weak eyes. */
+    static boolean highContrast() { return sp().getBoolean("contrast", false); }
+
+    /** [custom] Usual app first (UsualApp): Home focuses the shelf app opened most at this time of day. */
+    static boolean usualFirst() { return sp().getBoolean("usualFirst", false); }
+
+    static void setUsualFirst(boolean on) { put("usualFirst", on); }
+
+    static void setHighContrast(boolean on) { put("contrast", on); }
+
+    /** [custom] How many more times All Apps says "Hold OK on an app for more" (3, then 0 after the first hold). */
+    static int holdHintsLeft() { return sp().getInt("holdHints", 3); }
+
+    static void setHoldHintsLeft(int n) { sp().edit().putInt("holdHints", Math.max(0, n)).apply(); }   // quietly: no rebuild
+
+    /** [custom] Folder animation, unless Performance mode is Light. */
+    static boolean folderMoves() { return folderAnimation() && !Ui.lite; }
     static void setFolderAnimation(boolean on) { put("folderAnimation", on); }
 
     // MARK: - Sleep timer
@@ -750,11 +780,16 @@ final class Prefs {
                 statusKey = 0;   // [custom]
                 java.util.Arrays.fill(keyApps, null);
                 keysAllOff = false;
+                remoteOff = false;   // [custom]
                 if (stamp != 0) {
                     statusKey = 0;
                     try (BufferedReader r = new BufferedReader(new FileReader(f))) {
                         String line;
                         while ((line = r.readLine()) != null) {
+                            if (line.equals(OFF_LINE)) {   // [custom] Remote buttons: Off
+                                remoteOff = true;
+                                continue;
+                            }
                             if (line.startsWith(STATUS_PREFIX)) {   // [custom] TV Status's button
                                 try {
                                     statusKey = Integer.parseInt(line.substring(STATUS_PREFIX.length()).trim());
@@ -782,7 +817,7 @@ final class Prefs {
     static void setKeyApp(int keyCode, String pkg) {
         StringBuilder sb = new StringBuilder();
         for (int key : KEYS) sb.append(key).append('=').append(key == keyCode ? pkg : keyApp(key)).append('\n');
-        if (statusKey() != 0) sb.append(STATUS_PREFIX).append(statusKey()).append('\n');   // [custom]
+        sb.append(tail(statusKey(), remoteOff()));   // [custom]
         if (writeKeys(sb.toString())) version++;
     }
 
@@ -790,6 +825,30 @@ final class Prefs {
     // Status over whatever is on screen (RemoteKeys). In the keys file, since the key service (:keys) reads it.
     private static final String STATUS_PREFIX = "status=";
     private static int statusKey;
+
+    // [custom] Remote buttons: Off (Settings > Remote Buttons): the key service stays off, so the system never waits on
+    // it for a key (a held key repeats as on the stock home screen); the buttons then work on our home screen only.
+    private static final String OFF_LINE = "off=1";
+    private static boolean remoteOff;
+
+    static boolean remoteOff() {
+        synchronized (keyApps) {
+            keyApp(0);   // reads the file again if it changed
+            return remoteOff;
+        }
+    }
+
+    static void setRemoteOff(boolean off) {
+        StringBuilder sb = new StringBuilder();
+        for (int key : KEYS) sb.append(key).append('=').append(keyApp(key)).append('\n');
+        sb.append(tail(statusKey(), off));
+        if (writeKeys(sb.toString())) version++;
+    }
+
+    /** What the keys file holds besides Remote Buttons' choices. */
+    private static String tail(int status, boolean off) {
+        return (status != 0 ? STATUS_PREFIX + status + "\n" : "") + (off ? OFF_LINE + "\n" : "");
+    }
 
     /** The remote button (one of KEYS) whose double press opens TV Status; 0 for none. */
     static int statusKey() {
@@ -802,7 +861,7 @@ final class Prefs {
     static void setStatusKey(int keyCode) {
         StringBuilder sb = new StringBuilder();
         for (int key : KEYS) sb.append(key).append('=').append(keyApp(key)).append('\n');
-        if (keyCode != 0) sb.append(STATUS_PREFIX).append(keyCode).append('\n');
+        sb.append(tail(keyCode, remoteOff()));
         if (writeKeys(sb.toString())) version++;
     }
 
@@ -943,12 +1002,33 @@ final class Prefs {
 
     static void setGenreRows(List<String> names) { put("genreRows", String.join(",", names)); }
 
-    /** [custom] Performance mode: no glass, no blurred shadows, no sheen (Ui.lite; the home screen restarts with it). */
+    /**
+     * [custom] Performance mode, resolved: Light means no glass, no blurred shadows, no sheen, no folder animation and
+     * no genre row prefetch (Ui.lite; the home screen restarts with it).
+     */
     static boolean performance() {
-        return sp().getBoolean("performance", false);
+        String m = performanceMode();
+        return m.equals("light") || m.equals("auto") && autoLight;
     }
 
-    static void setPerformance(boolean on) { put("performance", on); }
+    /** [custom] Set at every process start (App): Android marks this TV low on memory (ro.config.low_ram). */
+    static volatile boolean autoLight;
+
+    /** [custom] "auto" (Light only where Android marks the TV low on memory), "full" or "light". */
+    static String performanceMode() {
+        String m = sp().getString("perfMode", null);
+        if ("auto".equals(m) || "full".equals(m) || "light".equals(m)) return m;
+        return sp().getBoolean("performance", false) ? "light" : "auto";   // 1.4 and older: an on/off switch
+    }
+
+    /** [custom] The next of Auto, Full and Light (dir 1) or the one before (-1). */
+    static void stepPerformanceMode(int dir) {
+        String[] all = {"auto", "full", "light"};
+        int i = java.util.Arrays.asList(all).indexOf(performanceMode());
+        String next = all[(i + (dir < 0 ? 2 : 1)) % 3];
+        put("perfMode", next);
+        put("performance", next.equals("light"));   // what a backup file from 1.4 and older carries
+    }
 
     /** [custom] Folders (Folders), as JSON. */
     static String foldersJson() {
@@ -977,7 +1057,7 @@ final class Prefs {
     static boolean setKeyApps(String[] apps) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < KEYS.length; i++) sb.append(KEYS[i]).append('=').append(apps[i]).append('\n');
-        if (statusKey() != 0) sb.append(STATUS_PREFIX).append(statusKey()).append('\n');   // [custom] TV Status's button stays
+        sb.append(tail(statusKey(), remoteOff()));   // [custom] TV Status's button and Off stay
         boolean saved = writeKeys(sb.toString());
         if (saved) version++;
         return saved;
@@ -986,7 +1066,8 @@ final class Prefs {
     /** Remote Buttons back to its defaults (Backup: the file it restores had none saved). */
     static void clearKeys() {
         int status = statusKey();   // [custom] TV Status's button isn't one of Remote Buttons' choices: it stays
+        boolean off = remoteOff();   // [custom] and Off
         if (keysFile().delete()) version++;
-        if (status != 0) setStatusKey(status);
+        if (status != 0 || off) setStatusKey(status);
     }
 }

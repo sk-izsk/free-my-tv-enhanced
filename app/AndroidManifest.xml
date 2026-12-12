@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.freemytv"
-    android:versionCode="116"
-    android:versionName="1.3.2">
+    android:versionCode="121"
+    android:versionName="1.7.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -207,6 +207,19 @@
              Amazon's paused launcher on Fire OS). It is exported and answers HOME so a launcher helper can start it by
              name; RemoteKeyService also brings it back to the front on every Home press. Disabled by default and
              enabled in App.onCreate only on Fire OS: elsewhere it would be a second HOME activity (#467). -->
+        <!-- [custom] Hisense's Input key asks for VIEW_INPUTS, which only its stock home screen answers (#494): in Free My
+             TV mode HomeMode.inputsAnswer turns this on there, so the key needs no key service. Off everywhere else, and
+             Original and the watchdog turn it off again (else two panels would answer). -->
+        <activity-alias
+            android:name=".InputsHome"
+            android:targetActivity=".HomeActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.tv.action.VIEW_INPUTS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".FireHomeActivity"
             android:process=":home"
@@ -242,6 +255,18 @@
 
         <!-- The quick settings panel the remote's Settings button opens in Free My TV mode (RemoteKeys), over what's
              playing: a window on the left of the screen, not the whole screen. -->
+        <!-- [custom] Guest Wi-Fi (ENHANCED.md): the saved network's QR code -->
+        <activity
+            android:name=".GuestWifiActivity"
+            android:process=":home"
+            android:exported="false"
+            android:label="Free My TV"
+            android:taskAffinity="io.freemytv.settings"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
+            android:theme="@style/FreeMyTV.Home" />
+
         <!-- [custom] TV Status (ENHANCED.md): a panel over the home screen -->
         <activity
             android:name=".TvStatusActivity"

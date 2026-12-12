@@ -27,7 +27,19 @@ public class RemoteKeyService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
-        if (!HomeMode.AMAZON) return;
+        if (!HomeMode.AMAZON) {
+            // [custom] Window changes are for Fire TV only: elsewhere every app's window change woke this process for nothing.
+            try {
+                AccessibilityServiceInfo info = getServiceInfo();
+                if (info != null && info.eventTypes != 0) {
+                    info.eventTypes = 0;
+                    setServiceInfo(info);
+                }
+            } catch (RuntimeException e) {
+                AppLog.w("key service events: " + e);
+            }
+            return;
+        }
         // No remote button is ours on Fire TV, so the key filter goes: the system never waits for this service on a key
         // there, and no volume key is filtered (on TCL's Android 11 a filter alone made one press move two steps, #325).
         if (!RemoteKeys.supported()) {

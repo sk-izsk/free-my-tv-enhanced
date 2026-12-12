@@ -27,7 +27,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * The screensaver, in the same style as the home screen:
@@ -116,7 +115,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF barRect = new RectF();
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private ExecutorService worker = Executors.newSingleThreadExecutor();
+    private ExecutorService worker = Workers.single("dream-worker");   // [custom] background priority
     private final Recording content = Recording.create("clock");     // without photos: the clock over the aurora
     private final Recording chrome = Recording.create("corner");     // date, weather, prices and the clock's shadow
     private final float timeOffset = (float) (Math.random() * 300);
@@ -184,7 +183,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     void start() {
         if (running) return;
         running = true;
-        if (worker.isShutdown()) worker = Executors.newSingleThreadExecutor();
+        if (worker.isShutdown()) worker = Workers.single("dream-worker");   // [custom] background priority
         startedAt = clock();
         lastFrame = 0;
         failed.clear();

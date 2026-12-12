@@ -113,6 +113,7 @@ public class SettingsActivity extends Activity {
         super.onResume();
         if (view == null) return;
         view.resume();
+        view.guestValue = null;   // [custom] read again: apps may have been locked in All Apps meanwhile
         HomeApps.whenCvteArrives(cvteArrived);
         // From ADB: am start -n io.freemytv/.SettingsActivity --ez screensaver true (straight to the preview).
         if (preview == null && getIntent().getBooleanExtra("screensaver", false)) {
@@ -855,7 +856,9 @@ public class SettingsActivity extends Activity {
             c.drawText("By iZsk", cx, 356 * k, subtitle);
             c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 392 * k, subtitle);
             c.drawText(versionName(getContext()), cx, 428 * k, version);
-            float y = drawComparison(c, 490 * k);
+            c.drawText(learned == null ? Ui.tr("Press a button on the remote to see its code.")   // [custom] button learning
+                    : Ui.trf("Last button: {key}", "key", learned), cx, 470 * k, version);
+            float y = drawComparison(c, 520 * k);   // [custom] was 490
             y = drawRecs(c, y + 26 * k);
             drawNotices(c, y + 40 * k);
             c.restore();
@@ -876,11 +879,16 @@ public class SettingsActivity extends Activity {
                 int at = GROUP_MARK - r;
                 return at >= 0 && at < g.length ? g[at] : "settings";
             }
-            if (r >= COIN_ROWS && r < fontRow()) return "bitcoin";
+            if (r >= COIN_ROWS && r < contrastRow()) return "bitcoin";   // [custom] contrastRow
+            if (r == contrastRow()) return "lightbulb";   // [custom]
+            if (r == guestRow()) return "wifi";   // [custom]
+            if (r == usualRow()) return "home";   // [custom]
+            if (r == lockRow()) return "toggle";   // [custom]
             if (r == HOME_ROW) return "lightbulb";
             if (r == fontRow()) return "settings";
             if (r == shortcutsRow()) return "smart_button";
             if (r == statusKeyRow()) return "tv_settings";
+            if (r == remoteRow()) return "smart_button";   // [custom]
             if (r == smallClockRow()) return "clear_night";
             if (r == exportRow() || r == importRow()) return "usb";
             if (r == keyRow() || r == watchmodeRow()) return "toggle";
@@ -1279,8 +1287,23 @@ public class SettingsActivity extends Activity {
             spoken.focusMoved();
         }
 
+        /** [custom] About: the last button that reached this window, as RemoteKeys would need it (code, scan code, remote). */
+        private String learned;
+
+        private void learn(KeyEvent e) {
+            int code = e.getKeyCode();
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                    || (code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT)) return;
+            android.view.InputDevice d = e.getDevice();
+            learned = KeyEvent.keyCodeToString(code) + " · " + code + " · scan " + e.getScanCode()
+                    + (d == null ? "" : String.format(java.util.Locale.ROOT, " · %04x:%04x", d.getVendorId(), d.getProductId()));
+            announceForAccessibility(learned);
+            invalidate();
+        }
+
         boolean onKey(KeyEvent e) {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+            if (screen == ABOUT && down && e.getRepeatCount() == 0) learn(e);   // [custom] then the key goes on as before
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
                     if (screen == ABOUT) {
@@ -1473,9 +1496,14 @@ public class SettingsActivity extends Activity {
             l.add("Ethereum");
             l.add("Solana");
             if (dollar()) l.add(Ui.tr("Dollar"));
+            l.add(Ui.tr("High contrast"));      // [custom] contrastRow()
+            l.add(Ui.tr("Guest Wi-Fi"));        // [custom] guestRow()
+            l.add(Ui.tr("Usual app first"));    // [custom] usualRow()
+            l.add(Ui.tr("App lock"));           // [custom] lockRow()
             l.add(Ui.tr("Font"));               // [custom] fontRow()
             l.add(Ui.tr("Shortcuts"));          // [custom] shortcutsRow()
             l.add(Ui.tr("TV Status button"));   // [custom] statusKeyRow()
+            l.add(Ui.tr("Remote buttons in apps"));   // [custom] remoteRow()
             l.add(Ui.tr("Small clock"));
             l.add(Ui.tr("Export settings"));
             l.add(Ui.tr("Import settings"));
@@ -1517,10 +1545,14 @@ public class SettingsActivity extends Activity {
         // The rows keep their numbers: `gRows` says which row each line of the page is (a group page: its rows; the top
         // page: GROUP_MARK - g for group g, then Updates), `curRow()` the row under the focus.
         private static final int GROUP_MARK = -100, GROUPS = 8;
+        /** [custom] Search: its line on the top page (after the groups) and its page of matches, numbered as a group. */
+        private static final int SEARCH = GROUPS, SEARCH_MARK = GROUP_MARK - SEARCH;
+        private int[] searchRows = new int[0];
         private int group = -1;
         private int[] gRows = new int[0];
 
         private String groupName(int g) {
+            if (g == SEARCH) return Ui.tr("Search");   // [custom]
             switch (g) {
                 case 0: return Ui.tr("Look & feel");
                 case 1: return Ui.tr("Home screen");
@@ -1534,28 +1566,30 @@ public class SettingsActivity extends Activity {
         }
 
         private int[] buildRows(int g) {
+            if (g == SEARCH) return searchRows;   // [custom]
             java.util.ArrayList<Integer> r = new java.util.ArrayList<>();
             switch (g) {
                 case 0:
                     r.add(2);
                     if (schedule()) { r.add(DARK_FROM_ROW); r.add(DARK_UNTIL_ROW); }
                     r.add(BLUR_ROW); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(smallClockRow()); r.add(1); r.add(SOUNDS_ROW);
-                    r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW);
+                    r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     break;
-                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
+                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow()); r.add(usualRow()); r.add(lockRow());   // [custom] r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
                 case 2: r.add(PHOTOS_ROW); r.add(SAVER_ROW); break;
                 case 3: r.add(PICKS_ROW); r.add(WATCH_ROW); break;
                 case 4:
                     r.add(WEATHER_ROW); r.add(CITY_ROW); r.add(FORECAST_ROW);
                     r.add(QUOTES_ROW);
-                    for (int i = COIN_ROWS; i < fontRow(); i++) r.add(i);
+                    for (int i = COIN_ROWS; i < contrastRow(); i++) r.add(i);   // [custom] contrastRow
                     if (HOME_ROW >= 0) r.add(HOME_ROW);
                     break;
-                case 5: r.add(statusKeyRow()); r.add(LIVE_BUTTON_ROW); r.add(POWER_ON_ROW); break;
+                case 5: r.add(statusKeyRow()); r.add(remoteRow()); r.add(LIVE_BUTTON_ROW); r.add(POWER_ON_ROW); break;
                 case 6: r.add(keyRow()); r.add(watchmodeRow()); break;
                 case 7: r.add(exportRow()); r.add(importRow()); break;
                 default:
                     for (int i = 0; i < GROUPS; i++) r.add(GROUP_MARK - i);
+                    r.add(SEARCH_MARK);   // [custom]
                     r.add(updatesRow());
                     r.add(autoRow());   // [custom]
             }
@@ -1567,6 +1601,135 @@ public class SettingsActivity extends Activity {
         private void setGroup(int g) {
             group = g;
             gRows = buildRows(g);
+        }
+
+        /** [custom] Guest Wi-Fi's and App lock's values come from files: read when Settings opens and after a change. */
+        private String guestValue, lockValue;
+
+        private void readFileRows() {
+            String[] guest = GuestWifiActivity.saved(getContext());   // the name only, never the password
+            guestValue = guest == null ? Ui.tr("Off") : guest[0];
+            lockValue = !AppLock.on(getContext()) ? Ui.tr("Off")
+                    : Ui.plural("plural|one:{n} app locked|other:{n} apps locked", AppLock.count(getContext()));
+        }
+
+        /** [custom] App lock: a new PIN, or (with the PIN) change it or turn the lock off. */
+        private void lockOk() {
+            if (!AppLock.on(getContext())) {
+                askNewPin();
+                return;
+            }
+            AppLock.ask(activity, Ui.tr("App lock"), () -> new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("App lock"))
+                    .setItems(new String[] {Ui.tr("Change PIN"), Ui.tr("Turn off")}, (d, which) -> {
+                        if (which == 0) {
+                            askNewPin();
+                        } else {
+                            AppLock.turnOff(getContext());
+                            lockChanged(Ui.tr("App lock is off."));
+                        }
+                    })
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .show());
+        }
+
+        private void askNewPin() {
+            android.widget.EditText field = new android.widget.EditText(activity);
+            field.setSingleLine();
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+            field.setHint(Ui.tr("A PIN has 4 to 8 digits."));
+            new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("New PIN"))
+                    .setView(field)
+                    .setPositiveButton(Ui.tr("OK"), (d, w) -> {
+                        String why = AppLock.setPin(getContext(), field.getText().toString());
+                        lockChanged(why != null ? why : Ui.tr("PIN saved. In All Apps, hold OK on an app and pick Lock."));
+                    })
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .show();
+        }
+
+        private void lockChanged(String say) {
+            Toast.makeText(getContext(), say, Toast.LENGTH_LONG).show();
+            readFileRows();
+            invalidate();
+            spoken.focusMoved();
+        }
+
+        /** [custom] Guest Wi-Fi: the name and the password, typed with the TV's keyboard; an empty name forgets it. */
+        private void askGuestWifi() {
+            String[] now = GuestWifiActivity.saved(getContext());
+            android.widget.LinearLayout box = new android.widget.LinearLayout(activity);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            android.widget.EditText name = new android.widget.EditText(activity), pass = new android.widget.EditText(activity);
+            name.setSingleLine();
+            name.setHint(Ui.tr("Network name"));
+            pass.setSingleLine();
+            pass.setHint(Ui.tr("Password (empty: an open network)"));
+            pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+            if (now != null) {
+                name.setText(now[0]);
+                pass.setText(now[1]);
+            }
+            box.addView(name);
+            box.addView(pass);
+            AlertDialog.Builder b = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("Guest Wi-Fi"))
+                    .setView(box)
+                    .setPositiveButton(Ui.tr("OK"), (d, w) -> guestSaved(GuestWifiActivity.save(getContext(),
+                            name.getText().toString().trim(), pass.getText().toString())))
+                    .setNegativeButton(Ui.tr("Cancel"), null);
+            if (now != null) b.setNeutralButton(Ui.tr("Remove"), (d, w) -> guestSaved(GuestWifiActivity.save(getContext(), null, "")));
+            b.show();
+        }
+
+        private void guestSaved(String why) {
+            if (why != null) Toast.makeText(getContext(), why, Toast.LENGTH_LONG).show();
+            readFileRows();
+            Prefs.changed();   // the drawer builds its shortcuts again
+            invalidate();
+            spoken.focusMoved();
+        }
+
+        /** [custom] Search: a word typed with the TV's keyboard; the rows whose name has it make a page. */
+        private void askSearch() {
+            android.widget.EditText field = new android.widget.EditText(activity);
+            field.setSingleLine();
+            field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("Search"))
+                    .setView(field)
+                    .setPositiveButton(Ui.tr("Search"), (d, which) -> search(field.getText().toString()))
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .create();
+            field.setOnEditorActionListener((v, action, e) -> {
+                dialog.dismiss();
+                search(field.getText().toString());
+                return true;
+            });
+            dialog.show();
+        }
+
+        private void search(String query) {
+            String q = query.trim().toLowerCase(Ui.locale());
+            if (q.isEmpty()) return;
+            String[] labels = allLabels();
+            java.util.ArrayList<Integer> found = new java.util.ArrayList<>();
+            for (int r = 0; r < labels.length; r++) {
+                boolean shown = groupOf(r) >= 0 || r == updatesRow() || r == autoRow();   // not a row this TV hides
+                if (shown && labels[r].toLowerCase(Ui.locale()).contains(q)) found.add(r);
+            }
+            if (found.isEmpty()) {
+                Toast.makeText(getContext(), Ui.trf("No setting matches {word}.", "word", query.trim()), Toast.LENGTH_LONG).show();
+                return;
+            }
+            searchRows = new int[found.size()];
+            for (int i = 0; i < searchRows.length; i++) searchRows[i] = found.get(i);
+            setGroup(SEARCH);
+            pickScroll = 0;
+            focus = 0;
+            invalidate();
+            spoken.focusMoved();
         }
 
         /** The group a row belongs to (-1: the top page, for Updates). */
@@ -1603,7 +1766,27 @@ public class SettingsActivity extends Activity {
         }
 
         private int fontRow() {
-            return keyRow() - 6;
+            return keyRow() - 7;
+        }
+
+        /** [custom] High contrast: the first of our rows after the coins (the coins end before it). */
+        private int contrastRow() {
+            return keyRow() - 11;
+        }
+
+        /** [custom] Guest Wi-Fi: the network the drawer's Guest Wi-Fi tile shows as a QR code. */
+        private int guestRow() {
+            return keyRow() - 10;
+        }
+
+        /** [custom] Usual app first (UsualApp). */
+        private int usualRow() {
+            return keyRow() - 9;
+        }
+
+        /** [custom] App lock (AppLock): its PIN; the apps are locked in All Apps. */
+        private int lockRow() {
+            return keyRow() - 8;
         }
 
         private static final String[] FONTS = {"inter", "comic", "mono"};
@@ -1617,11 +1800,16 @@ public class SettingsActivity extends Activity {
         }
 
         private int shortcutsRow() {
-            return keyRow() - 5;
+            return keyRow() - 6;
+        }
+
+        /** [custom] Remote buttons in other apps: Off keeps the key service off (Prefs.remoteOff). */
+        private int remoteRow() {
+            return keyRow() - 4;
         }
 
         private int statusKeyRow() {
-            return keyRow() - 4;
+            return keyRow() - 5;
         }
 
         /** TV Status's button: Off, then each remote button this TV has (not on Xiaomi, whose presses come in bursts). */
@@ -1647,6 +1835,14 @@ public class SettingsActivity extends Activity {
         }
 
         /** A key's row: "Not set", or the key's last 4 characters (all that's ever shown of it). */
+        /** [custom] Performance mode's value: Auto says what it picked on this TV. */
+        static String performanceValue() {
+            String m = Prefs.performanceMode();
+            if (m.equals("full")) return Ui.tr("performance|Full");
+            if (m.equals("light")) return Ui.tr("performance|Light");
+            return Ui.trf("Auto ({mode})", "mode", Prefs.performance() ? Ui.tr("performance|Light") : Ui.tr("performance|Full"));
+        }
+
         private static String keyValue(String key) {
             return key.length() < 4 ? Ui.tr("Not set") : "•••• " + key.substring(key.length() - 4);
         }
@@ -1665,7 +1861,7 @@ public class SettingsActivity extends Activity {
                     : new String[] {String.valueOf(Prefs.cards()), from, animation};
             return withCustom(base, Prefs.cardHighlight() ? Ui.tr("Highlight") : Ui.tr("Grow"),   // [custom]
                     onOff(Prefs.titleClock()), openWithValue(), onOff(Prefs.cwRow()),
-                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), onOff(Prefs.performance()));
+                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), performanceValue());
         }
 
         // [custom] The owner's rows at the end of the Picks screen (ENHANCED.md): Card focus, Time and weather, Open
@@ -1821,14 +2017,20 @@ public class SettingsActivity extends Activity {
             if (HOME_ROW >= 0) v[HOME_ROW] = onOff(HomeAssistant.on(getContext()));
             v[QUOTES_ROW] = onOff(Prefs.quotes());
             // No quotes widget, nowhere to show prices: the coins read as off (and stay locked) until it is back on.
-            for (int i = COIN_ROWS; i < fontRow(); i++) {   // [custom] up to our rows
+            for (int i = COIN_ROWS; i < contrastRow(); i++) {   // [custom] up to our rows
                 int k = i - COIN_ROWS;
                 v[i] = !Prefs.quotes() || !Prefs.coin(k) ? Ui.tr("Off")
                         : HomeData.unitUsd(k) ? Ui.tr("On, in dollars") : Ui.tr("On");
             }
+            v[contrastRow()] = onOff(Prefs.highContrast());   // [custom]
+            if (guestValue == null) readFileRows();   // [custom] read once, not at every frame drawn
+            v[guestRow()] = guestValue;
+            v[usualRow()] = onOff(Prefs.usualFirst());   // [custom]
+            v[lockRow()] = lockValue;
             v[fontRow()] = fontValue();   // [custom] by row, not by distance from the end: a new row can't shift them
             v[shortcutsRow()] = shortcutsValue();   // [custom]
             v[statusKeyRow()] = statusKeyValue();   // [custom]
+            v[remoteRow()] = onOff(!Prefs.remoteOff());   // [custom]
             v[smallClockRow()] = onOff(Prefs.cornerClock());
             v[exportRow()] = "›";
             v[importRow()] = "›";
@@ -1879,7 +2081,8 @@ public class SettingsActivity extends Activity {
                             : row == BLUETOOTH_ROW ? Capabilities.NEED_BLUETOOTH
                             : row == POWER_ON_ROW ? Capabilities.NEED_LIVE_BUTTON
                             : row == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
-                            : row == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
+                            : row == SAVER_ROW ? Capabilities.NEED_SCREENSAVER
+                            : row == remoteRow() || row == statusKeyRow() ? Capabilities.NEED_REMOTE_BUTTONS : null;   // [custom]
                 case POWER: {
                     int id = powerRows()[i];
                     return id == P_WHERE ? Capabilities.NEED_OVERLAY : null;
@@ -1915,7 +2118,7 @@ public class SettingsActivity extends Activity {
                 whyDollar = d;
                 for (int r = 0; r < n; r++) {
                     String need = need(r);
-                    whyRows[r] = screen == HOME_SETTINGS && rowOf(pickScroll + r) >= COIN_ROWS && rowOf(pickScroll + r) < fontRow() && !Prefs.quotes()
+                    whyRows[r] = screen == HOME_SETTINGS && rowOf(pickScroll + r) >= COIN_ROWS && rowOf(pickScroll + r) < contrastRow() && !Prefs.quotes()
                             ? Ui.tr("Turn on the Quotes widget to pick its coins.")
                             : need == null ? null : Capabilities.missing(getContext(), need);
                 }
@@ -1997,10 +2200,20 @@ public class SettingsActivity extends Activity {
          * Sleep Timer's rows, by what they set: the timer, whether it shows on screen and (where it shows over other
          * apps) where. Values are picked from lists (OK), as on the TV's own settings; ← → step them.
          */
-        private static final int P_SLEEP = 0, P_SHOW = 1, P_WHERE = 2;
+        private static final int P_SLEEP = 0, P_SHOW = 1, P_WHERE = 2, P_BEDTIME = 3;   // [custom] P_BEDTIME
 
         private int[] powerRows() {
-            return Prefs.sleepShown() ? new int[] {P_SLEEP, P_SHOW, P_WHERE} : new int[] {P_SLEEP, P_SHOW};
+            return Prefs.sleepShown() ? new int[] {P_SLEEP, P_BEDTIME, P_SHOW, P_WHERE} : new int[] {P_SLEEP, P_BEDTIME, P_SHOW};
+        }
+
+        /** [custom] Bedtime's value: Off, or the time in the TV's own clock format. */
+        private String bedtimeValue() {
+            int m = Prefs.bedtime();
+            if (m < 0) return Ui.tr("Off");
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.set(java.util.Calendar.HOUR_OF_DAY, m / 60);
+            cal.set(java.util.Calendar.MINUTE, m % 60);
+            return android.text.format.DateFormat.getTimeFormat(getContext()).format(cal.getTime());
         }
 
         private int powerRow() {
@@ -2021,6 +2234,7 @@ public class SettingsActivity extends Activity {
                 switch (rows[i]) {
                     case P_SLEEP: out[i] = Ui.tr("Sleep Timer"); break;
                     case P_SHOW: out[i] = Ui.tr("Show Time Left"); break;
+                    case P_BEDTIME: out[i] = Ui.tr("Bedtime"); break;   // [custom]
                     default: out[i] = Ui.tr("Position");
                 }
             }
@@ -2034,6 +2248,7 @@ public class SettingsActivity extends Activity {
                 switch (rows[i]) {
                     case P_SLEEP: out[i] = sleepLeft == 0 ? Ui.tr("Off") : Ui.trf("{time} left", "time", SleepTimer.duration(sleepLeft)); break;
                     case P_SHOW: out[i] = onOff(Prefs.sleepShown()); break;
+                    case P_BEDTIME: out[i] = bedtimeValue(); break;   // [custom]
                     default: out[i] = SleepOverlay.placeName(Prefs.sleepPlace());
                 }
             }
@@ -2214,8 +2429,8 @@ public class SettingsActivity extends Activity {
                     Prefs.setCardHighlight(!Prefs.cardHighlight());
                 } else if (focus == cardFocusRow() + 1) {        // [custom]
                     Prefs.setTitleClock(!Prefs.titleClock());
-                } else if (focus == cardFocusRow() + 7) {        // [custom] Performance mode
-                    Prefs.setPerformance(!Prefs.performance());
+                } else if (focus == cardFocusRow() + 7) {        // [custom] Performance mode: Auto, Full, Light
+                    Prefs.stepPerformanceMode(dir);
                 } else if (focus == cardFocusRow() + 4) {        // [custom] Suggestions
                     Prefs.setPicksSource(Taste.on() ? "trending" : "taste");
                 } else if (focus == cardFocusRow() + 3) {        // [custom] the row needs the same permission as the top
@@ -2229,6 +2444,9 @@ public class SettingsActivity extends Activity {
                 if (row == P_SLEEP) {
                     SleepTimer.step(getContext(), dir);
                     sleepLeft = SleepTimer.minutesLeft(getContext());
+                } else if (row == P_BEDTIME) {   // [custom]
+                    Prefs.setBedtime(Bedtime.step(Prefs.bedtime(), dir));
+                    Bedtime.schedule(getContext());
                 } else if (row == P_SHOW) {
                     Prefs.setSleepShown(!Prefs.sleepShown());
                     SleepOverlay.update(getContext());
@@ -2253,6 +2471,18 @@ public class SettingsActivity extends Activity {
             }
             int row = curRow();
             if (row < 0) return;   // a group line on the top page: OK opens it
+            if (row == usualRow()) {   // [custom] Usual app first: off forgets what it learned
+                boolean on = !Prefs.usualFirst();
+                Prefs.setUsualFirst(on);
+                if (!on) UsualApp.forget(getContext());
+                spoken.focusMoved();
+                return;
+            }
+            if (row == contrastRow()) {   // [custom] High contrast
+                Prefs.setHighContrast(!Prefs.highContrast());
+                spoken.focusMoved();
+                return;
+            }
             if (row == smallClockRow()) {
                 Prefs.setCornerClock(!Prefs.cornerClock());
                 spoken.focusMoved();   // TalkBack reads the row's new value
@@ -2358,6 +2588,11 @@ public class SettingsActivity extends Activity {
                         int at = java.util.Arrays.asList(FONTS).indexOf(Prefs.font());
                         Prefs.setFont(FONTS[(at + dir + FONTS.length) % FONTS.length]);
                         onSizeChanged(w, h, w, h);   // [custom] at once, as the list
+                        return;
+                    }
+                    if (row == remoteRow()) {   // [custom] Remote buttons in apps
+                        Prefs.setRemoteOff(!Prefs.remoteOff());
+                        HomeMode.ensureRemoteService(getContext(), 0);
                         return;
                     }
                     if (row == statusKeyRow()) {   // [custom] Off, then each remote button
@@ -2541,7 +2776,7 @@ public class SettingsActivity extends Activity {
         }
 
         /** The QR code's modules as a bitmap, one pixel each, with the light margin readers need (4 modules). */
-        private static Bitmap qrBitmap(boolean[][] modules) {
+        static Bitmap qrBitmap(boolean[][] modules) {   // [custom] package: My Photos' Add from phone too
             int quiet = 4, n = modules.length + 2 * quiet;
             int[] pixels = new int[n * n];
             java.util.Arrays.fill(pixels, 0xFFFFFFFF);
@@ -3423,6 +3658,7 @@ public class SettingsActivity extends Activity {
                     : Photos.files(getContext()).isEmpty()
                     ? Ui.tr("Send them from a computer: see “Your own photos” in the README.")
                     : Ui.tr("OK opens them; the arrows turn them on or off."))
+                    : screen == POWER && powerRow() == P_BEDTIME ? Ui.tr("← → set the time. Each day then, the TV turns off a minute later.")   // [custom]
                     : screen == POWER && powerRow() != P_SHOW && unavailable(focus) == null ? Ui.tr("OK opens the list. ← → change the value.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == POWER_ON_ROW && unavailable(focus) == null
                     ? Ui.tr("Only after a full start, not from standby.")
@@ -3433,6 +3669,8 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) == exportRow() ? Ui.tr("OK saves your choices to a file. No keys go in it.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == importRow() ? Ui.tr("OK restores your choices from that file.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == statusKeyRow() ? Ui.tr("Press that button twice quickly: TV Status opens over any app.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == remoteRow() ? Ui.tr("Off: a held key repeats at once in every app, and the remote's app buttons work only on this home screen.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == SEARCH_MARK ? Ui.tr("OK: type a word from the setting's name.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) <= GROUP_MARK ? Ui.tr("OK opens the group.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
@@ -3584,6 +3822,14 @@ public class SettingsActivity extends Activity {
                 toggleWatchApp();
                 invalidate();
                 return;
+            } else if (screen == HOME_SETTINGS && curRow() == lockRow()) {   // [custom] App lock
+                lockOk();
+                return;
+            } else if (screen == HOME_SETTINGS && curRow() == guestRow()) {   // [custom] Guest Wi-Fi
+                askGuestWifi();
+                return;
+            } else if (screen == HOME_SETTINGS && curRow() == SEARCH_MARK) {   // [custom] Search: type, then the matches
+                askSearch();
             } else if (screen == HOME_SETTINGS && curRow() <= GROUP_MARK) {   // [custom] opens the group
                 setGroup(GROUP_MARK - curRow());
                 pickScroll = 0;

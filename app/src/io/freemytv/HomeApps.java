@@ -92,6 +92,7 @@ final class HomeApps {
         boolean connected = true;
         HomeAssistant.Control control;   // HOME_ASSISTANT: the entity it shows and calls
         String address;     // BLUETOOTH: the device's address; `connected` says whether it is
+        boolean fresh;      // [custom] APP: installed in the last 24 hours (a dot in All Apps)
 
         void setTile(Bitmap b) {
             tile = b;
@@ -541,6 +542,10 @@ final class HomeApps {
         if (tvSettings != null && !tvSettings.equals(answers(c, apps))) device(c, items, "app-settings", Ui.tr("App Settings"), "apps", apps);
         if (!Prefs.recents().equals("off")) items.add(shortcut(RECENTS, "recents", Ui.tr("Recent Apps"), "recents"));   // opt-in (Home Settings)
         device(c, items, "tv-status", Ui.tr("TV Status"), "bolt", statusIntent());   // [custom]
+        if (GuestWifiActivity.has(c)) {   // [custom] only once a network is saved (Home Settings > Guest Wi-Fi)
+            device(c, items, "guest-wifi", Ui.tr("Guest Wi-Fi"), "wifi",
+                    new Intent().setComponent(new ComponentName("io.freemytv", "io.freemytv.GuestWifiActivity")));
+        }
         // HY300 projectors (Hotack, Allwinner H713): keystone and focus live in the maker's settings app, and the
         // stock home screen was the only way to its Miracast receiver. Each shows only where the TV has it.
         // The Amlogic ones (txhd2) carry the HTC app too, but its keystone crashes there (SurfaceFlinger refuses code
@@ -978,6 +983,15 @@ final class HomeApps {
         return ShelfKeys.resolve(keys, launchable, listed, maxShelf(c)).contains(pkg);
     }
 
+    /** [custom] Installed (not updated) in the last 24 hours. */
+    private static boolean installedToday(PackageManager pm, String pkg) {
+        try {
+            return System.currentTimeMillis() - pm.getPackageInfo(pkg, 0).firstInstallTime < 24 * 3600_000L;
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** Installed, enabled TV apps that are not on the home screen (the TV's Settings is among them), plus our own. */
     static List<Item> others(Context c) {
         PackageManager pm = c.getPackageManager();
@@ -999,6 +1013,7 @@ final class HomeApps {
             it.key = pkg;
             it.label = app[1];
             it.setTile(appTile(c, null, pkg, 0));
+            it.fresh = installedToday(pm, pkg);   // [custom]
             items.add(it);
         }
         Collections.sort(items, (a, b) -> a.label.toLowerCase(Locale.ROOT).compareTo(b.label.toLowerCase(Locale.ROOT)));
@@ -1045,11 +1060,19 @@ final class HomeApps {
 
     /** Opens the item with the system zoom transition growing out of the card (the app starts opening right away). */
     static boolean open(Activity a, Item it, View from, int x, int y, int w, int h) {
-        return open(a, it, ActivityOptions.makeScaleUpAnimation(from, x, y, Math.max(w, 1), Math.max(h, 1)).toBundle());
+        boolean opened = open(a, it, ActivityOptions.makeScaleUpAnimation(from, x, y, Math.max(w, 1), Math.max(h, 1)).toBundle());
+        // [custom] Usual app first: an app opened from the home screen counts (not a pick's title, not a locked app)
+        if (opened && it.kind == APP && it.uri == null && !AppLock.locked(a, it.pkg)) UsualApp.opened(a, it.pkg);
+        return opened;
     }
 
     /** Opens the item; `options` for the transition, or null (the screensaver has no card to grow out of). */
     static boolean open(Context a, Item it, android.os.Bundle options) {
+        if (it.kind == APP && AppLock.locked(a, it.pkg) && !AppLock.pass(it.pkg)) {   // [custom] App lock: the PIN first
+            if (a instanceof Activity) AppLock.askToOpen((Activity) a, it.pkg, it.label, () -> open(a, it, options));
+            else android.widget.Toast.makeText(a, Ui.trf("{app} is locked", "app", it.label), android.widget.Toast.LENGTH_SHORT).show();
+            return true;
+        }
         // plain: tried when `intent` finds nothing (the app's own home, when it won't take the title's address)
         Intent intent, plain = null;
         switch (it.kind) {

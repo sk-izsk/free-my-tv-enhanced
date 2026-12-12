@@ -783,6 +783,7 @@ final class HomeMode {
 
     static void ensureRemoteServiceNow(Context app) {
         if (!RemoteKeys.supported() || !FREE.equals(state(app).optString("mode"))) return;
+        if (RemoteKeys.HISENSE && !inputsAnswered()) inputsAnswer(app, true);   // [custom] TVs switched before 1.7.0
         try (Adb adb = Adb.connect(app, 10_000, null)) {
             remoteService(app, adb, RemoteKeys.serviceWanted());
         } catch (IOException e) {
@@ -791,6 +792,33 @@ final class HomeMode {
     }
 
     private static final String REMOTE_SERVICE = PKG + "/" + PKG + ".RemoteKeyService";
+
+    /**
+     * [custom] Hisense turns its Input key into VIEW_INPUTS, which only the stock home screen answers (#494). In Free My
+     * TV mode our own answer (InputsHome, off in the manifest) opens the drawer's inputs, so no key service is needed
+     * for that key; Original and the watchdog turn it off, or the stock panel and ours would both answer.
+     */
+    static void inputsAnswer(Context c, boolean on) {
+        try {
+            c.getPackageManager().setComponentEnabledSetting(new android.content.ComponentName(c, PKG + ".InputsHome"),
+                    on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                    android.content.pm.PackageManager.DONT_KILL_APP);
+        } catch (RuntimeException e) {
+            AppLog.w("inputs answer: " + e);
+        }
+    }
+
+    static boolean inputsAnswered() {
+        Context c = Prefs.context();
+        if (c == null) return false;
+        try {
+            return c.getPackageManager().getComponentEnabledSetting(new android.content.ComponentName(c, PKG + ".InputsHome"))
+                    == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
 
     /** [custom] Whether Android has our key service running now (a force stop of the app stops it for good). */
     static boolean remoteServiceRunning(Context c) {
@@ -1102,6 +1130,7 @@ final class HomeMode {
             s.put("mode", FREE).put("since", System.currentTimeMillis()).put("homeReverted", false)
                     .put("disabled", new JSONArray(sorted(disabled))).put("setupHome", setupHome);
             save(c, s);
+            inputsAnswer(c, RemoteKeys.HISENSE);   // [custom] before serviceWanted, which asks about it
             if (RemoteKeys.supported()) {
                 try {
                     remoteService(c, adb, RemoteKeys.serviceWanted());
@@ -1188,6 +1217,7 @@ final class HomeMode {
             } catch (IOException e) {
                 AppLog.w("remote buttons service: " + e.getMessage());
             }
+            inputsAnswer(c, false);   // [custom] the stock inputs panel answers again
             wakeWatch(adb, false);
             SleepTimer.stop(c);
             adb.shell("appops set " + PKG + " SYSTEM_ALERT_WINDOW default");   // SleepOverlay's, if it was allowed
@@ -1346,6 +1376,7 @@ final class HomeMode {
                 record(adb, stillOff);
                 // The screensaver first: if that fails, the revert isn't marked done and the next try does it again.
                 restoreScreensaver(adb, s);
+                inputsAnswer(app, false);   // [custom]
                 wakeWatch(adb, false);
                 SleepTimer.stop(app);   // its row shows Unavailable from now on
                 try {
@@ -1525,6 +1556,7 @@ final class HomeMode {
                     fixed.add(Ui.tr("the home screen"));
                 }
                 wakeWatch(adb, !reverted);   // again after a restart, which ends it (running already: left alone)
+                inputsAnswer(app, RemoteKeys.HISENSE && !reverted);   // [custom] in step with the mode after an update
                 // Whole component names: ".ScreensaverAlone" (Android 11 to 12L) contains ".Screensaver" (the others).
                 List<String> savers = Arrays.asList(adb.shell("settings get secure screensaver_components").trim().split(","));
                 String theirSaver = Config.SCREENSAVER && !reverted ? TheirChoice.saver(savers, PKG, chosen) : null;

@@ -37,7 +37,10 @@ public final class BackupRulesTest {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")
-                && BackupRules.managed().size() == 19 + 6 + 15 + 9 + 10 + 3 + 1, "the managed list");
+                && BackupRules.managed().size() == 20 + 6 + 16 + 9 + 10 + 3 + 3, "the managed list");   // [custom] contrast, perfMode, bedtime, usualFirst
+        check(ok("perfMode", "light") && ok("perfMode", "auto") && !ok("perfMode", "fast") && ok("contrast", true)
+                && !ok("contrast", "on"), "[custom] Performance mode's three words and High contrast");
+        check(ok("bedtime", -1) && ok("bedtime", 1335) && !ok("bedtime", 1440) && !ok("bedtime", "22:00"), "[custom] Bedtime's minutes");
         check(ok("theme", "schedule") && ok("darkFrom", 1140) && ok("darkUntil", 0) && !ok("darkUntil", 1440)
                 && !ok("darkFrom", -30) && !ok("darkFrom", "1140"), "the Schedule theme and its two times");
         check(ok("blur", 0) && ok("blur", 2) && !ok("blur", 3) && !ok("blur", "high"), "background blur is 0, 1 or 2");

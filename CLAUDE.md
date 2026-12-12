@@ -14,6 +14,8 @@ in a few short lines what Enhanced adds and where it is:
   *Continue Watching row*, *Performance mode*.
 - Without a TMDB key: no picks, badges, Your taste, genre rows or Open picks with. Everything else works.
 To update their TV later: `git pull`, `./build.sh`, `adb install -r FreeMyTV.apk` (same `freemytv.keystore`).
+For new feature ideas or optimizations, start with ENHANCED.md's *Reference projects* and
+[IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md) (what's planned, in what order, and what was turned down).
 LG and Samsung (`web/`, `webos/`, `tizen/`) are Free My TV's own app, unchanged: for those TVs, point them to the
 original project and its releases. Commits here carry no AI credit lines. Changes to Free My TV's files are marked
 `[custom]`; keep that when you change them, so the original's updates merge cleanly.
@@ -556,7 +558,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   400 ms. Neither reaches us where the system aims `ACTION_ALL_APPS` at `com.android.tv.settings` and keeps the key (a
   Mi Stick, #414; a TCL on Google TV 14: `START {act=android.intent.action.ALL_APPS pkg=com.android.tv.settings}`
   fails with -91 and the window never sees 284).
-  The service is also off while every button is *Nothing* (not on Hisense, for the Input key), and always on TCL's
+  A key filter has a cost in every app: the system hands each key to the service and waits, and on the owner's Hisense
+  TVs a held key (Delete on the on-screen keyboard) then repeated only after seconds. So Home Settings' *Remote buttons
+  in apps* (`Prefs.remoteOff`, an `off=1` line in `remote-keys.txt`) Off keeps the service off whatever is picked; the
+  buttons still work on our home screen, whose window gets them. Off Fire TV the service takes no window events
+  (`onServiceConnected` clears them), so other apps' window changes don't wake `:keys`.
+  The service is also off while every button is *Nothing*, and always on TCL's
   Android 11 (`RemoteKeys.FILTER_SAFE`): there any key filter makes the TV act on a volume key twice (one press moves
   2 steps and a held key gets stuck, #325; turning off only our service fixed it), so the buttons work only where they
   reach our home screen's window.
@@ -619,9 +626,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `607` for Disney+: without the service they do nothing. Netflix (`KEYCODE_STEM_1`) stays with the system. The gear
   opens TV Settings and All Apps opens our own sheet (`Prefs.ALL_APPS`, `HomeActivity.EXTRA_ALL_APPS`); the profile
   button has nothing to open without `launcherx`. Its Input key (`KEYCODE_TV_INPUT`) becomes VIEW_INPUTS in the firmware
-  (`HisensePhoneWindowHelper`), answered only by the stock home screen's inputs panel (#494): while nothing resolves it,
-  the service opens our drawer on the first input (`HomeActivity.EXTRA_INPUTS`). Only on Hisense, since another
-  firmware could open its own panel another way. Hisense keeps only error logs: `adb shell setprop log.tag.FreeMyTV I`
+  (`HisensePhoneWindowHelper`), answered only by the stock home screen's inputs panel (#494). In Free My TV mode the
+  `InputsHome` alias (off in the manifest; `HomeMode.inputsAnswer`, turned off by *Original* and the watchdog, or both
+  panels would answer) answers it with our drawer's inputs, so the key needs no key service; only while that alias is
+  off does the service catch the key (`HomeActivity.EXTRA_INPUTS`). Only on Hisense, since another firmware could open
+  its own panel another way (TCL's answers VIEW_INPUTS itself). Hisense keeps only error logs: `adb shell setprop log.tag.FreeMyTV I`
   before reading `adb logcat -s FreeMyTV`.
   Philips' Google TV models (`RemoteKeys.PHILIPS_GTV`: Android 13 and newer, by brand, maker or model name; a 65OLED910,
   `Philips Google TV TA5`, Android 14, gave the codes, #437, and no one has run it yet) send TP Vision's own numbers: 811

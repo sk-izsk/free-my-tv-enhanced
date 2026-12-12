@@ -117,7 +117,10 @@ final class RemoteKeys {
      */
     static boolean serviceWanted() {
         if (!supported() || !FILTER_SAFE) return false;
-        if (HISENSE) return true;   // the Input key: our drawer while the stock inputs panel is off (#494)
+        if (Prefs.remoteOff()) return false;   // [custom] Remote buttons: Off (our home screen still reads them)
+        // [custom] Hisense's Input key: HomeMode.inputsAnswer turns on our own answer to VIEW_INPUTS, so no key filter
+        // is needed for it; only where that answer is off (an older state) does the service still catch the key (#494).
+        if (HISENSE && !HomeMode.inputsAnswered()) return true;
         if (Prefs.statusKey() != 0) return true;   // [custom] TV Status's button
         for (int key : Prefs.KEYS) if (!Prefs.keyApp(key).isEmpty()) return true;
         return false;
