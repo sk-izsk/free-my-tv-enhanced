@@ -201,6 +201,18 @@ The screensaver is not part of `perf-check.sh`: start it (*Screensaver → Previ
 the checklist in step 2; add a line to the README's list; add its strings to every language; raise the version; and
 run steps 1 to 3 before you open the pull request.
 
+## Reference projects
+
+Look here first for new feature ideas and optimizations. Check their current code when you start a change;
+[IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md) lists what was taken from each and what was turned down.
+
+| Project | What it is | Worth studying |
+|---|---|---|
+| [simbasjungles/free-my-tv](https://github.com/simbasjungles/free-my-tv) | The original (MIT) | Rendering fixes and new firmware support to merge |
+| [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) | A small TV launcher plus computer tools (MIT) | `MemoryTrimPolicy`, `TileRefresh`, its perf A/B workflow, tile menu, themes pushed without a rebuild, module cards |
+| [wingedpanther/cleanmytv](https://github.com/wingedpanther/cleanmytv) | A desktop app plus a TV launcher, CleanMyTV Home (MIT) | Storage view, settings search, Undo, first-use hints, new-app badge, photos from a phone by QR, guest Wi-Fi QR, bedtime, app lock |
+| [man15h/tellyscope](https://github.com/man15h/tellyscope) | An Android phone app that manages the TV over ADB (**GPL-3.0**: ideas only, unless the licence changes) | Checked shell results, cache clearing with before/after storage, per-app CPU/memory/network, change history with undo |
+
 ## Credits
 
 - [Free My TV](https://github.com/simbasjungles/free-my-tv) by simbasjungles: everything this builds on.

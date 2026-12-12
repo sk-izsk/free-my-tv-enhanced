@@ -14,6 +14,8 @@ in a few short lines what Enhanced adds and where it is:
   *Continue Watching row*, *Performance mode*.
 - Without a TMDB key: no picks, badges, Your taste, genre rows or Open picks with. Everything else works.
 To update their TV later: `git pull`, `./build.sh`, `adb install -r FreeMyTV.apk` (same `freemytv.keystore`).
+For new feature ideas or optimizations, start with ENHANCED.md's *Reference projects* and
+[IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md) (what's planned, in what order, and what was turned down).
 LG and Samsung (`web/`, `webos/`, `tizen/`) are Free My TV's own app, unchanged: for those TVs, point them to the
 original project and its releases. Commits here carry no AI credit lines. Changes to Free My TV's files are marked
 `[custom]`; keep that when you change them, so the original's updates merge cleanly.
