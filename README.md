@@ -44,6 +44,8 @@ uninstalled, and one button brings the factory home screen back.
 - **Undo** for shelf and folder changes, and **Search** in Home Settings
 - **Bedtime** (the TV turns off at a set time each day), **photos from your phone** by QR code, a **Guest Wi-Fi** QR
   code in the drawer, and remote button codes in About
+- **Remote buttons in apps** On or Off: Off keeps held keys repeating at once in every app (the remote's app buttons
+  then work on the home screen only)
 - **App lock** (a PIN for the apps you choose, on this home screen) and **Usual app first** (Home lands on the app you
   open most at this time of day)
 - **Everything in Free My TV 2.0:** Fire TV, Plex sign-in, My Photos, inputs on the shelf, Bluetooth audio, a small

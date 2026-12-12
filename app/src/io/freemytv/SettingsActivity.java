@@ -888,6 +888,7 @@ public class SettingsActivity extends Activity {
             if (r == fontRow()) return "settings";
             if (r == shortcutsRow()) return "smart_button";
             if (r == statusKeyRow()) return "tv_settings";
+            if (r == remoteRow()) return "smart_button";   // [custom]
             if (r == smallClockRow()) return "clear_night";
             if (r == exportRow() || r == importRow()) return "usb";
             if (r == keyRow() || r == watchmodeRow()) return "toggle";
@@ -1502,6 +1503,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Font"));               // [custom] fontRow()
             l.add(Ui.tr("Shortcuts"));          // [custom] shortcutsRow()
             l.add(Ui.tr("TV Status button"));   // [custom] statusKeyRow()
+            l.add(Ui.tr("Remote buttons in apps"));   // [custom] remoteRow()
             l.add(Ui.tr("Small clock"));
             l.add(Ui.tr("Export settings"));
             l.add(Ui.tr("Import settings"));
@@ -1582,7 +1584,7 @@ public class SettingsActivity extends Activity {
                     for (int i = COIN_ROWS; i < contrastRow(); i++) r.add(i);   // [custom] contrastRow
                     if (HOME_ROW >= 0) r.add(HOME_ROW);
                     break;
-                case 5: r.add(statusKeyRow()); r.add(LIVE_BUTTON_ROW); r.add(POWER_ON_ROW); break;
+                case 5: r.add(statusKeyRow()); r.add(remoteRow()); r.add(LIVE_BUTTON_ROW); r.add(POWER_ON_ROW); break;
                 case 6: r.add(keyRow()); r.add(watchmodeRow()); break;
                 case 7: r.add(exportRow()); r.add(importRow()); break;
                 default:
@@ -1764,27 +1766,27 @@ public class SettingsActivity extends Activity {
         }
 
         private int fontRow() {
-            return keyRow() - 6;
+            return keyRow() - 7;
         }
 
         /** [custom] High contrast: the first of our rows after the coins (the coins end before it). */
         private int contrastRow() {
-            return keyRow() - 10;
+            return keyRow() - 11;
         }
 
         /** [custom] Guest Wi-Fi: the network the drawer's Guest Wi-Fi tile shows as a QR code. */
         private int guestRow() {
-            return keyRow() - 9;
+            return keyRow() - 10;
         }
 
         /** [custom] Usual app first (UsualApp). */
         private int usualRow() {
-            return keyRow() - 8;
+            return keyRow() - 9;
         }
 
         /** [custom] App lock (AppLock): its PIN; the apps are locked in All Apps. */
         private int lockRow() {
-            return keyRow() - 7;
+            return keyRow() - 8;
         }
 
         private static final String[] FONTS = {"inter", "comic", "mono"};
@@ -1798,11 +1800,16 @@ public class SettingsActivity extends Activity {
         }
 
         private int shortcutsRow() {
-            return keyRow() - 5;
+            return keyRow() - 6;
+        }
+
+        /** [custom] Remote buttons in other apps: Off keeps the key service off (Prefs.remoteOff). */
+        private int remoteRow() {
+            return keyRow() - 4;
         }
 
         private int statusKeyRow() {
-            return keyRow() - 4;
+            return keyRow() - 5;
         }
 
         /** TV Status's button: Off, then each remote button this TV has (not on Xiaomi, whose presses come in bursts). */
@@ -2023,6 +2030,7 @@ public class SettingsActivity extends Activity {
             v[fontRow()] = fontValue();   // [custom] by row, not by distance from the end: a new row can't shift them
             v[shortcutsRow()] = shortcutsValue();   // [custom]
             v[statusKeyRow()] = statusKeyValue();   // [custom]
+            v[remoteRow()] = onOff(!Prefs.remoteOff());   // [custom]
             v[smallClockRow()] = onOff(Prefs.cornerClock());
             v[exportRow()] = "›";
             v[importRow()] = "›";
@@ -2073,7 +2081,8 @@ public class SettingsActivity extends Activity {
                             : row == BLUETOOTH_ROW ? Capabilities.NEED_BLUETOOTH
                             : row == POWER_ON_ROW ? Capabilities.NEED_LIVE_BUTTON
                             : row == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
-                            : row == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
+                            : row == SAVER_ROW ? Capabilities.NEED_SCREENSAVER
+                            : row == remoteRow() || row == statusKeyRow() ? Capabilities.NEED_REMOTE_BUTTONS : null;   // [custom]
                 case POWER: {
                     int id = powerRows()[i];
                     return id == P_WHERE ? Capabilities.NEED_OVERLAY : null;
@@ -2579,6 +2588,11 @@ public class SettingsActivity extends Activity {
                         int at = java.util.Arrays.asList(FONTS).indexOf(Prefs.font());
                         Prefs.setFont(FONTS[(at + dir + FONTS.length) % FONTS.length]);
                         onSizeChanged(w, h, w, h);   // [custom] at once, as the list
+                        return;
+                    }
+                    if (row == remoteRow()) {   // [custom] Remote buttons in apps
+                        Prefs.setRemoteOff(!Prefs.remoteOff());
+                        HomeMode.ensureRemoteService(getContext(), 0);
                         return;
                     }
                     if (row == statusKeyRow()) {   // [custom] Off, then each remote button
@@ -3655,6 +3669,7 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) == exportRow() ? Ui.tr("OK saves your choices to a file. No keys go in it.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == importRow() ? Ui.tr("OK restores your choices from that file.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == statusKeyRow() ? Ui.tr("Press that button twice quickly: TV Status opens over any app.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == remoteRow() ? Ui.tr("Off: a held key repeats at once in every app, and the remote's app buttons work only on this home screen.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == SEARCH_MARK ? Ui.tr("OK: type a word from the setting's name.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) <= GROUP_MARK ? Ui.tr("OK opens the group.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]

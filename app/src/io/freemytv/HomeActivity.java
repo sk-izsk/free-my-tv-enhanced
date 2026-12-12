@@ -63,7 +63,7 @@ public class HomeActivity extends Activity {
         setContentView(home);
         getWindow().setBackgroundDrawable(null);
         if (wantsAllApps(getIntent())) home.showAllApps();
-        else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
+        else if (wantsInputs(getIntent())) home.showInputs();   // [custom] VIEW_INPUTS too
         // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
         if (HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000 && "live".equals(Prefs.powerOn())) {
             org.json.JSONObject s = HomeMode.state(this);
@@ -232,7 +232,7 @@ public class HomeActivity extends Activity {
             home.showAllApps();
             return;
         }
-        if (intent.getBooleanExtra(EXTRA_INPUTS, false)) {
+        if (wantsInputs(intent)) {   // [custom] VIEW_INPUTS too (InputsHome)
             home.showInputs();
             return;
         }
@@ -241,6 +241,12 @@ public class HomeActivity extends Activity {
         lastHome = twice ? 0 : now;
         if (twice) home.showRecents();
         else home.reset(true);
+    }
+
+    /** [custom] Our drawer's inputs: from the key service, or Hisense's Input key through InputsHome (HomeMode.inputsAnswer). */
+    private static boolean wantsInputs(Intent intent) {
+        return intent != null && (intent.getBooleanExtra(EXTRA_INPUTS, false)
+                || "com.android.tv.action.VIEW_INPUTS".equals(intent.getAction()));
     }
 
     /** When Home was last pressed, and how soon the second press counts (Settings > Home Settings). */

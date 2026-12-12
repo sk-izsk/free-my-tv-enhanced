@@ -780,11 +780,16 @@ final class Prefs {
                 statusKey = 0;   // [custom]
                 java.util.Arrays.fill(keyApps, null);
                 keysAllOff = false;
+                remoteOff = false;   // [custom]
                 if (stamp != 0) {
                     statusKey = 0;
                     try (BufferedReader r = new BufferedReader(new FileReader(f))) {
                         String line;
                         while ((line = r.readLine()) != null) {
+                            if (line.equals(OFF_LINE)) {   // [custom] Remote buttons: Off
+                                remoteOff = true;
+                                continue;
+                            }
                             if (line.startsWith(STATUS_PREFIX)) {   // [custom] TV Status's button
                                 try {
                                     statusKey = Integer.parseInt(line.substring(STATUS_PREFIX.length()).trim());
@@ -812,7 +817,7 @@ final class Prefs {
     static void setKeyApp(int keyCode, String pkg) {
         StringBuilder sb = new StringBuilder();
         for (int key : KEYS) sb.append(key).append('=').append(key == keyCode ? pkg : keyApp(key)).append('\n');
-        if (statusKey() != 0) sb.append(STATUS_PREFIX).append(statusKey()).append('\n');   // [custom]
+        sb.append(tail(statusKey(), remoteOff()));   // [custom]
         if (writeKeys(sb.toString())) version++;
     }
 
@@ -820,6 +825,30 @@ final class Prefs {
     // Status over whatever is on screen (RemoteKeys). In the keys file, since the key service (:keys) reads it.
     private static final String STATUS_PREFIX = "status=";
     private static int statusKey;
+
+    // [custom] Remote buttons: Off (Settings > Remote Buttons): the key service stays off, so the system never waits on
+    // it for a key (a held key repeats as on the stock home screen); the buttons then work on our home screen only.
+    private static final String OFF_LINE = "off=1";
+    private static boolean remoteOff;
+
+    static boolean remoteOff() {
+        synchronized (keyApps) {
+            keyApp(0);   // reads the file again if it changed
+            return remoteOff;
+        }
+    }
+
+    static void setRemoteOff(boolean off) {
+        StringBuilder sb = new StringBuilder();
+        for (int key : KEYS) sb.append(key).append('=').append(keyApp(key)).append('\n');
+        sb.append(tail(statusKey(), off));
+        if (writeKeys(sb.toString())) version++;
+    }
+
+    /** What the keys file holds besides Remote Buttons' choices. */
+    private static String tail(int status, boolean off) {
+        return (status != 0 ? STATUS_PREFIX + status + "\n" : "") + (off ? OFF_LINE + "\n" : "");
+    }
 
     /** The remote button (one of KEYS) whose double press opens TV Status; 0 for none. */
     static int statusKey() {
@@ -832,7 +861,7 @@ final class Prefs {
     static void setStatusKey(int keyCode) {
         StringBuilder sb = new StringBuilder();
         for (int key : KEYS) sb.append(key).append('=').append(keyApp(key)).append('\n');
-        if (keyCode != 0) sb.append(STATUS_PREFIX).append(keyCode).append('\n');
+        sb.append(tail(keyCode, remoteOff()));
         if (writeKeys(sb.toString())) version++;
     }
 
@@ -1028,7 +1057,7 @@ final class Prefs {
     static boolean setKeyApps(String[] apps) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < KEYS.length; i++) sb.append(KEYS[i]).append('=').append(apps[i]).append('\n');
-        if (statusKey() != 0) sb.append(STATUS_PREFIX).append(statusKey()).append('\n');   // [custom] TV Status's button stays
+        sb.append(tail(statusKey(), remoteOff()));   // [custom] TV Status's button and Off stay
         boolean saved = writeKeys(sb.toString());
         if (saved) version++;
         return saved;
@@ -1037,7 +1066,8 @@ final class Prefs {
     /** Remote Buttons back to its defaults (Backup: the file it restores had none saved). */
     static void clearKeys() {
         int status = statusKey();   // [custom] TV Status's button isn't one of Remote Buttons' choices: it stays
+        boolean off = remoteOff();   // [custom] and Off
         if (keysFile().delete()) version++;
-        if (status != 0) setStatusKey(status);
+        if (status != 0 || off) setStatusKey(status);
     }
 }
