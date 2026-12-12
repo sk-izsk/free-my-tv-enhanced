@@ -26,7 +26,8 @@ uninstalled, and one button brings the factory home screen back.
 - **Update dot**: a check every 4 hours (can be switched off), and an orange dot on Settings when something new is out
 - **Add to the shelf** by holding OK on any app, in All Apps or inside a folder.
 - **Folders** in All Apps, Apple TV style, and **Select several** to move many apps at once (ticked cards have a blue
-  ring), with **Back** returning to the folder you were in and **Uninstall** for apps you installed (always asks first)
+  ring), **Move** to reorder the apps inside a folder, **Back** returning to the folder you were in and **Uninstall**
+  for apps you installed (always asks first)
 - **TV Status:** memory, storage, CPU, uptime and network, with Storage details (the apps with the most cache),
   Apps using memory, Clear caches, Close background apps, Restart home screen, Reboot TV and a Performance mode switch; each says how it
   really went. It opens over any app with **two quick presses of a remote button you

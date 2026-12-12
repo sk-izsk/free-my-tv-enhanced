@@ -3,7 +3,7 @@ package io.freemytv;
 import java.util.HashMap;
 import java.util.Map;
 
-/** [custom] Usual app first's choice and App lock's PIN rules, on a computer. */
+/** [custom] Usual app first's choice, App lock's PIN rules and a folder's order, on a computer. */
 public class HomeExtrasTest {
     private static int failed;
 
@@ -28,6 +28,11 @@ public class HomeExtrasTest {
         String h = AppLock.digest("salt", "1234");
         check(h.length() == 64 && h.equals(AppLock.digest("salt", "1234")) && !h.equals(AppLock.digest("other", "1234"))
                 && !h.equals(AppLock.digest("salt", "1235")), "PIN: salted SHA-256, never the PIN itself");
+        java.util.List<String> apps = java.util.Arrays.asList("a", "b", "c", "hidden");
+        check(Folders.ordered(apps, java.util.Arrays.asList("c", "a", "b")).equals(java.util.Arrays.asList("c", "a", "b", "hidden")),
+                "folder order: the new order, an app not shown keeps the end");
+        check(Folders.ordered(apps, java.util.Arrays.asList("x", "b")).equals(java.util.Arrays.asList("b", "a", "c", "hidden")),
+                "folder order: an app no longer in the folder isn't added");
         if (failed > 0) System.exit(1);
     }
 }

@@ -277,6 +277,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private int menuMode = M_APP;
     private final List<Folders.Folder> menuFolders = new ArrayList<>();
     private boolean folderOpen, folderHeld;
+    /** [custom] Move inside a folder: the lifted app trades places with its neighbors; the order before, for Back. */
+    private boolean folderAppMoving;
+    private List<HomeApps.Item> folderMoveOrigin;
     private boolean folderPlain;   // [custom] Folder animation off: the folder's apps as their own page, nothing moves
     private HomeApps.Item folderItem;
     private final List<HomeApps.Item> folderApps = new ArrayList<>();
@@ -4510,6 +4513,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         }
         List<String> options = new ArrayList<>();
+        if (folderApps.size() > 1) options.add(Ui.tr("Move"));   // [custom] its place in the folder
         options.add(Ui.tr("Remove from folder"));
         options.add(Ui.tr("Move to another folder"));   // [custom]
         options.add(HomeApps.shelfPackages(getContext()).contains(app.pkg)   // [custom]
@@ -4597,6 +4601,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 foldersChanged();
             }
         } else if (menuMode == M_IN_FOLDER) {
+            if (option.equals(Ui.tr("Move"))) {   // [custom]
+                folderMoveOrigin = new ArrayList<>(folderApps);
+                folderAppMoving = true;
+                showToast(Ui.tr("Arrows move it · OK drops it · Back cancels"));
+                menuLayer.invalidate();
+                return;
+            }
             if (option.equals(Ui.tr("Move to another folder"))) {   // [custom]
                 bulkPkgs.clear();
                 bulkPkgs.add(it.pkg);
@@ -4790,6 +4801,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void closeFolder() {
         if (!folderOpen) return;
         if (folderSelecting) endSelecting();   // [custom]
+        if (folderAppMoving) dropFolderMove();   // [custom] leaving keeps the app where it was moved
         folderOpen = false;
         folderAnim.target = 0;   // it shrinks back into its tile
         if (folderPlain) folderAnim.snap(0);
@@ -4834,7 +4846,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 folderCell(i, gridCell);
                 float f = i == folderIndex ? 1 : 0;
                 boolean on = folderSelecting && selected.contains(folderApps.get(i).pkg);
-                drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, 0.08f);
+                drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, folderAppMoving && f > 0 ? 0.16f : 0.08f);
                 if (folderSelecting) drawCheck(c, cell, on);
                 gridLabel.setColor(f > 0 ? 0xFFFFFFFF : gridDim);   // [custom] gridDim
                 c.drawText(gridLabelFor(folderApps.get(i)), gridCell.centerX(), gridCell.bottom + 40 * k, gridLabel);
@@ -4889,7 +4901,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             c.translate(fromX + (cx - fromX) * e, fromY + (cy - fromY) * e);
             c.scale(fromW + (1 - fromW) * e, fromH + (1 - fromH) * e);
             c.translate(-cx, -cy);
-            drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, 0.08f);
+            drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, folderAppMoving && f > 0 ? 0.16f : 0.08f);   // [custom] lifted
             if (folderSelecting) drawCheck(c, cell, on);
             if (content > 0.01f) {
                 gridLabel.setColor(Ui.alpha(f > 0 ? 0xFFFFFFFF : gridDim, content));   // [custom] gridDim
@@ -4906,6 +4918,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private boolean folderKey(KeyEvent e) {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         int n = folderApps.size();
+        if (folderAppMoving) return folderMoveKey(e, down, n);   // [custom]
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
@@ -4964,6 +4977,60 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             default:
                 return false;
         }
+    }
+
+    /** [custom] Keys while an app is lifted in the folder: arrows trade places, OK drops it, Back puts it back. */
+    private boolean folderMoveKey(KeyEvent e, boolean down, int n) {
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_DPAD_DOWN: {
+                if (!down) return true;
+                int code = e.getKeyCode();
+                int d = code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1
+                        : code == KeyEvent.KEYCODE_DPAD_UP ? -F_COLUMNS : F_COLUMNS;
+                int next = folderIndex + d;
+                boolean sameRow = d != 1 && d != -1 || next / F_COLUMNS == folderIndex / F_COLUMNS;
+                if (next >= 0 && next < Math.min(n, 3 * F_COLUMNS) && sameRow) {
+                    folderApps.add(next, folderApps.remove(folderIndex));
+                    folderIndex = next;
+                    click.move();
+                    menuLayer.invalidate();
+                }
+                return true;
+            }
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                if (!down) dropFolderMove();
+                return true;
+            case KeyEvent.KEYCODE_BACK:
+                if (!down) {
+                    HomeApps.Item moved = folderApps.get(folderIndex);
+                    folderApps.clear();
+                    folderApps.addAll(folderMoveOrigin);
+                    folderIndex = Math.max(0, folderApps.indexOf(moved));
+                    folderAppMoving = false;
+                    folderMoveOrigin = null;
+                    click.move();
+                    menuLayer.invalidate();
+                }
+                return true;
+            default:
+                return true;   // nothing else while it's lifted
+        }
+    }
+
+    private void dropFolderMove() {
+        folderAppMoving = false;
+        folderMoveOrigin = null;
+        List<String> order = new ArrayList<>();
+        for (HomeApps.Item it : folderApps) order.add(it.pkg);
+        if (folderItem != null) Folders.reorder(folderItem.key, order);
+        click.open();
+        menuLayer.invalidate();
+        foldersChanged();   // the folder's tile shows its first four
     }
 
     // MARK: - Moving shelf apps and top buttons

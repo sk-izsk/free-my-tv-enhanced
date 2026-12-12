@@ -115,6 +115,24 @@ final class Folders {
         save(folders);
     }
 
+    /** [custom] The folder's apps in this order; apps it holds that aren't listed (not launchable now) keep the end. */
+    static void reorder(String key, List<String> order) {
+        List<Folder> folders = all();
+        Folder f = byKey(folders, key);
+        if (f == null) return;
+        List<String> next = ordered(f.apps, order);
+        f.apps.clear();
+        f.apps.addAll(next);
+        save(folders);
+    }
+
+    static List<String> ordered(List<String> apps, List<String> order) {
+        List<String> next = new ArrayList<>();
+        for (String p : order) if (apps.contains(p) && !next.contains(p)) next.add(p);
+        for (String p : apps) if (!next.contains(p)) next.add(p);
+        return next;
+    }
+
     /** Takes `pkg` out of its folder; a folder left empty goes. */
     static void remove(String pkg) {
         List<Folder> folders = all();
