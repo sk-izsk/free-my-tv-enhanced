@@ -265,6 +265,51 @@ final class Adb implements Closeable {
         }
     }
 
+    /** [custom] A command's output and exit code; code -1: it ended without saying (unknown, never success). */
+    static final class Result {
+        final int code;
+        final String out;
+
+        Result(int code, String out) {
+            this.code = code;
+            this.out = out;
+        }
+
+        boolean ok() { return code == 0; }
+
+        /** Its first line, for a message (never the whole output). */
+        String firstLine() {
+            String t = out.trim();
+            int n = t.indexOf('\n');
+            t = n < 0 ? t : t.substring(0, n);
+            return t.length() > 80 ? t.substring(0, 80) : t;
+        }
+    }
+
+    /**
+     * [custom] Runs a fixed command with its exit code, which the shell service doesn't report (an error printed as
+     * output used to read as success). Waits up to timeoutMs for an answer; a timeout throws, and says nothing about
+     * whether the TV still does the work.
+     */
+    Result run(String command, int timeoutMs) throws IOException {
+        int was = socket.getSoTimeout();
+        socket.setSoTimeout(timeoutMs);
+        try {
+            String raw = shell(command + " 2>&1; echo __rc=$?");
+            int i = raw.lastIndexOf("__rc=");
+            if (i < 0) return new Result(-1, raw);
+            int code;
+            try {
+                code = Integer.parseInt(raw.substring(i + 5).trim());
+            } catch (NumberFormatException e) {
+                code = -1;
+            }
+            return new Result(code, raw.substring(0, i));
+        } finally {
+            socket.setSoTimeout(was);
+        }
+    }
+
     @Override public void close() {
         try { socket.close(); } catch (IOException ignored) {}
     }

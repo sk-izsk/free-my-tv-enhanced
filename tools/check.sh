@@ -28,6 +28,8 @@ if [ "$what" = all ] || [ "$what" = android ]; then
   bash tools/test-boot-home.sh
   bash tools/test-cvte.sh
   bash tools/test-perf-compare.sh
+  bash tools/test-diskstats.sh
+  bash tools/test-cache-budget.sh
 fi
 
 if [ "$what" = all ] || [ "$what" = web ]; then

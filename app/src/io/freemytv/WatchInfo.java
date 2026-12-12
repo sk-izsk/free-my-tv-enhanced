@@ -55,6 +55,9 @@ final class WatchInfo {
         final SharedPreferences sp = c.getApplicationContext().getSharedPreferences("watchinfo", Context.MODE_PRIVATE);
         IO.execute(() -> {
             boolean fresh = false;
+            // Titles leave Continue Watching but stayed saved for good, old key versions too: past 300, start over.
+            // shortcut: drops every title at once (each is one TMDB lookup again), keep an order if lookups matter.
+            if (sp.getAll().size() > 300) sp.edit().clear().apply();
             for (WatchNext.Item it : todo) {
                 String k = key(it);
                 if (CACHE.containsKey(k)) continue;

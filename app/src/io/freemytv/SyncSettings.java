@@ -33,13 +33,21 @@ import java.util.Set;
  *   import:  adb exec-in content write --uri content://io.freemytv.sync/settings < settings.json
  *            adb shell content call --uri content://io.freemytv.sync --method apply
  *
- * apply replaces every setting with the file's and restarts the home screen (its process ends; Home brings it back).
+ * apply replaces the settings with the file's and restarts the home screen (its process ends; Home brings it back).
  * The JSON is {key: {"t": s|i|l|b|f|set, "v": value}}; the remote buttons' file (Prefs.keysText, read by :keys) rides
  * along as {"#remote-keys": {"t": "keys", "v": its text}}.
+ * Never carried, either way (each TV keeps its own): the keys typed on the TV, the switches that need a grant through
+ * the TV's own ADB (Now Playing, Home Assistant), the Live TV button's input id and a running sleep timer (LOCAL).
+ * The whole file is read and checked before anything changes: too big, a bad type or a value Backup's rules refuse,
+ * and nothing is applied. Remote Buttons come only from the same remote (BackupRules.sameRemote), as Import does.
  */
 public class SyncSettings extends ContentProvider {
     private static final int SHELL_UID = 2000;
     private static final String KEYS = "#remote-keys";
+    private static final int MAX_BYTES = 512 * 1024;
+    /** This TV's own: never exported, never imported, and kept through an import. */
+    static final Set<String> LOCAL = new HashSet<>(java.util.Arrays.asList("tmdbKey", "watchmodeKey", "nowPlaying",
+            "homeAssistant", "liveButton", "sleepAt", "sleepFrom"));
 
     @Override public boolean onCreate() {
         return true;
@@ -63,6 +71,7 @@ public class SyncSettings extends ContentProvider {
         JSONObject out = new JSONObject();
         try {
             for (Map.Entry<String, ?> e : sp().getAll().entrySet()) {
+                if (LOCAL.contains(e.getKey())) continue;
                 Object v = e.getValue();
                 JSONObject one = new JSONObject();
                 if (v instanceof String) one.put("t", "s").put("v", v);
@@ -99,38 +108,84 @@ public class SyncSettings extends ContentProvider {
             return out;
         }
         try {
-            JSONObject in = new JSONObject(new String(Files.readAllBytes(incoming().toPath()), StandardCharsets.UTF_8));
-            SharedPreferences.Editor ed = sp().edit().clear();
-            int n = 0;
+            File f = incoming();
+            if (f.length() > MAX_BYTES) throw new IllegalArgumentException("file too large");
+            JSONObject in = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+            // Read and check everything first: a bad entry changes nothing.
+            Map<String, Object> values = new java.util.HashMap<>();
+            String keys = null;
+            java.util.List<String> languages = java.util.Arrays.asList(Ui.languages());
+            java.util.List<String> managed = BackupRules.managed();
             for (Iterator<String> it = in.keys(); it.hasNext(); ) {
                 String key = it.next();
                 JSONObject one = in.getJSONObject(key);
-                switch (one.getString("t")) {
-                    case "s": ed.putString(key, one.getString("v")); break;
-                    case "i": ed.putInt(key, one.getInt("v")); break;
-                    case "l": ed.putLong(key, one.getLong("v")); break;
-                    case "b": ed.putBoolean(key, one.getBoolean("v")); break;
-                    case "f": ed.putFloat(key, (float) one.getDouble("v")); break;
-                    case "keys": Prefs.setKeysText(one.getString("v")); break;
+                String t = one.getString("t");
+                if (KEYS.equals(key)) {
+                    if (!"keys".equals(t)) throw new IllegalArgumentException("bad " + key);
+                    keys = one.getString("v");
+                    continue;
+                }
+                if (LOCAL.contains(key) || key.length() > 100) continue;
+                Object v;
+                switch (t) {
+                    case "s": v = one.getString("v"); break;
+                    case "i": v = one.getInt("v"); break;
+                    case "l": v = one.getLong("v"); break;
+                    case "b": v = one.getBoolean("v"); break;
+                    case "f": v = (float) one.getDouble("v"); break;
                     case "set": {
                         Set<String> set = new HashSet<>();
                         JSONArray a = one.getJSONArray("v");
                         for (int i = 0; i < a.length(); i++) set.add(a.getString(i));
-                        ed.putStringSet(key, set);
+                        v = set;
                         break;
                     }
-                    default: continue;
+                    default: throw new IllegalArgumentException("bad type for " + key);
                 }
-                n++;
+                if (managed.contains(key) && !BackupRules.ok(key, v, languages, Recs.MAX_CARDS, SleepOverlay.PLACES)) {
+                    throw new IllegalArgumentException("bad value for " + key);
+                }
+                values.put(key, v);
             }
-            ed.commit();
+            boolean remoteOk = keys != null && RemoteKeys.supported() && BackupRules.sameRemote(codes(keys), Prefs.KEYS);
+            SharedPreferences.Editor ed = sp().edit();
+            for (String key : sp().getAll().keySet()) if (!LOCAL.contains(key)) ed.remove(key);
+            for (Map.Entry<String, Object> e : values.entrySet()) {
+                Object v = e.getValue();
+                if (v instanceof String) ed.putString(e.getKey(), (String) v);
+                else if (v instanceof Integer) ed.putInt(e.getKey(), (Integer) v);
+                else if (v instanceof Long) ed.putLong(e.getKey(), (Long) v);
+                else if (v instanceof Boolean) ed.putBoolean(e.getKey(), (Boolean) v);
+                else if (v instanceof Float) ed.putFloat(e.getKey(), (Float) v);
+                else {
+                    @SuppressWarnings("unchecked") Set<String> set = (Set<String>) v;
+                    ed.putStringSet(e.getKey(), set);
+                }
+            }
+            if (!ed.commit()) throw new java.io.IOException("couldn't save the settings");
+            boolean remoteDone = remoteOk && Prefs.setKeysText(keys);
             //noinspection ResultOfMethodCallIgnored
-            incoming().delete();
-            out.putString("result", "applied " + n + " settings; the home screen restarts");
+            f.delete();
+            String remote = keys == null ? "" : remoteDone ? "; remote buttons copied"
+                    : remoteOk ? "; remote buttons NOT saved" : "; remote buttons kept (another remote)";
+            out.putString("result", "applied " + values.size() + " settings" + remote + "; the home screen restarts");
+            android.content.Context app = getContext().getApplicationContext();
+            if (remoteDone) HomeMode.ensureRemoteService(app, 3_000);
+            Updates.schedule(app);   // the automatic check follows its switch
             // The home screen and its settings start over with them (Home, or the system, brings them back).
             new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 500);
         } catch (Exception e) {
-            out.putString("result", "failed: " + e.getMessage());
+            out.putString("result", "failed, nothing changed: " + e.getMessage());
+        }
+        return out;
+    }
+
+    /** The key codes a remote buttons file names ("code=app" lines; the TV Status line isn't a button). */
+    static Set<String> codes(String keysText) {
+        Set<String> out = new HashSet<>();
+        for (String line : keysText.split("\n")) {
+            int eq = line.indexOf('=');
+            if (eq > 0 && line.substring(0, eq).matches("[0-9]+")) out.add(line.substring(0, eq));
         }
         return out;
     }
