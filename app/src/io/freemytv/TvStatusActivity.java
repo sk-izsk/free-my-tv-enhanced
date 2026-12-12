@@ -31,7 +31,6 @@ import android.view.View;
 import android.view.WindowManager;
 
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * [custom] The owner's addition (see ENHANCED.md): TV Status, a glass panel on the right over the live home screen,
@@ -57,7 +56,7 @@ public class TvStatusActivity extends Activity {
     private static final int REBOOT = 3, PERF = 4;
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService io = Workers.single("tv-status");
     private PanelView view;
     private Click click;
     private volatile boolean open = true;

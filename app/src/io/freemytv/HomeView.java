@@ -1017,6 +1017,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         getContext().unregisterReceiver(perf);   // [custom]
     }
 
+    /** [custom] Memory is short and the home screen is hidden: drop what reloads by itself (the genre rows' images). */
+    void trimHidden() {
+        if (!running) genreRows.trimImages();
+    }
+
     void destroy() {
         pause();
         try {
@@ -1025,6 +1030,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         click.release();
         watchArt.close();   // its thread is shared: nothing is left running for this view
+        genreRows.close();   // [custom] likewise: its loads publish nothing into this view
     }
 
     /**
@@ -1383,10 +1389,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (clockMode()) heroLayer.invalidate();
         }
 
-        // Busy: something is moving, or the sheet or the drawer is open.
+        // Busy: something is moving. [custom] An open sheet or drawer that has settled no longer counts: every key and
+        // pointer event, and each menu, folder and toast, wakes the loop (wake), so a still panel costs one frame a
+        // second, not sixty.
         boolean busy = tilesMoving || statusMoving || heroMoving || drawerItemsMoving || gridMoving || drawerMoving || rowsMoving || genreMoving || folderMoving || selMoving   // [custom] rowsMoving, genreMoving, folderMoving
-                || menuMoving || sheetMoving || toastFading || heroFading || bgFading || nightMoving || tintMoving || sheetOpen
-                || sheet.value > 0.001f || recentMoving || drawerOpen || drawer.value > 0.001f || toast != null || !toasts.isEmpty();
+                || menuMoving || sheetMoving || toastFading || heroFading || bgFading || nightMoving || tintMoving
+                || recentMoving || toast != null || !toasts.isEmpty();
         idle = !busy;
         if (busy) Choreographer.getInstance().postFrameCallback(this);
         else Choreographer.getInstance().postFrameCallbackDelayed(this, 1000);
@@ -3275,6 +3283,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** A mouse (or a touch screen) clicks what is under it, like OK on the focused item. */
     @Override public boolean onTouchEvent(MotionEvent e) {
+        wake();   // [custom] the frame loop rests while a panel is still
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 touchX = e.getX();
@@ -3290,12 +3299,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** A mouse moves the focus to what is under the pointer, like a trackpad on tvOS. */
     @Override public boolean onHoverEvent(MotionEvent e) {
+        wake();   // [custom] the frame loop rests while a panel is still
         if (e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE) hover(e.getX(), e.getY());
         return true;
     }
 
     /** The mouse wheel moves through the shelf, the cards, the drawer and All Apps. */
     @Override public boolean onGenericMotionEvent(MotionEvent e) {
+        wake();   // [custom] the frame loop rests while a panel is still
         if (e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
             float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
             if (v != 0) {
@@ -6024,6 +6035,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 if (items.isEmpty()) continue;
                 genreShown.add(g);
                 genreItems.add(items);
+                genreRows.prefetch(items);   // [custom] this tab's images, before the rows slide in
             }
         }
         for (int r = 0; r < genreShown.size(); r++) genreItem[r] = Math.min(genreItem[r], genreItems.get(r).size() - 1);

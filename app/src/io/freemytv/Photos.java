@@ -20,7 +20,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Your own photos. A computer puts them in the app's external files folder (tools/photos.py: adb push to
@@ -309,7 +308,7 @@ final class Photos {
 
     // MARK: - The home screen's background
 
-    private static final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private static final ExecutorService worker = Workers.single("photos");   // [custom] background priority
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static File built, building;
     /** Who asked while it was being built: all are told once it's ready (the home screen redraws then). */

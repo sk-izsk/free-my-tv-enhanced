@@ -255,7 +255,13 @@ public class HomeActivity extends Activity {
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_COMPLETE) Recs.get(this).trim();
+        // [custom] From BACKGROUND (the home screen is off screen and in the cached list), not only COMPLETE: a 2 GB
+        // TV that swaps reached COMPLETE late or never. What's released is what isn't on the first screen when Home
+        // comes back (Recs keeps Explore's picks), so the return stays as fast.
+        if (level >= TRIM_MEMORY_BACKGROUND) {
+            Recs.get(this).trim();
+            if (home != null) home.trimHidden();
+        }
     }
 
     /** The key is one of Remote Buttons' rows on this TV. */
