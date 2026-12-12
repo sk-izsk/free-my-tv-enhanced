@@ -409,6 +409,41 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // "All Apps" sheet
     private List<HomeApps.Item> others = new ArrayList<>();
     private Spring[] gridFocus = new Spring[0];
+    // [custom] An open folder's focus glides from app to app, and a moved app and its neighbor slide into their places.
+    private final Spring[] folderFocus = new Spring[3 * F_COLUMNS], folderSlideX = new Spring[3 * F_COLUMNS],
+            folderSlideY = new Spring[3 * F_COLUMNS];
+    {
+        for (int i = 0; i < folderFocus.length; i++) {
+            folderFocus[i] = new Spring(0.3f, 0.82f, 0);
+            folderSlideX[i] = new Spring(0.3f, 0.82f, 0);
+            folderSlideY[i] = new Spring(0.3f, 0.82f, 0);
+        }
+    }
+
+    /** [custom] Points the folder's focus springs at folderIndex. */
+    private void folderRetarget(boolean snap) {
+        for (int i = 0; i < folderFocus.length; i++) {
+            folderFocus[i].target = folderOpen && i == folderIndex ? 1 : 0;
+            if (snap) folderFocus[i].snap(folderFocus[i].target);
+        }
+    }
+
+    /** [custom] The app at `from` went to `to` and the ones between moved one place: each slides from where it was. */
+    private void folderShift(int from, int to) {
+        int step = to > from ? 1 : -1;
+        for (int j = from; j != to; j += step) slideFrom(j, j + step);   // the app now at j was at j + step
+        slideFrom(to, from);
+    }
+
+    private void slideFrom(int now, int was) {
+        folderCell(was, gridCell);
+        float wx = gridCell.left, wy = gridCell.top;
+        folderCell(now, gridCell);
+        folderSlideX[now].snap(wx - gridCell.left);
+        folderSlideY[now].snap(wy - gridCell.top);
+        folderSlideX[now].target = folderSlideY[now].target = 0;
+    }
+
     private String[] gridLabels;
     private final Spring sheet = new Spring(0.38f, 0.9f, 0);
     private final Spring scroll = new Spring(0.34f, 1f, 0);
@@ -1366,7 +1401,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         boolean menuMoving = menu.step(dt) | menuPick.step(dt);
         if (menuMoving || nightMoving && menuOpen) menuLayer.invalidate();
         else if (!menuOpen && !folderShown() && menuLayer.getVisibility() == VISIBLE) menuLayer.setVisibility(INVISIBLE);   // [custom] folderShown
-        boolean folderMoving = folderAnim.step(dt);   // [custom]
+        boolean folderMoving = folderAnim.step(dt) | step(folderFocus, dt) | step(folderSlideX, dt) | step(folderSlideY, dt);   // [custom]
         if (folderMoving || selMoving && folderSelecting) menuLayer.invalidate();
         boolean recentMoving = recents != null && recents.step(dt);
         if (recents != null) {
@@ -2941,6 +2976,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             folderFrom.set(from);
             fillFolder(f);
             folderOpen = true;
+        folderRetarget(true);   // [custom]
             folderAnim.snap(1);
             menuLayer.setVisibility(VISIBLE);
             menuLayer.invalidate();
@@ -4766,6 +4802,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             folderApps.add(it);
         }
         folderIndex = Math.min(folderIndex, Math.max(0, folderApps.size() - 1));
+        folderRetarget(true);   // [custom]
         layoutFolder();
         menuLayer.invalidate();
     }
@@ -4791,6 +4828,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         folderFrom.set(from);
         fillFolder(f);
         folderOpen = true;
+        folderRetarget(true);   // [custom]
         folderAnim.target = 1;
         if (folderPlain) folderAnim.snap(1);
         menuLayer.setVisibility(VISIBLE);
@@ -4844,7 +4882,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             c.drawText(folderItem.label, w / 2f, 124 * k, sheetTitle);
             for (int i = 0; i < folderApps.size() && i < 3 * F_COLUMNS; i++) {
                 folderCell(i, gridCell);
-                float f = i == folderIndex ? 1 : 0;
+                gridCell.offset(folderSlideX[i].value, folderSlideY[i].value);   // [custom]
+                float f = folderFocus[i].value;
                 boolean on = folderSelecting && selected.contains(folderApps.get(i).pkg);
                 drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, folderAppMoving && f > 0 ? 0.16f : 0.08f);
                 if (folderSelecting) drawCheck(c, cell, on);
@@ -4888,6 +4927,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float mw = (HomeApps.TILE_W - 48) / 2f, mh = (HomeApps.TILE_H - 48) / 2f;
         for (int i = 0; i < folderApps.size() && i < 3 * F_COLUMNS; i++) {
             folderCell(i, gridCell);
+            gridCell.offset(folderSlideX[i].value, folderSlideY[i].value);   // [custom] sliding into place
             boolean preview = i < 4;
             float e = preview ? v : smoothstep(0.3f, 1, a);
             if (!preview && e <= 0.01f) continue;
@@ -4895,7 +4935,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             float fromY = preview ? folderFrom.top + (18 + (i / 2) * (mh + 12) + mh / 2) * ty : tmp.centerY();
             float fromW = preview ? mw * tx / gridCell.width() : 0, fromH = preview ? mh * ty / gridCell.height() : 0;
             float cx = gridCell.centerX(), cy = gridCell.centerY();
-            float f = folderOpen && i == folderIndex ? content : 0;
+            float f = folderFocus[i].value * content;   // [custom] glides from app to app
             boolean on = folderSelecting && selected.contains(folderApps.get(i).pkg);   // [custom]
             c.save();
             c.translate(fromX + (cx - fromX) * e, fromY + (cy - fromY) * e);
@@ -4931,6 +4971,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                     int next = folderIndex + d;
                     if (next >= 0 && next < Math.min(n, 3 * F_COLUMNS) && (d == 1 || d == -1 ? next / F_COLUMNS == folderIndex / F_COLUMNS : true)) {
                         folderIndex = next;
+                        folderRetarget(false);   // [custom] it glides
                         click.move();
                         menuLayer.invalidate();
                     }
@@ -4994,7 +5035,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 boolean sameRow = d != 1 && d != -1 || next / F_COLUMNS == folderIndex / F_COLUMNS;
                 if (next >= 0 && next < Math.min(n, 3 * F_COLUMNS) && sameRow) {
                     folderApps.add(next, folderApps.remove(folderIndex));
+                    folderShift(folderIndex, next);
                     folderIndex = next;
+                    folderRetarget(true);
                     click.move();
                     menuLayer.invalidate();
                 }
@@ -5011,6 +5054,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                     folderApps.clear();
                     folderApps.addAll(folderMoveOrigin);
                     folderIndex = Math.max(0, folderApps.indexOf(moved));
+                    folderRetarget(true);
                     folderAppMoving = false;
                     folderMoveOrigin = null;
                     click.move();
