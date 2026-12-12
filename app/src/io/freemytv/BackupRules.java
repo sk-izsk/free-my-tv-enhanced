@@ -18,14 +18,14 @@ final class BackupRules {
     static final List<String> BOOLEANS = Collections.unmodifiableList(Arrays.asList("hideAnimation", "statusicons",
             "sounds", "saverWatch", "weather", "quotes", "photos", "androidapps", "shelfRecent", "sleepShown",
             "cornerclock", "burnin", "bluetoothaudio",
-            "folderAnimation", "titleClock", "cardHighlight", "performance", "cwRow", "autoUpdates"));   // [custom] the last six
+            "folderAnimation", "titleClock", "cardHighlight", "performance", "cwRow", "autoUpdates", "contrast"));   // [custom] the last seven
     /** Comma lists (shelf, top buttons, inputs, services): not set in Home Settings until the person changes them. */
     static final List<String> LISTS = Collections.unmodifiableList(Arrays.asList("servicesOff", "servicesOn", "shelf",
             "topButtons", "inputsOrder", "inputsHidden"));
     static final List<String> CHOICES = Collections.unmodifiableList(Arrays.asList("language", "temperature", "theme",
             "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace", "darkFrom", "darkUntil",
             "blur",
-            "font", "picksSource"));   // [custom] the last two
+            "font", "picksSource", "perfMode"));   // [custom] the last three
     /** [custom] Enhanced's own lists and folders (ENHANCED.md): long ones, and some hold names with spaces. */
     static final List<String> OWN = Collections.unmodifiableList(Arrays.asList("allAppsOrder", "openWith",
             "shortcutsHidden", "shortcutsOrder", "tasteGenres", "tasteLoved", "tasteNo", "genreRows", "folders"));
@@ -72,6 +72,7 @@ final class BackupRules {
         switch (key) {
             case "font": return one(value, "inter", "comic", "mono");   // [custom]
             case "picksSource": return one(value, "trending", "taste");   // [custom]
+            case "perfMode": return one(value, "auto", "full", "light");   // [custom] Performance mode
             case "language": return value instanceof String && (value.equals("auto") || languages.contains(value));
             case "temperature": return one(value, "auto", "C", "F");
             case "theme": return one(value, "auto", "light", "dark", "schedule");

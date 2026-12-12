@@ -39,7 +39,8 @@ uninstalled, and one button brings the factory home screen back.
 - **Remote buttons that fix themselves:** when the TV closes the app at standby, its remote button helper comes back by
   itself
 - **Your drawer, your way:** choose which shortcuts and top buttons show, and their order
-- **Performance mode** for slower TVs
+- **Performance mode** (Auto, Full or Light) for slower TVs, and **High contrast** for brighter grey text
+- **Undo** for shelf and folder changes, and **Search** in Home Settings
 - **Everything in Free My TV 2.0:** Fire TV, Plex sign-in, My Photos, inputs on the shelf, Bluetooth audio, a small
   clock, burn-in protection, export and import settings; plus a **Folder animation** switch
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another

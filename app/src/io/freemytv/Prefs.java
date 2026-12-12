@@ -525,6 +525,13 @@ final class Prefs {
         return out;
     }
 
+    /** [custom] Undo: the shelf as shelf() read it, joined (null: never edited, the built-in list). */
+    static void restoreShelf(String joined) {
+        if (joined == null) sp().edit().remove("shelf").apply();
+        else put("shelf", joined);
+        version++;
+    }
+
     static void setShelf(List<String> packages) {
         StringBuilder sb = new StringBuilder();
         for (String p : packages) sb.append(sb.length() == 0 ? "" : ",").append(p);
@@ -537,6 +544,19 @@ final class Prefs {
 
     /** [custom] Folder animation (Home Settings): ours (blur, the panel grows, apps fly in), or off: they just switch. */
     static boolean folderAnimation() { return sp().getBoolean("folderAnimation", true); }
+
+    /** [custom] High contrast: the home screen's grey text drawn brighter, for bright backdrops and weak eyes. */
+    static boolean highContrast() { return sp().getBoolean("contrast", false); }
+
+    static void setHighContrast(boolean on) { put("contrast", on); }
+
+    /** [custom] How many more times All Apps says "Hold OK on an app for more" (3, then 0 after the first hold). */
+    static int holdHintsLeft() { return sp().getInt("holdHints", 3); }
+
+    static void setHoldHintsLeft(int n) { sp().edit().putInt("holdHints", Math.max(0, n)).apply(); }   // quietly: no rebuild
+
+    /** [custom] Folder animation, unless Performance mode is Light. */
+    static boolean folderMoves() { return folderAnimation() && !Ui.lite; }
     static void setFolderAnimation(boolean on) { put("folderAnimation", on); }
 
     // MARK: - Sleep timer
@@ -943,12 +963,33 @@ final class Prefs {
 
     static void setGenreRows(List<String> names) { put("genreRows", String.join(",", names)); }
 
-    /** [custom] Performance mode: no glass, no blurred shadows, no sheen (Ui.lite; the home screen restarts with it). */
+    /**
+     * [custom] Performance mode, resolved: Light means no glass, no blurred shadows, no sheen, no folder animation and
+     * no genre row prefetch (Ui.lite; the home screen restarts with it).
+     */
     static boolean performance() {
-        return sp().getBoolean("performance", false);
+        String m = performanceMode();
+        return m.equals("light") || m.equals("auto") && autoLight;
     }
 
-    static void setPerformance(boolean on) { put("performance", on); }
+    /** [custom] Set at every process start (App): Android marks this TV low on memory (ro.config.low_ram). */
+    static volatile boolean autoLight;
+
+    /** [custom] "auto" (Light only where Android marks the TV low on memory), "full" or "light". */
+    static String performanceMode() {
+        String m = sp().getString("perfMode", null);
+        if ("auto".equals(m) || "full".equals(m) || "light".equals(m)) return m;
+        return sp().getBoolean("performance", false) ? "light" : "auto";   // 1.4 and older: an on/off switch
+    }
+
+    /** [custom] The next of Auto, Full and Light (dir 1) or the one before (-1). */
+    static void stepPerformanceMode(int dir) {
+        String[] all = {"auto", "full", "light"};
+        int i = java.util.Arrays.asList(all).indexOf(performanceMode());
+        String next = all[(i + (dir < 0 ? 2 : 1)) % 3];
+        put("perfMode", next);
+        put("performance", next.equals("light"));   // what a backup file from 1.4 and older carries
+    }
 
     /** [custom] Folders (Folders), as JSON. */
     static String foldersJson() {

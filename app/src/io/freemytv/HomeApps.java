@@ -92,6 +92,7 @@ final class HomeApps {
         boolean connected = true;
         HomeAssistant.Control control;   // HOME_ASSISTANT: the entity it shows and calls
         String address;     // BLUETOOTH: the device's address; `connected` says whether it is
+        boolean fresh;      // [custom] APP: installed in the last 24 hours (a dot in All Apps)
 
         void setTile(Bitmap b) {
             tile = b;
@@ -978,6 +979,15 @@ final class HomeApps {
         return ShelfKeys.resolve(keys, launchable, listed, maxShelf(c)).contains(pkg);
     }
 
+    /** [custom] Installed (not updated) in the last 24 hours. */
+    private static boolean installedToday(PackageManager pm, String pkg) {
+        try {
+            return System.currentTimeMillis() - pm.getPackageInfo(pkg, 0).firstInstallTime < 24 * 3600_000L;
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** Installed, enabled TV apps that are not on the home screen (the TV's Settings is among them), plus our own. */
     static List<Item> others(Context c) {
         PackageManager pm = c.getPackageManager();
@@ -999,6 +1009,7 @@ final class HomeApps {
             it.key = pkg;
             it.label = app[1];
             it.setTile(appTile(c, null, pkg, 0));
+            it.fresh = installedToday(pm, pkg);   // [custom]
             items.add(it);
         }
         Collections.sort(items, (a, b) -> a.label.toLowerCase(Locale.ROOT).compareTo(b.label.toLowerCase(Locale.ROOT)));

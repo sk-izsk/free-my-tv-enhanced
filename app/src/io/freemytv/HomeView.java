@@ -457,6 +457,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint veil = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint freshDot = new Paint(Paint.ANTI_ALIAS_FLAG);   // [custom] All Apps: installed today
+    private int gridDim = 0x99FFFFFF;   // [custom] an app's name in All Apps when not focused (High contrast: brighter)
+    { freshDot.setColor(0xFF5AA9FF); }
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tileFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF tmp = new RectF(), cell = new RectF(), screen = new RectF();
@@ -836,6 +839,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         super(a);
         activity = a;
         Ui.lite = Prefs.performance();   // [custom] Performance mode (settings restart the home screen)
+        Ui.contrast = Prefs.highContrast();   // [custom] High contrast
+        gridDim = Ui.contrast ? 0xE6FFFFFF : 0x99FFFFFF;
         data = HomeData.get(a);
         recs = Recs.get(a);
         genreRows = new GenreRows(a, recs, this);   // [custom]
@@ -1735,6 +1740,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return blend(onLight, onDark, dark());
     }
 
+    /** [custom] A grey text color; with High contrast (Ui.contrast) it is most of the way to the full ink. */
+    private int dim(int onLight, int onDark) {
+        if (!Ui.contrast) return tone(onLight, onDark);
+        return tone(blend(onLight, L_INK, 0.6f), blend(onDark, WHITE, 0.6f));
+    }
+
     private float tone(float onLight, float onDark) {
         return onLight + (onDark - onLight) * dark();
     }
@@ -1742,18 +1753,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** Text colors for the current night value (dark by day, white at night). */
     private void applyTone() {
         lTitle.setColor(tone(L_INK, WHITE));
-        lTab.setColor(tone(L_DIM, 0xFF8E8E93));
+        lTab.setColor(dim(L_DIM, 0xFF8E8E93));
         lTabOn.setColor(tone(L_INK, WHITE));
         lCardTitle.setColor(tone(L_INK, WHITE));
-        lCardMeta.setColor(tone(L_DIM, 0xFF98989D));
-        lQuote.setColor(tone(L_FAINT, 0xB8FFFFFF));
+        lCardMeta.setColor(dim(L_DIM, 0xFF98989D));
+        lQuote.setColor(dim(L_FAINT, 0xB8FFFFFF));
         lTip.setColor(tone(L_INK, WHITE));
-        lDate.setColor(tone(L_DIM, 0xFF98989D));
+        lDate.setColor(dim(L_DIM, 0xFF98989D));
         lClock.setColor(tone(L_INK, WHITE));
-        lWeather.setColor(tone(L_DIM, 0xFF98989D));
-        lClockQuote.setColor(tone(L_DIM, 0xFF98989D));
+        lWeather.setColor(dim(L_DIM, 0xFF98989D));
+        lClockQuote.setColor(dim(L_DIM, 0xFF98989D));
         lSmallClock.setColor(Ui.alpha(tone(L_INK, 0xEBFFFFFF), 0.85f));   // as the status icons on the same line
-        staleQuote.setColor(tone(L_FAINT, 0x99FFFFFF));
+        staleQuote.setColor(dim(L_FAINT, 0x99FFFFFF));
         if (continueMode()) applyWatchContrast();
     }
 
@@ -2587,15 +2598,15 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void drawDrawer(Canvas c) {
         if (drawerItems.isEmpty()) return;
-        rowTitle.setColor(tone(L_DIM, 0xB3FFFFFF));
-        cardTitle.setColor(tone(L_DIM, 0xB3FFFFFF));
+        rowTitle.setColor(dim(L_DIM, 0xB3FFFFFF));
+        cardTitle.setColor(dim(L_DIM, 0xB3FFFFFF));
         cardText.setColor(drawerInk(0.95f));
-        cardDim.setColor(tone(L_DIM, 0xADFFFFFF));
-        cardDimRight.setColor(tone(L_FAINT, 0x99FFFFFF));
+        cardDim.setColor(dim(L_DIM, 0xADFFFFFF));
+        cardDimRight.setColor(dim(L_FAINT, 0x99FFFFFF));
         bigTemp.setColor(drawerInk(1));
-        hourPaint.setColor(tone(L_DIM, 0xADFFFFFF));
+        hourPaint.setColor(dim(L_DIM, 0xADFFFFFF));
         hourTemp.setColor(drawerInk(0.95f));
-        dayLow.setColor(tone(L_DIM, 0xADFFFFFF));
+        dayLow.setColor(dim(L_DIM, 0xADFFFFFF));
         pricePaint.setColor(drawerInk(0.95f));
         float titleBase = ROW_TITLE * k;
         if (drawerInputs > 0) c.drawText(Ui.tr("Inputs"), drawerRects[0].left + 4 * k, titleBase, rowTitle);
@@ -2662,7 +2673,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         }
         if (!rainText.isEmpty()) {
-            rainPaint.setColor(tone(L_FAINT, 0x99FFFFFF));   // the card's quiet tone, as the prices' note beside it
+            rainPaint.setColor(dim(L_FAINT, 0x99FFFFFF));   // the card's quiet tone, as the prices' note beside it
             c.drawText(rainText, r.right - 34 * k, r.top + 54 * k, rainPaint);
         }
         String symbol = Symbols.weather(wx.code, wx.isDay);
@@ -2748,7 +2759,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private float sunItem(Canvas c, String symbol, String label, float x, float base) {
         float size = 22 * k, sw = Symbols.width(getContext(), symbol, size);
-        Symbols.draw(getContext(), c, symbol, x + sw / 2, base - Ui.halfCap(cardDim), size, tone(L_DIM, 0xB3FFFFFF));
+        Symbols.draw(getContext(), c, symbol, x + sw / 2, base - Ui.halfCap(cardDim), size, dim(L_DIM, 0xB3FFFFFF));
         c.drawText(label, x + sw + 10 * k, base, cardDim);
         return x + sw + 10 * k + cardDim.measureText(label);
     }
@@ -2808,7 +2819,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             int i = coins[j];
             float base = r.top + (110 + 52 * j) * k, mid = base - cap / 2;
             float gw = Glyphs.width(getContext(), HomeData.COINS[i], cap);
-            Glyphs.coin(getContext(), c, HomeData.COINS[i], x + 14 * k, mid, cap, tone(L_DIM, 0xCCFFFFFF));
+            Glyphs.coin(getContext(), c, HomeData.COINS[i], x + 14 * k, mid, cap, dim(L_DIM, 0xCCFFFFFF));
             c.drawText(HomeData.coinName(i), x + Math.max(gw, 28 * k) / 2 + 30 * k, base, cardText);
             c.drawText(priceText[i], right - 128 * k, base, pricePaint);
             double change = data.changes[i];
@@ -2995,6 +3006,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void openSheet() {
         if (appsStale) reload();   // [custom] apps changed while it was closed
+        int hints = Prefs.holdHintsLeft();   // [custom] first-use hint: folders and Select several are behind a hold
+        if (hints > 0) {
+            Prefs.setHoldHintsLeft(hints - 1);
+            showToast(Ui.tr("Hold OK on an app for more"));
+        }
         sheetOpen = true;
         gridIndex = 0;
         scroll.snap(0);
@@ -3059,8 +3075,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             boolean on = tick && selected.contains(others.get(i).pkg);
             drawCard(c, others.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, appMoving && i == gridIndex ? 0.16f : 0.08f);   // [custom] lifted
             if (tick) drawCheck(c, cell, on);
+            else if (others.get(i).fresh) {   // [custom] installed today: a blue dot in the corner
+                c.drawCircle(cell.right - 16 * k, cell.top + 16 * k, 7 * k, freshDot);
+            }
             if (sheetOpen && i == gridIndex) focusedCell.set(cell);
-            gridLabel.setColor(blend(0x99FFFFFF, 0xFFFFFFFF, Ui.clamp(f)));
+            gridLabel.setColor(blend(gridDim, 0xFFFFFFFF, Ui.clamp(f)));   // [custom] gridDim
             c.drawText(gridLabels[i], gridCell.centerX(), gridCell.bottom + (40 + 6 * f) * k, gridLabel);
         }
     }
@@ -4096,6 +4115,51 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         recs.refreshIfStale();
     }
 
+    // MARK: - [custom] Undo: the shelf and the folders as they were before a hold-OK menu changed them
+
+    private static final long UNDO_MS = 30_000;
+    private String undoShelf, undoFolders;
+    private long undoUntil;
+
+    /** The first hold-OK: the hint has done its job. */
+    private void heldOk() {
+        if (Prefs.holdHintsLeft() > 0) Prefs.setHoldHintsLeft(0);
+        dismissToast(Ui.tr("Hold OK on an app for more"));
+    }
+
+    private boolean undoReady() {
+        return SystemClock.uptimeMillis() < undoUntil;
+    }
+
+    /** Before a menu choice: what it may change. Shortly after, if it changed something, Undo is offered for 30 s. */
+    private void keepForUndo() {
+        List<String> shelf = Prefs.shelf();
+        undoShelf = shelf == null ? null : String.join(",", shelf);
+        undoFolders = Prefs.foldersJson();
+        handler.removeCallbacks(offerUndo);
+        handler.postDelayed(offerUndo, 400);
+    }
+
+    private final Runnable offerUndo = () -> {
+        List<String> shelf = Prefs.shelf();
+        String now = shelf == null ? null : String.join(",", shelf);
+        if (java.util.Objects.equals(now, undoShelf) && Prefs.foldersJson().equals(undoFolders)) return;
+        undoUntil = SystemClock.uptimeMillis() + UNDO_MS;
+        showToast(Ui.tr("Changed your mind? Hold OK and pick Undo."));
+    };
+
+    private void undo() {
+        if (!undoReady()) return;
+        undoUntil = 0;
+        Prefs.setFoldersJson(undoFolders);
+        Prefs.restoreShelf(undoShelf);
+        shelfEdited = true;
+        click.open();
+        showToast(Ui.tr("Undone."));
+        refreshOpenFolder();
+        foldersChanged();
+    }
+
     // MARK: - [custom] All Apps: the menu of a held app (Move, Add to / Remove from shelf, App info), ENHANCED.md
 
     private void showAppMenu() {
@@ -4118,6 +4182,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         menuTitle = TextUtils.ellipsize(it.label, new TextPaint(menuTitlePaint), width, TextUtils.TruncateAt.END).toString();
         menuSub = "";
         int n = 0;
+        heldOk();   // [custom]
+        if (undoReady()) menuOptions[n++] = Ui.tr("Undo");   // [custom]
         menuOptions[n++] = Ui.tr("Move");
         if (canToggleShelf(gridIndex)) {
             menuOptions[n++] = HomeApps.shelfPackages(getContext()).contains(it.pkg) ? Ui.tr("Remove from the shelf") : Ui.tr("Add to the shelf");
@@ -4142,6 +4208,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void pickAppMenu(HomeApps.Item it, int choice) {
         String option = choice < menuCount ? menuOptions[choice] : "";
+        if (option.equals(Ui.tr("Undo"))) {   // [custom]
+            undo();
+            return;
+        }
+        if (!option.isEmpty() && !option.equals(Ui.tr("Cancel"))) keepForUndo();   // [custom]
         if (menuMode != M_APP) {
             pickFolderMenu(it, choice, option);
             return;
@@ -4247,6 +4318,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Opens a menu of the app menu's kind, with these options (the last is Cancel). */
     private void openMenuOf(int mode, HomeApps.Item it, String title, String sub, List<String> options) {
+        heldOk();   // [custom]
+        if (mode != M_FOLDER_PICK && undoReady()) {   // [custom] Undo first (the folder picker counts its rows)
+            options = new ArrayList<>(options);
+            options.add(0, Ui.tr("Undo"));
+        }
         float width = (MENU_W - 2 * MENU_PAD) * k;
         menuItem = null;
         menuOpenPick = null;
@@ -4668,7 +4744,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (f == null) return;
         folderItem = it;
         if (!it.key.equals(folderFrostKey)) folderFrosted = false;   // [custom]
-        if (Prefs.folderAnimation()) ScreenBlur.capture(activity, handler, b -> {
+        if (Prefs.folderMoves()) ScreenBlur.capture(activity, handler, b -> {   // [custom] folderMoves: not in Light
             if (b == null) return;
             folderFrostPaint.setShader(screenShader(b));
             Bitmap dim = b.copy(Bitmap.Config.ARGB_8888, true);   // the dim baked in, for around the panel
@@ -4705,7 +4781,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** The panel: four apps across, centered, as many rows as it takes (up to the screen). */
     private void layoutFolder() {
         int n = Math.max(1, folderApps.size()), rows = Math.min(3, (n + F_COLUMNS - 1) / F_COLUMNS);
-        folderPlain = !Prefs.folderAnimation();
+        folderPlain = !Prefs.folderMoves();   // [custom] Light: no animation either
         int cols = Math.min(F_COLUMNS, n);
         float pw = (cols * GRID_W + (cols - 1) * GRID_GAP + 2 * 60) * k;
         float ph = (110 + rows * GRID_ROW + 30) * k;
@@ -4738,7 +4814,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 boolean on = folderSelecting && selected.contains(folderApps.get(i).pkg);
                 drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, 0.08f);
                 if (folderSelecting) drawCheck(c, cell, on);
-                gridLabel.setColor(f > 0 ? 0xFFFFFFFF : 0x99FFFFFF);
+                gridLabel.setColor(f > 0 ? 0xFFFFFFFF : gridDim);   // [custom] gridDim
                 c.drawText(gridLabelFor(folderApps.get(i)), gridCell.centerX(), gridCell.bottom + 40 * k, gridLabel);
             }
             return;
@@ -4794,7 +4870,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             drawCard(c, folderApps.get(i), popCell(gridCell, i, on), GRID_RADIUS * k, f, 0.08f);
             if (folderSelecting) drawCheck(c, cell, on);
             if (content > 0.01f) {
-                gridLabel.setColor(Ui.alpha(f > 0 ? 0xFFFFFFFF : 0x99FFFFFF, content));
+                gridLabel.setColor(Ui.alpha(f > 0 ? 0xFFFFFFFF : gridDim, content));   // [custom] gridDim
                 c.drawText(gridLabelFor(folderApps.get(i)), cx, gridCell.bottom + 40 * k, gridLabel);
             }
             c.restore();
@@ -6035,7 +6111,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 if (items.isEmpty()) continue;
                 genreShown.add(g);
                 genreItems.add(items);
-                genreRows.prefetch(items);   // [custom] this tab's images, before the rows slide in
+                if (!Ui.lite) genreRows.prefetch(items);   // [custom] this tab's images, before the rows slide in (not in Light)
             }
         }
         for (int r = 0; r < genreShown.size(); r++) genreItem[r] = Math.min(genreItem[r], genreItems.get(r).size() - 1);
@@ -6107,10 +6183,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             drawServiceAndGenre(c, cell, p, false);   // [custom]
             fitPaint.set(lCardMeta);
             int a = lCardMeta.getAlpha();
-            lCardMeta.setColor(blend(tone(L_DIM, 0xFF98989D), tone(L_INK, WHITE), f));
+            lCardMeta.setColor(blend(dim(L_DIM, 0xFF98989D), tone(L_INK, WHITE), f));
             c.drawText(TextUtils.ellipsize(p.title, fitPaint, G_CARD_W * k, TextUtils.TruncateAt.END).toString(), x, cell.bottom + 36 * k, lCardMeta);
             if (p.meta != null && !p.meta.isEmpty()) {   // Movie · 2023 · ★7.6, quieter
-                lCardMeta.setColor(tone(L_FAINT, 0xFF8E8E93));
+                lCardMeta.setColor(dim(L_FAINT, 0xFF8E8E93));
                 c.drawText(TextUtils.ellipsize(p.meta, fitPaint, G_CARD_W * k, TextUtils.TruncateAt.END).toString(), x, cell.bottom + 66 * k, lCardMeta);
             }
             lCardMeta.setAlpha(a);

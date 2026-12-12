@@ -309,7 +309,7 @@ public class TvStatusActivity extends Activity {
     }
 
     private void perfText() {
-        rowText[PERF] = Prefs.performance() ? Ui.tr("On") : Ui.tr("Off");
+        rowText[PERF] = SettingsActivity.SettingsView.performanceValue();
     }
 
     // MARK: - Actions
@@ -317,9 +317,8 @@ public class TvStatusActivity extends Activity {
     private void act(int i) {
         if (busy) return;
         if (i == PERF) {   // the home screen behind reads Ui.lite as it draws
-            boolean on = !Prefs.performance();
-            Prefs.setPerformance(on);
-            Ui.lite = on;
+            Prefs.stepPerformanceMode(1);
+            Ui.lite = Prefs.performance();
             disarm();
             perfText();
             click.open();

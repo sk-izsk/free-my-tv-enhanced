@@ -876,7 +876,8 @@ public class SettingsActivity extends Activity {
                 int at = GROUP_MARK - r;
                 return at >= 0 && at < g.length ? g[at] : "settings";
             }
-            if (r >= COIN_ROWS && r < fontRow()) return "bitcoin";
+            if (r >= COIN_ROWS && r < contrastRow()) return "bitcoin";   // [custom] contrastRow
+            if (r == contrastRow()) return "lightbulb";   // [custom]
             if (r == HOME_ROW) return "lightbulb";
             if (r == fontRow()) return "settings";
             if (r == shortcutsRow()) return "smart_button";
@@ -1473,6 +1474,7 @@ public class SettingsActivity extends Activity {
             l.add("Ethereum");
             l.add("Solana");
             if (dollar()) l.add(Ui.tr("Dollar"));
+            l.add(Ui.tr("High contrast"));      // [custom] contrastRow()
             l.add(Ui.tr("Font"));               // [custom] fontRow()
             l.add(Ui.tr("Shortcuts"));          // [custom] shortcutsRow()
             l.add(Ui.tr("TV Status button"));   // [custom] statusKeyRow()
@@ -1517,10 +1519,14 @@ public class SettingsActivity extends Activity {
         // The rows keep their numbers: `gRows` says which row each line of the page is (a group page: its rows; the top
         // page: GROUP_MARK - g for group g, then Updates), `curRow()` the row under the focus.
         private static final int GROUP_MARK = -100, GROUPS = 8;
+        /** [custom] Search: its line on the top page (after the groups) and its page of matches, numbered as a group. */
+        private static final int SEARCH = GROUPS, SEARCH_MARK = GROUP_MARK - SEARCH;
+        private int[] searchRows = new int[0];
         private int group = -1;
         private int[] gRows = new int[0];
 
         private String groupName(int g) {
+            if (g == SEARCH) return Ui.tr("Search");   // [custom]
             switch (g) {
                 case 0: return Ui.tr("Look & feel");
                 case 1: return Ui.tr("Home screen");
@@ -1534,13 +1540,14 @@ public class SettingsActivity extends Activity {
         }
 
         private int[] buildRows(int g) {
+            if (g == SEARCH) return searchRows;   // [custom]
             java.util.ArrayList<Integer> r = new java.util.ArrayList<>();
             switch (g) {
                 case 0:
                     r.add(2);
                     if (schedule()) { r.add(DARK_FROM_ROW); r.add(DARK_UNTIL_ROW); }
                     r.add(BLUR_ROW); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(smallClockRow()); r.add(1); r.add(SOUNDS_ROW);
-                    r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW);
+                    r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     break;
                 case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
                 case 2: r.add(PHOTOS_ROW); r.add(SAVER_ROW); break;
@@ -1548,7 +1555,7 @@ public class SettingsActivity extends Activity {
                 case 4:
                     r.add(WEATHER_ROW); r.add(CITY_ROW); r.add(FORECAST_ROW);
                     r.add(QUOTES_ROW);
-                    for (int i = COIN_ROWS; i < fontRow(); i++) r.add(i);
+                    for (int i = COIN_ROWS; i < contrastRow(); i++) r.add(i);   // [custom] contrastRow
                     if (HOME_ROW >= 0) r.add(HOME_ROW);
                     break;
                 case 5: r.add(statusKeyRow()); r.add(LIVE_BUTTON_ROW); r.add(POWER_ON_ROW); break;
@@ -1556,6 +1563,7 @@ public class SettingsActivity extends Activity {
                 case 7: r.add(exportRow()); r.add(importRow()); break;
                 default:
                     for (int i = 0; i < GROUPS; i++) r.add(GROUP_MARK - i);
+                    r.add(SEARCH_MARK);   // [custom]
                     r.add(updatesRow());
                     r.add(autoRow());   // [custom]
             }
@@ -1567,6 +1575,47 @@ public class SettingsActivity extends Activity {
         private void setGroup(int g) {
             group = g;
             gRows = buildRows(g);
+        }
+
+        /** [custom] Search: a word typed with the TV's keyboard; the rows whose name has it make a page. */
+        private void askSearch() {
+            android.widget.EditText field = new android.widget.EditText(activity);
+            field.setSingleLine();
+            field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("Search"))
+                    .setView(field)
+                    .setPositiveButton(Ui.tr("Search"), (d, which) -> search(field.getText().toString()))
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .create();
+            field.setOnEditorActionListener((v, action, e) -> {
+                dialog.dismiss();
+                search(field.getText().toString());
+                return true;
+            });
+            dialog.show();
+        }
+
+        private void search(String query) {
+            String q = query.trim().toLowerCase(Ui.locale());
+            if (q.isEmpty()) return;
+            String[] labels = allLabels();
+            java.util.ArrayList<Integer> found = new java.util.ArrayList<>();
+            for (int r = 0; r < labels.length; r++) {
+                boolean shown = groupOf(r) >= 0 || r == updatesRow() || r == autoRow();   // not a row this TV hides
+                if (shown && labels[r].toLowerCase(Ui.locale()).contains(q)) found.add(r);
+            }
+            if (found.isEmpty()) {
+                Toast.makeText(getContext(), Ui.trf("No setting matches {word}.", "word", query.trim()), Toast.LENGTH_LONG).show();
+                return;
+            }
+            searchRows = new int[found.size()];
+            for (int i = 0; i < searchRows.length; i++) searchRows[i] = found.get(i);
+            setGroup(SEARCH);
+            pickScroll = 0;
+            focus = 0;
+            invalidate();
+            spoken.focusMoved();
         }
 
         /** The group a row belongs to (-1: the top page, for Updates). */
@@ -1604,6 +1653,11 @@ public class SettingsActivity extends Activity {
 
         private int fontRow() {
             return keyRow() - 6;
+        }
+
+        /** [custom] High contrast: the first of our rows after the coins (the coins end before it). */
+        private int contrastRow() {
+            return keyRow() - 7;
         }
 
         private static final String[] FONTS = {"inter", "comic", "mono"};
@@ -1647,6 +1701,14 @@ public class SettingsActivity extends Activity {
         }
 
         /** A key's row: "Not set", or the key's last 4 characters (all that's ever shown of it). */
+        /** [custom] Performance mode's value: Auto says what it picked on this TV. */
+        static String performanceValue() {
+            String m = Prefs.performanceMode();
+            if (m.equals("full")) return Ui.tr("performance|Full");
+            if (m.equals("light")) return Ui.tr("performance|Light");
+            return Ui.trf("Auto ({mode})", "mode", Prefs.performance() ? Ui.tr("performance|Light") : Ui.tr("performance|Full"));
+        }
+
         private static String keyValue(String key) {
             return key.length() < 4 ? Ui.tr("Not set") : "•••• " + key.substring(key.length() - 4);
         }
@@ -1665,7 +1727,7 @@ public class SettingsActivity extends Activity {
                     : new String[] {String.valueOf(Prefs.cards()), from, animation};
             return withCustom(base, Prefs.cardHighlight() ? Ui.tr("Highlight") : Ui.tr("Grow"),   // [custom]
                     onOff(Prefs.titleClock()), openWithValue(), onOff(Prefs.cwRow()),
-                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), onOff(Prefs.performance()));
+                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), performanceValue());
         }
 
         // [custom] The owner's rows at the end of the Picks screen (ENHANCED.md): Card focus, Time and weather, Open
@@ -1821,11 +1883,12 @@ public class SettingsActivity extends Activity {
             if (HOME_ROW >= 0) v[HOME_ROW] = onOff(HomeAssistant.on(getContext()));
             v[QUOTES_ROW] = onOff(Prefs.quotes());
             // No quotes widget, nowhere to show prices: the coins read as off (and stay locked) until it is back on.
-            for (int i = COIN_ROWS; i < fontRow(); i++) {   // [custom] up to our rows
+            for (int i = COIN_ROWS; i < contrastRow(); i++) {   // [custom] up to our rows
                 int k = i - COIN_ROWS;
                 v[i] = !Prefs.quotes() || !Prefs.coin(k) ? Ui.tr("Off")
                         : HomeData.unitUsd(k) ? Ui.tr("On, in dollars") : Ui.tr("On");
             }
+            v[contrastRow()] = onOff(Prefs.highContrast());   // [custom]
             v[fontRow()] = fontValue();   // [custom] by row, not by distance from the end: a new row can't shift them
             v[shortcutsRow()] = shortcutsValue();   // [custom]
             v[statusKeyRow()] = statusKeyValue();   // [custom]
@@ -1915,7 +1978,7 @@ public class SettingsActivity extends Activity {
                 whyDollar = d;
                 for (int r = 0; r < n; r++) {
                     String need = need(r);
-                    whyRows[r] = screen == HOME_SETTINGS && rowOf(pickScroll + r) >= COIN_ROWS && rowOf(pickScroll + r) < fontRow() && !Prefs.quotes()
+                    whyRows[r] = screen == HOME_SETTINGS && rowOf(pickScroll + r) >= COIN_ROWS && rowOf(pickScroll + r) < contrastRow() && !Prefs.quotes()
                             ? Ui.tr("Turn on the Quotes widget to pick its coins.")
                             : need == null ? null : Capabilities.missing(getContext(), need);
                 }
@@ -2214,8 +2277,8 @@ public class SettingsActivity extends Activity {
                     Prefs.setCardHighlight(!Prefs.cardHighlight());
                 } else if (focus == cardFocusRow() + 1) {        // [custom]
                     Prefs.setTitleClock(!Prefs.titleClock());
-                } else if (focus == cardFocusRow() + 7) {        // [custom] Performance mode
-                    Prefs.setPerformance(!Prefs.performance());
+                } else if (focus == cardFocusRow() + 7) {        // [custom] Performance mode: Auto, Full, Light
+                    Prefs.stepPerformanceMode(dir);
                 } else if (focus == cardFocusRow() + 4) {        // [custom] Suggestions
                     Prefs.setPicksSource(Taste.on() ? "trending" : "taste");
                 } else if (focus == cardFocusRow() + 3) {        // [custom] the row needs the same permission as the top
@@ -2253,6 +2316,11 @@ public class SettingsActivity extends Activity {
             }
             int row = curRow();
             if (row < 0) return;   // a group line on the top page: OK opens it
+            if (row == contrastRow()) {   // [custom] High contrast
+                Prefs.setHighContrast(!Prefs.highContrast());
+                spoken.focusMoved();
+                return;
+            }
             if (row == smallClockRow()) {
                 Prefs.setCornerClock(!Prefs.cornerClock());
                 spoken.focusMoved();   // TalkBack reads the row's new value
@@ -3433,6 +3501,7 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) == exportRow() ? Ui.tr("OK saves your choices to a file. No keys go in it.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == importRow() ? Ui.tr("OK restores your choices from that file.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == statusKeyRow() ? Ui.tr("Press that button twice quickly: TV Status opens over any app.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == SEARCH_MARK ? Ui.tr("OK: type a word from the setting's name.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) <= GROUP_MARK ? Ui.tr("OK opens the group.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
@@ -3584,6 +3653,8 @@ public class SettingsActivity extends Activity {
                 toggleWatchApp();
                 invalidate();
                 return;
+            } else if (screen == HOME_SETTINGS && curRow() == SEARCH_MARK) {   // [custom] Search: type, then the matches
+                askSearch();
             } else if (screen == HOME_SETTINGS && curRow() <= GROUP_MARK) {   // [custom] opens the group
                 setGroup(GROUP_MARK - curRow());
                 pickScroll = 0;
