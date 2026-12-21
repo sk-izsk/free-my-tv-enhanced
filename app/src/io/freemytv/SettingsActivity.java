@@ -1502,9 +1502,22 @@ public class SettingsActivity extends Activity {
             invalidate();
         }
 
+        private long stepAt;   // [custom] the last arrow press taken, on the keys' clock
+
+        /** [custom] A held arrow moves one step per 112 ms (80 across), so the focus stops where the key is let go. */
+        private boolean tooSoon(KeyEvent e) {
+            int code = e.getKeyCode();
+            boolean across = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
+            if (!across && code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN) return false;
+            if (e.getRepeatCount() > 0 && e.getEventTime() - stepAt < (across ? 80 : 112)) return true;
+            stepAt = e.getEventTime();
+            return false;
+        }
+
         boolean onKey(KeyEvent e) {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             if (screen == ABOUT && down && e.getRepeatCount() == 0) learn(e);   // [custom] then the key goes on as before
+            if (down && tooSoon(e)) return true;   // [custom]
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
                     if (screen == ABOUT) {
