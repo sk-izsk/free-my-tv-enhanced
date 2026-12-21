@@ -106,7 +106,7 @@ final class ServiceIcons {
             light += (54 * ((p >> 16) & 255) + 183 * ((p >> 8) & 255) + 19 * (p & 255)) >> 8;
             solid++;
         }
-        if (solid == 0 || light / solid > 70) return b;
+        if (solid == 0 || light / solid > 90) return b;
         Bitmap white = b.copy(Bitmap.Config.ARGB_8888, true);
         new Canvas(white).drawColor(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP);
         return white;

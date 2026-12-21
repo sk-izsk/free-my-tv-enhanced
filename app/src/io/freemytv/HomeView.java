@@ -237,6 +237,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      * edges hold still while the width passes from one to the other.
      */
     private final Spring unitAt = new Spring(0.3f, 1, 0);
+    /** 1 while the focus is on the cards: elsewhere the row is plain posters, none open. */
+    private final Spring unitOpen = new Spring(0.3f, 1, 0);
     /** Picks per tab (Prefs.cards()), read when the cards update, not on every frame. */
     private int cardSlots = 3;
     /** [custom] Prefs.cardHighlight(), read with cardSlots: the focused card keeps its size and gets a ring. */
@@ -675,6 +677,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     };
 
     private String perfStep(String step) {
+        if (step.equals("next card") || step.equals("previous card")) {   // the picks, as an arrow would
+            int to = cardIndex + (step.equals("next card") ? 1 : -1);
+            if (!picksMode() || to < 0 || to >= cards.size()) return "no card";
+            zone = Z_CARDS;
+            cardIndex = to;
+            retarget(false);
+            return "card " + to;
+        }
         if (step.equals("all")) {
             showAllApps();
             return sheetOpen ? "all open" : "all closed";
@@ -1389,7 +1399,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         boolean statusMoving = step(statusFocus, dt);
         boolean heroMoving = heroFocus.step(dt);
-        boolean topMoving = step(topFocus, dt) | topReorderFrame | stepTopPills(), cardsMoving = step(cardFocus, dt) | unitAt.step(dt) | cardScroll.step(dt)
+        boolean topMoving = step(topFocus, dt) | topReorderFrame | stepTopPills(), cardsMoving = step(cardFocus, dt) | unitAt.step(dt) | unitOpen.step(dt) | cardScroll.step(dt)
                 | step(watchFocus, dt) | watchScroll.step(dt) | cardsIn.step(dt);
         boolean tintMoving = tintMix.step(dt);
         if (tintMoving) {
@@ -2948,9 +2958,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (snap) heroFocus.snap(heroFocus.target);
         boolean topChanged = aim(topFocus, !sheetOpen && zone == Z_TOP ? topIndex : -1, snap);
         heroChanged |= aim(cardFocus, !sheetOpen && zone == Z_CARDS ? cardIndex : -1, snap) | topChanged;
-        heroChanged |= unitAt.target != cardIndex;   // [custom]
+        int opened = !cardHighlight && zone == Z_CARDS ? 1 : 0;   // [custom]
+        heroChanged |= unitAt.target != cardIndex || unitOpen.target != opened;
         unitAt.target = cardIndex;
-        if (snap) unitAt.snap(cardIndex);
+        if (snap || unitOpen.value < 0.02f) unitAt.snap(cardIndex);   // none open: this one opens where it stands
+        unitOpen.target = opened;
+        if (snap) unitOpen.snap(opened);
         float scrollTo = Math.max(0, cardIndex - 4);    // [custom] highlighted: five across, then it scrolls
         heroChanged |= cardScroll.target != scrollTo;
         cardScroll.target = scrollTo;
@@ -3658,7 +3671,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private int cardAt(float x, float y, boolean still) {
         int hit = hit(cardRects, x, y);
         if (hit < 0 || hit >= cards.size()) return -1;
-        return still && (cardHighlight ? Math.max(0, hit - 4) != cardScroll.target : hit != cardIndex) ? -1 : hit;   // [custom]
+        return still && (cardHighlight ? Math.max(0, hit - 4) != cardScroll.target : zone == Z_CARDS && hit != cardIndex) ? -1 : hit;   // [custom]
     }
 
     /** The Continue Watching card under a point, if any (only the ones on screen; `still` as in cardAt). */
@@ -5793,13 +5806,15 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** The cards side by side: the one at cardIndex wide, the others tall, sliding as `unitAt` moves. */
     /** [custom] How open a card is (0: its poster, 1: the whole width). */
     private float open(int i) {
-        return cardHighlight ? 0 : Math.max(0, 1 - Math.abs(i - unitAt.value));
+        return cardHighlight ? 0 : Ui.clamp(unitOpen.value) * Math.max(0, 1 - Math.abs(i - unitAt.value));
     }
 
     private void layoutCards() {
         float top = L_CARDS_TOP * k, ch = L_CARD_H * k, g = L_CARD_GAP * k, tall = L_TALL_W * k;
         float wide = L_UNIT_W * k;   // [custom] the open card and one whole poster fill the row
-        float x = MARGIN * k - (cardHighlight ? cardScroll.value : Math.min(unitAt.value, Math.max(0, cardSlots - 2))) * (tall + g) + cardsFrom * cardsIn.value * 60 * k;
+        float o = cardHighlight ? 0 : Ui.clamp(unitOpen.value);   // [custom] from the posters' scroll to the open card's
+        float scroll = cardScroll.value + (Math.min(unitAt.value, Math.max(0, cardSlots - 2)) - cardScroll.value) * o;
+        float x = MARGIN * k - scroll * (tall + g) + cardsFrom * cardsIn.value * 60 * k;
         for (int i = 0; i < Recs.MAX_CARDS; i++) {
             float w = tall + (wide - tall) * open(i);
             cardRects[i].set(x, top, x + w, top + ch);
@@ -7685,7 +7700,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                     topIndex = picksMode() ? tab : 3;
                 } else {
                     zone = Z_CARDS;
-                    if (cardHighlight) cardIndex = nearest(cardRects, cards.size(), shelf.isEmpty() ? w / 2f : tileRects[shelfIndex].centerX());
+                    cardIndex = nearest(cardRects, cards.size(), shelf.isEmpty() ? w / 2f : tileRects[shelfIndex].centerX());
                 }
                 break;
             case Z_CARDS:
@@ -7730,7 +7745,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                         zone = Z_SHELF;
                     } else {
                         zone = Z_CARDS;
-                        if (cardHighlight) cardIndex = nearest(cardRects, cards.size(), topRects[topIndex].centerX());
+                        cardIndex = nearest(cardRects, cards.size(), topRects[topIndex].centerX());
                     }
                 } else if (topIndex < 3 && !lightButtons.isEmpty()) {
                     topIndex = 3;   // up from the tabs reaches the corner buttons without walking the row

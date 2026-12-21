@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# [custom] Measures what perf-check.sh can't reach without OK: All Apps, a folder opening and closing, the Settings
+# [custom] Measures what perf-check.sh can't reach without OK: the picks' cards, All Apps, a folder opening and closing, the Settings
 # panel and TV Status. The home screen opens them on a broadcast only adb may send; the only keys sent are D-pad moves.
-# Usage: ./perf-panels.sh 192.168.1.20 [label] [folder]     saves perf/<label>-<part>-<ip>.txt; "folder": that part only
+# Usage: ./perf-panels.sh 192.168.1.20 [label] [folder|cards]     saves perf/<label>-<part>-<ip>.txt; one part only
 #        ./perf-check.sh compare before.txt after.txt
 set -u
 ip=${1:?TV address}; label=${2:-run}; only=${3:-}
@@ -41,6 +41,20 @@ report() {   # report <part>
   printf 'frames=%s\njanky_pct=%s\np90_ms=%s\np99_ms=%s\npss_mb=%s\n' "$frames" "$jank" "$(pct 90)" "$(pct 99)" "$pss" > "perf/$label-$1-$ip.txt"
 }
 awake; home; sleep 4; home; sleep 3
+
+# The picks' cards, across and back three times, with no key at all.
+if [ -z "$only" ] || [ "$only" = cards ]; then
+  card() { adb -s "$T" shell am broadcast -a $P.PERF -p $P --es do "$1 card" | tr -d '\r' | sed -nE 's/.*data="(.*)".*/\1/p'; }
+  case "$(card next)" in card*) ;; *) echo "no cards to move across: cards part skipped"; [ "$only" = cards ] && exit 1 ;; esac
+  sleep 2
+  begin
+  for i in 1 2 3; do
+    for d in next next next previous previous previous; do card $d >/dev/null; sleep 0.5; done
+  done
+  report cards
+  home; sleep 2
+fi
+[ "$only" = cards ] && exit 0
 
 # All Apps: open, move about, close.
 if [ -z "$only" ]; then
