@@ -32,6 +32,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.animation.AnimationUtils;
+import android.view.animation.PathInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.Toast;
@@ -215,7 +216,6 @@ public class SettingsActivity extends Activity {
         private final SettingsActivity activity;
         private final Scene scene = new Scene();
         private final Handler handler = new Handler(Looper.getMainLooper());
-        private final Spring[] pop = new Spring[12];
         private final List<String> appPkgs = new ArrayList<>(), appLabels = new ArrayList<>();
         // The list picker (the app of a remote button): what it shows, which one is in use, where we are.
         private final List<String> pickLabels = new ArrayList<>();
@@ -358,7 +358,6 @@ public class SettingsActivity extends Activity {
         SettingsView(SettingsActivity a) {
             super(a);
             activity = a;
-            for (int i = 0; i < pop.length; i++) pop[i] = new Spring(0.28f, 0.85f, 0);
             Shaders.settings(scene.palette);
             scene.setMotion(0.5f, 0.2f);
             phone = HomeMode.phone(a);
@@ -697,10 +696,10 @@ public class SettingsActivity extends Activity {
             long now = AnimationUtils.currentAnimationTimeMillis();   // [custom] the frame's own time, even from one to the next
             float dt = lastFrame == 0 ? 1 / 60f : Math.min(0.05f, (now - lastFrame) / 1000f);
             boolean moving = screen == MAIN && busy(); // Only the main list draws the switch spinner.
-            for (int i = 0; i < pop.length; i++) {
-                pop[i].target = i == focus && i < rowCount() ? 1 : 0;
-                moving |= pop[i].step(dt);
-            }
+            clampHomeScroll();
+            followPicks();
+            boolean lit = rowCount() > 0;   // About has no rows
+            if (lit) moving |= stepHighlight(now, page());
             lastFrame = moving ? now : 0;   // [custom] a movement after a rest starts with one normal frame
             // Frames only while something moves; whatever changes the screen calls invalidate(), which starts them again.
             if (running && moving && !framePending) {
@@ -720,6 +719,7 @@ public class SettingsActivity extends Activity {
             c.save();
             c.translate(burnX, OFF * k + burnY);   // [custom]   // the panel sits in the middle of the screen's height
             drawPanel(c);
+            if (lit) drawHighlight(c);
             if (screen == MAIN) drawHeading(c, null);
 
             if (screen == MAIN) drawMain(c, seconds); else if (screen == HOME_CHOICE) drawChoice(c); else if (screen == PICKER) drawPicker(c); else if (screen == SHELF_EDIT) drawShelfEditor(c);
@@ -730,6 +730,67 @@ public class SettingsActivity extends Activity {
             else drawList(c);
             drawScrollbar(c);
             c.restore();
+        }
+
+        // MARK: - [custom] The highlight: one white pill that travels from row to row (Stremio Origin's motion: 0.2 s, most of
+        // it in the first frames). A new press starts from where it is now, so fast presses make one movement.
+
+        private static final PathInterpolator SNAP = new PathInterpolator(0.23f, 1, 0.32f, 1);
+        private static final float GLIDE_MS = 200;
+        private float hlTop, hlBottom, hlFromTop, hlFromBottom, hlToTop, hlToBottom;   // px, in the panel's coordinates
+        private long hlAt;
+        private int hlPage = -1;
+
+        /** Which page is on screen: a group of Home Settings and each picker count as their own. */
+        private int page() {
+            return screen * 100 + (screen == HOME_SETTINGS ? group + 1 : screen == PICKER ? pickFor + 50 : 0);
+        }
+
+        /** Picks has more rows than the panel holds: a window that follows the focus. */
+        private void followPicks() {
+            if (screen != PICKS) return;
+            int rows = rowCount();
+            picksTop = Math.max(0, Math.min(picksTop, focus));
+            if (focus >= picksTop + SETTINGS_VISIBLE) picksTop = focus - SETTINGS_VISIBLE + 1;
+            picksTop = Math.max(0, Math.min(picksTop, rows - Math.min(SETTINGS_VISIBLE, rows)));
+        }
+
+        /** Moves the highlight toward the focused row; true while it is on its way. On a new page it appears in place. */
+        private boolean stepHighlight(long now, int page) {
+            RectF box = rowBox(focus);
+            if (page != hlPage) {
+                hlPage = page;
+                hlFromTop = hlToTop = hlTop = box.top;
+                hlFromBottom = hlToBottom = hlBottom = box.bottom;
+                hlAt = 0;
+                return false;
+            }
+            if (box.top != hlToTop || box.bottom != hlToBottom) {
+                hlFromTop = hlTop;
+                hlFromBottom = hlBottom;
+                hlToTop = box.top;
+                hlToBottom = box.bottom;
+                hlAt = now - 16;   // it leaves on this very frame
+            }
+            float t = Math.min(1, (now - hlAt) / GLIDE_MS), e = SNAP.getInterpolation(t);
+            hlTop = hlFromTop + (hlToTop - hlFromTop) * e;
+            hlBottom = hlFromBottom + (hlToBottom - hlFromBottom) * e;
+            return t < 1;
+        }
+
+        /** Under the rows' texts, so nothing it passes is hidden. */
+        private void drawHighlight(Canvas c) {
+            float r = 18 * k;
+            tmp.set(LIST_X * k, hlTop + 10 * k, LIST_R * k, hlBottom + 10 * k);
+            shadow.setColor(Ui.alpha(0xFF000000, 0.4f));
+            shadows.draw(c, tmp, r, 22 * k, shadow);
+            tmp.offset(0, -10 * k);
+            c.drawRoundRect(tmp, r, r, white);
+        }
+
+        /** How much of this row the highlight covers (0 to 1): its text turns dark as the highlight reaches it. */
+        private float covered(RectF row) {
+            return Ui.clamp((Math.min(row.bottom, hlBottom) - Math.max(row.top, hlTop)) / row.height());
         }
 
         // MARK: - [custom] The glass panel (Weatherglass TV's settings look)
@@ -991,7 +1052,7 @@ public class SettingsActivity extends Activity {
                     glass.setColor(0x9E0B0B0D);
                 }
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 boolean off = unavailable(i) != null;
                 int ink = off ? blend(0x73FFFFFF, 0x731C1C1E, f) : blend(0xF2FFFFFF, INK, f);
                 float cy = rowRect.centerY(), ix = rowRect.left + 39 * k;
@@ -1097,29 +1158,10 @@ public class SettingsActivity extends Activity {
             return y + (Recs.watchmodeKey().isEmpty() ? 78 : 108) * k;
         }
 
-        /** List row: no background; focused, white with a shadow (the Apple TV focus). Returns how focused it is. */
         /** [custom] The orange dot after a row's label: something new behind it. */
         private void drawNews(Canvas c, float x, String label) {
             newsDot.setColor(0xFFFF9F0A);
             c.drawCircle(x + rowLabel.measureText(label) + 16 * k, rowRect.centerY(), 6 * k, newsDot);
-        }
-
-        private float drawRowBackground(Canvas c, int i) {
-            float f = Ui.clamp(pop[i].value);
-            if (f > 0.01f) {
-                float s = 1 + 0.02f * f;
-                float cx = rowRect.centerX(), cy = rowRect.centerY();
-                tmp.set(cx - rowRect.width() * s / 2, cy - rowRect.height() * s / 2, cx + rowRect.width() * s / 2, cy + rowRect.height() * s / 2);
-                float r = 18 * k * s;
-                tmp.offset(0, 10 * k * f);
-                shadow.setColor(Ui.alpha(0xFF000000, 0.4f * f));
-                shadows.draw(c, tmp, r, 22 * k, shadow);   // [custom] cached, as the panel's
-                tmp.offset(0, -10 * k * f);
-                white.setAlpha(Math.round(255 * f));
-                c.drawRoundRect(tmp, r, r, white);
-                rowRect.set(tmp);
-            }
-            return f;
         }
 
         private float drawComparison(Canvas c, float y) {
@@ -1179,7 +1221,7 @@ public class SettingsActivity extends Activity {
             for (int i = 0; i < 2; i++) {
                 float y = (LIST_TOP + 20 + i * (CHOICE_H + ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + CHOICE_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 rowSub.setColor(blend(0x8CFFFFFF, 0x991C1C1E, f));
                 c.drawText(options[i][0], rowRect.left + 30 * k, rowRect.top + 44 * k, rowLabel);
@@ -2985,7 +3027,7 @@ public class SettingsActivity extends Activity {
             for (int i = 0; i < rows; i++) {
                 float y = (LIST_TOP + 20 + i * pitch) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 c.drawText(keyLabel(keyRowIds[i]), rowRect.left + 30 * k, rowRect.centerY() + Ui.halfCap(rowLabel), rowLabel);
             }
@@ -3303,7 +3345,7 @@ public class SettingsActivity extends Activity {
                 boolean on = hiddenRow || !off.contains(watchApps.get(at)[0]);
                 float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(on ? 0xF2FFFFFF : 0x80FFFFFF, on ? INK : 0x801C1C1E, f));
                 rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
                 float base = rowRect.centerY() + Ui.halfCap(rowLabel);
@@ -3504,7 +3546,7 @@ public class SettingsActivity extends Activity {
                 int place = shelfOrder.indexOf(app[0]);
                 float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 if (app[0].equals(ORDER_ROW)) {
                     rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                     rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
@@ -3594,7 +3636,7 @@ public class SettingsActivity extends Activity {
                 int at = pickScroll + i;
                 float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 boolean off = unavailable(i) != null;
                 rowLabel.setColor(off ? blend(0x73FFFFFF, 0x731C1C1E, f) : blend(0xF2FFFFFF, INK, f));
                 // A long name (an Immich album) stops short of the check mark.
@@ -3632,7 +3674,7 @@ public class SettingsActivity extends Activity {
             for (int i = 0; i < rows; i++) {
                 float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
                 float base = rowRect.centerY() + Ui.halfCap(rowLabel);
@@ -3647,7 +3689,6 @@ public class SettingsActivity extends Activity {
         }
 
         private void drawList(Canvas c) {
-            clampHomeScroll();
             boolean keys = screen == REMOTE_KEYS;
             if (fresh || shownLabels == null) {   // [custom] kept while something moves
                 shownLabels = listLabels();
@@ -3657,18 +3698,13 @@ public class SettingsActivity extends Activity {
             String[] labels = shownLabels, values = shownValues;
             drawHeading(c, keys ? Ui.tr("Remote Buttons") : screen == POWER ? Ui.tr("Sleep Timer") : screen == PICKS ? Ui.tr("Picks") : group >= 0 ? groupName(group) : Ui.tr("Home Settings"));
             float pitch = LIST_ROW_H + LIST_ROW_GAP;
-            if (screen == PICKS) {   // [custom] more rows than the panel holds: a window that follows the focus
-                picksTop = Math.max(0, Math.min(picksTop, focus));
-                if (focus >= picksTop + SETTINGS_VISIBLE) picksTop = focus - SETTINGS_VISIBLE + 1;
-                picksTop = Math.max(0, Math.min(picksTop, labels.length - Math.min(SETTINGS_VISIBLE, labels.length)));
-            }
             boolean picks = screen == PICKS;
             int rows = keys ? labels.length : picks ? Math.min(SETTINGS_VISIBLE, labels.length) : rowCount(), from = keys ? 0 : picks ? picksTop : pickScroll;
             rows = Math.min(rows, keys ? values.length : Math.min(labels.length, values.length) - from);   // a list that just got shorter
             for (int i = 0; i < rows; i++) {
                 float y = (LIST_TOP + 20 + i * pitch) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, picks ? from + i : i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 boolean watchRow = screen == HOME_SETTINGS && rowOf(from + i) == WATCH_ROW;   // [custom] was only `rowOf(from + i) == WATCH_ROW`: the Picks screen has a 9th row now
                 boolean locked = unavailable(picks ? from + i : i) != null, watchOff = !keys && watchRow && watchLocked();
@@ -3782,7 +3818,6 @@ public class SettingsActivity extends Activity {
             stalled = false;
             screen = MAIN;
             focus = 0;
-            for (Spring s : pop) s.snap(0);
             invalidate();
             spoken.focusMoved();
         }
@@ -3993,7 +4028,6 @@ public class SettingsActivity extends Activity {
                 // mode, #379), Android TV's own settings, and never a crash.
                 HomeApps.open(activity, HomeApps.tvSettings(), null);
             }
-            for (Spring s : pop) s.snap(0);
             invalidate();
             spoken.focusMoved();
         }
