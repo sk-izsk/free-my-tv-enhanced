@@ -21,6 +21,8 @@ abstract class Recording {
     /** On Android 9 and older the layer is skipped: the alpha is applied with saveLayerAlpha only when it's below 1. */
     abstract void setUseCompositingLayer(boolean use, Paint paint);
     abstract void setAlpha(float alpha);
+    /** [custom] False: what is drawn doesn't overlap, so the alpha needs no layer of its own (Android 10+). */
+    abstract void setHasOverlappingRendering(boolean overlaps);
     abstract void setTranslationX(float x);
     abstract void setTranslationY(float y);
     abstract void draw(Canvas c);
@@ -37,6 +39,7 @@ abstract class Recording {
         @Override void setPosition(int l, int t, int r, int b) { node.setPosition(l, t, r, b); }
         @Override void setUseCompositingLayer(boolean use, Paint paint) { node.setUseCompositingLayer(use, paint); }
         @Override void setAlpha(float alpha) { node.setAlpha(alpha); }
+        @Override void setHasOverlappingRendering(boolean overlaps) { node.setHasOverlappingRendering(overlaps); }
         @Override void setTranslationX(float x) { node.setTranslationX(x); }
         @Override void setTranslationY(float y) { node.setTranslationY(y); }
         @Override void draw(Canvas c) { c.drawRenderNode(node); }
@@ -61,6 +64,7 @@ abstract class Recording {
         }
 
         @Override void setUseCompositingLayer(boolean use, Paint paint) {}
+        @Override void setHasOverlappingRendering(boolean overlaps) {}
         @Override void setAlpha(float a) { alpha = Math.max(0, Math.min(1, a)); }
         @Override void setTranslationX(float x) { tx = x; }
         @Override void setTranslationY(float y) { ty = y; }

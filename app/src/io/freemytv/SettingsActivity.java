@@ -700,6 +700,7 @@ public class SettingsActivity extends Activity {
             followPicks();
             boolean lit = rowCount() > 0;   // About has no rows
             boolean samePage = page() == hlPage;
+            moving |= stepPage(now, samePage);
             moving |= stepScroll(now, samePage) | stepNudge(now);
             if (lit) moving |= stepHighlight(now, page());
             else hlPage = page();
@@ -722,9 +723,23 @@ public class SettingsActivity extends Activity {
             c.save();
             c.translate(burnX, OFF * k + burnY);   // [custom]   // the panel sits in the middle of the screen's height
             drawPanel(c);
+            // A new page arrives: the panel stays, its content slides in and fades as one recording, not as an extra layer.
+            boolean arriving = enter < 1 && c.isHardwareAccelerated();
+            Canvas screenCanvas = c;
+            c.save();
+            if (arriving) {
+                c.clipRect(DX * k, 0, DR * k, h);
+                c.translate(pageDir * 40 * k * (1 - enter), 0);
+                if (lit) drawHighlight(c);
+                if (pageLayer == null) pageLayer = Recording.create("settings-page");
+                pageLayer.setPosition(0, 0, w, h);
+                pageLayer.setAlpha(enter);
+                pageLayer.setHasOverlappingRendering(false);
+                c = pageLayer.beginRecording(w, h);
+            }
             c.save();
             c.translate(0, nudge);
-            if (lit) drawHighlight(c);
+            if (lit && !arriving) drawHighlight(c);
             if (screen == MAIN) drawHeading(c, null);
 
             if (screen == MAIN) drawMain(c, seconds); else if (screen == HOME_CHOICE) drawChoice(c); else if (screen == PICKER) drawPicker(c); else if (screen == SHELF_EDIT) drawShelfEditor(c);
@@ -735,7 +750,12 @@ public class SettingsActivity extends Activity {
             else drawList(c);
             c.restore();
             drawScrollbar(c);
-            c.restore();
+            if (arriving) {
+                pageLayer.endRecording();
+                pageLayer.draw(screenCanvas);
+            }
+            screenCanvas.restore();
+            screenCanvas.restore();
         }
 
         // MARK: - [custom] The highlight: one white pill that travels from row to row (Stremio Origin's motion: 0.2 s, most of
@@ -782,6 +802,38 @@ public class SettingsActivity extends Activity {
             hlTop = hlFromTop + (hlToTop - hlFromTop) * e;
             hlBottom = hlFromBottom + (hlToBottom - hlFromBottom) * e;
             return t < 1;
+        }
+
+        // A page comes in from the right on the way in and from the left on the way back. Keys work meanwhile.
+        private static final float PAGE_MS = 240;
+        private long pageAt;
+        private int pageDir, pageDepth;
+        private float enter = 1;
+        private Recording pageLayer;
+
+        /** How deep the page is under the main menu: which way a new one comes in. */
+        private int depth() {
+            switch (screen) {
+                case MAIN: return 0;
+                case HOME_SETTINGS: return group < 0 ? 1 : 2;
+                case PICKS: case WATCH_APPS: case TMDB_KEY: return 3;
+                case SHELF_EDIT: return editingShortcuts ? 3 : editingOpenWith || editingGenres ? 4 : 1;
+                case PICK_FROM: return 4;
+                case PICKER: return pickFor == PICK_ALBUM ? 6 : 5;
+                default: return 1;
+            }
+        }
+
+        private boolean stepPage(long now, boolean samePage) {
+            if (!samePage) {
+                boolean first = hlPage == -1;   // Settings just opened: the window's own animation is enough
+                int depth = depth();
+                pageDir = depth < pageDepth ? -1 : 1;
+                pageDepth = depth;
+                pageAt = first ? 0 : now - 16;
+            }
+            enter = SNAP.getInterpolation(Math.min(1, (now - pageAt) / PAGE_MS));
+            return enter < 1;
         }
 
         // A list that scrolls glides under the still highlight: `slide` is how far its rows are from their places, in rows
@@ -843,9 +895,10 @@ public class SettingsActivity extends Activity {
         private void drawHighlight(Canvas c) {
             float r = 18 * k;
             tmp.set(LIST_X * k, hlTop + 10 * k, LIST_R * k, hlBottom + 10 * k);
-            shadow.setColor(Ui.alpha(0xFF000000, 0.4f));
+            shadow.setColor(Ui.alpha(0xFF000000, 0.4f * enter));
             shadows.draw(c, tmp, r, 22 * k, shadow);
             tmp.offset(0, -10 * k);
+            white.setAlpha(Math.round(255 * enter));
             c.drawRoundRect(tmp, r, r, white);
         }
 
