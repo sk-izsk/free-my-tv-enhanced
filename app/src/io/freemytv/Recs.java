@@ -63,6 +63,7 @@ final class Recs {
         String length, year;    // [custom] badges too: "1h 46m" / "3 seasons" (top left), "2022" (bottom left), or null
         String genreFit;        // [custom] the genre as the card shows it beside the year (made once per card width); null: not made yet
         int genreFitW = -1;
+        String overview, titleLogo;   // [custom] the opened card's text and TMDB's picture of the title ("/x.png"), or null
         boolean span;           // [custom] year made with a show's last year ("2022–26"); saved lists from before lack it
     }
 
@@ -208,9 +209,13 @@ final class Recs {
     static final class Poster {
         final Bitmap bitmap;
         final BitmapShader shader;
+        final Bitmap soft;               // [custom] tiny and blurred: what the opened card shows until its photo is in
+        final BitmapShader softShader;
 
-        Poster(Bitmap bitmap) {
+        Poster(Bitmap bitmap, Bitmap soft) {
             this.bitmap = bitmap;
+            this.soft = soft;
+            softShader = Frost.filter(new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), BitmapShader.FILTER_MODE_LINEAR);
             shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         }
     }
@@ -632,7 +637,9 @@ final class Recs {
     }
 
     /** Background blur (Prefs.blur()): the ready images are rebuilt with it. */
-    void setBlur(int value) {
+    /** `unit`: the cards open wide (Card focus: Grow), so each photo is built as the opened card too. */
+    void setBlur(int level, boolean unit) {
+        int value = level + (unit ? 3 : 0);   // [custom] one number for the look the pictures were built for
         synchronized (images) {   // with loadImage's check: nothing built for the old one gets in afterwards
             if (value == blur) return;
             blur = value;
@@ -1053,6 +1060,7 @@ final class Recs {
         Pick k = known.get(key(p));
         if (k == null) return false;
         if (k.length == null && k.year == null && k.id > 0) return false;   // [custom] saved before the badges: fetch them
+        if (k.overview == null && k.id > 0) return false;   // [custom] saved before the opened card had a text: fetch it
         if ("tv".equals(k.kind) && !k.span && k.id > 0) return false;   // [custom] saved before the year span: fetch it
         p.title = k.title;
         p.rating = k.rating;   // [custom]
@@ -1061,6 +1069,8 @@ final class Recs {
         p.genre = k.genre;   // [custom]
         p.logo = k.logo;
         p.span = k.span;   // [custom]
+        p.overview = k.overview;
+        p.titleLogo = k.titleLogo;
         p.backdrop = k.backdrop;
         p.poster = k.poster;
         p.app = k.app;
@@ -1211,6 +1221,8 @@ final class Recs {
         p.rating = ratingText(o.optDouble("vote_average", 0));   // [custom] the card's badge
         String poster = o.optString("poster_path", "");
         if (!poster.isEmpty() && !"null".equals(poster)) p.poster = poster;
+        p.overview = o.isNull("overview") ? "" : o.optString("overview");   // [custom]
+        p.titleLogo = bestLogo(o.optJSONObject("images"));
         String best = bestBackdrop(o.optJSONObject("images"));
         if (best != null) p.backdrop = best;
         else if (p.backdrop == null && !o.isNull("backdrop_path")) p.backdrop = o.optString("backdrop_path");   // a watchlist title
@@ -1549,6 +1561,23 @@ final class Recs {
 
     private static final String REJECTED = "TMDB rejected the key";
 
+    /** [custom] TMDB's picture of the title in the TV's language, else in English, else without words; null for none. */
+    private static String bestLogo(JSONObject images) {
+        JSONArray logos = images == null ? null : images.optJSONArray("logos");
+        String best = null;
+        int bestRank = 0;
+        for (int i = 0; logos != null && i < logos.length(); i++) {
+            JSONObject l = logos.optJSONObject(i);
+            String path = l == null ? "" : l.optString("file_path"), language = l == null || l.isNull("iso_639_1") ? "" : l.optString("iso_639_1");
+            if (!path.endsWith(".png")) continue;   // an SVG can't be read here
+            int rank = language.equals(Ui.language.replaceAll("-.*", "")) ? 3 : language.equals("en") ? 2 : 1;
+            if (rank <= bestRank) continue;   // TMDB lists the most voted first
+            best = path;
+            bestRank = rank;
+        }
+        return best;
+    }
+
     private static JSONObject request(String path, String key) throws IOException, org.json.JSONException {
         boolean bearer = key.startsWith("eyJ");   // read access token (v4) or API key (v3)
         String url = API + path + (bearer ? "" : (path.contains("?") ? "&" : "?") + "api_key=" + URLEncoder.encode(key, "UTF-8"));
@@ -1710,7 +1739,7 @@ final class Recs {
             AppLog.w("backdrop \u201c" + p.title + "\u201d: " + bounds.outWidth + "×" + bounds.outHeight + " → " + Backdrop.W + "×" + Backdrop.H);
             boolean forLight = light;
             int level = blur;
-            Backdrop backdrop = Backdrop.make(b, forLight, level);
+            Backdrop backdrop = Backdrop.make(b, forLight, level % 3, level >= 3);
             if (forLight != light || level != blur) return false;   // the design or the blur changed midway: this one is stale
             Poster poster = forLight ? loadPoster(p) : null;
             synchronized (images) {
@@ -1741,9 +1770,15 @@ final class Recs {
         }
         // A poster is 2:3 and the narrow card a little wider: the strip comes off the bottom (the credits' end), not
         // half off the top, where the title often is.
+        Bitmap soft = Bitmap.createScaledBitmap(full, 24, 36, true).copy(Bitmap.Config.ARGB_8888, true);   // [custom]
+        int[] px = new int[24 * 36];
+        soft.getPixels(px, 0, 24, 0, 0, 24, 36);
+        ScreenBlur.blur(px, 24, 36, 2, 3);
+        soft.setPixels(px, 0, 24, 0, 0, 24, 36);
+        new android.graphics.Canvas(soft).drawColor(0x73000000);   // white text goes over it
         Bitmap card = Backdrop.card(full, Backdrop.TALL_W, Backdrop.TALL_H, 0);
         if (card != full && !full.isRecycled()) full.recycle();   // the decoded 500 × 750 poster is 1.5 MB
-        return new Poster(card);
+        return new Poster(card, soft);
     }
 
     Poster poster(Pick p) {
@@ -1792,6 +1827,7 @@ final class Recs {
                         .put("tag", p.tag == null ? "" : p.tag).put("loved", p.loved == null ? "" : p.loved).put("logo", p.logo == null ? "" : p.logo).put("mine", p.mine).put("detailed", p.detailed)
                         .put("rating", p.rating == null ? "" : p.rating)   // [custom]
                         .put("length", p.length == null ? "" : p.length).put("year", p.year == null ? "" : p.year).put("span", p.span)
+                        .put("overview", p.overview).put("titleLogo", p.titleLogo)   // [custom] null: left out
                         .put("genre", p.genre == null ? "" : p.genre));   // [custom]
             }
             SharedPreferences.Editor e = cache.edit().putString("picks", a.toString()).putInt("period", period).putLong("listAt", listAt)
@@ -1827,7 +1863,9 @@ final class Recs {
         p.loved = o.optString("loved").isEmpty() ? null : o.optString("loved");
         p.logo = o.optString("logo").isEmpty() ? null : o.optString("logo");
             p.mine = o.optInt("mine");
-            p.detailed = o.optBoolean("detailed");
+            p.overview = o.has("overview") ? o.optString("overview") : null;   // [custom]
+            p.titleLogo = o.has("titleLogo") ? o.optString("titleLogo") : null;
+            p.detailed = o.optBoolean("detailed") && (p.overview != null || p.id < 0);   // saved before the texts: fetched again
             p.rating = o.optString("rating").isEmpty() ? null : o.optString("rating");   // [custom]
             p.length = o.optString("length").isEmpty() ? null : o.optString("length");
             p.year = o.optString("year").isEmpty() ? null : o.optString("year");

@@ -40,7 +40,7 @@ final class ServiceIcons {
         final Context app = c.getApplicationContext();
         (pkg.startsWith("tmdb:") ? NET : IO).execute(() -> {
             try {
-                Drawable d = pkg.startsWith("tmdb:") ? logo(app, pkg.substring(5)) : app.getPackageManager().getApplicationIcon(pkg);
+                Drawable d = pkg.startsWith("tmdb:") ? logo(app, pkg.substring(5), "w92", "provider-logos") : app.getPackageManager().getApplicationIcon(pkg);
                 Bitmap square = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
                 d.setBounds(0, 0, px, px);
                 d.draw(new Canvas(square));
@@ -59,14 +59,67 @@ final class ServiceIcons {
         return null;
     }
 
-    /** A provider's logo from TMDB's image server (w92, a few KB), kept on the TV: one request per logo, ever. */
-    private static Drawable logo(Context c, String path) throws java.io.IOException {
-        java.io.File dir = new java.io.File(c.getCacheDir(), "provider-logos");
+    // Titles' logos (Pick.titleLogo), at the size the opened card shows them: the last ones only, as lists change all day.
+    private static final int TITLES = 24, TITLE_FILES = 80;
+    private static final android.util.LruCache<String, Bitmap> TITLE_CACHE = new android.util.LruCache<String, Bitmap>(TITLES) {
+        @Override protected void entryRemoved(boolean evicted, String key, Bitmap old, Bitmap now) {
+            if (now == null) ASKED.remove(key);   // asked again when it's needed again (from the disk)
+        }
+    };
+
+    /** A title's logo fitted inside `w` × `h`, or null while it loads or when it can't be read. */
+    static Bitmap title(Context c, String path, int w, int h, Runnable onLoaded) {
+        String key = "title:" + path + "@" + w;
+        Bitmap b = TITLE_CACHE.get(key);
+        if (b != null) return b;
+        Long failed = FAILED.get(key);
+        if (failed != null && System.currentTimeMillis() - failed > 60_000 && FAILED.remove(key, failed)) ASKED.remove(key);
+        if (!ASKED.add(key)) return null;
+        Context app = c.getApplicationContext();
+        NET.execute(() -> {
+            try {
+                Bitmap full = ((android.graphics.drawable.BitmapDrawable) logo(app, path, "w500", "title-logos")).getBitmap();
+                float s = Math.min(w / (float) full.getWidth(), h / (float) full.getHeight());
+                Bitmap out = Ui.downscale(full, Math.round(full.getWidth() * s), Math.round(full.getHeight() * s));
+                TITLE_CACHE.put(key, Backdrop.gpu(readable(out)));
+                java.io.File[] files = new java.io.File(app.getCacheDir(), "title-logos").listFiles();
+                if (files != null && files.length > TITLE_FILES) {
+                    java.util.Arrays.sort(files, (x, y) -> Long.compare(x.lastModified(), y.lastModified()));
+                    for (int i = 0; i < files.length - TITLE_FILES; i++) files[i].delete();
+                }
+                onLoaded.run();
+            } catch (Exception | OutOfMemoryError e) {
+                FAILED.put(key, System.currentTimeMillis());
+                AppLog.w("title logo: " + e.getMessage());
+            }
+        });
+        return null;
+    }
+
+    /** A logo drawn in black for light pages turns white: the card behind it is dark. */
+    private static Bitmap readable(Bitmap b) {
+        int[] px = new int[b.getWidth() * b.getHeight()];
+        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        long light = 0, solid = 0;
+        for (int p : px) {
+            if (p >>> 24 < 128) continue;
+            light += (54 * ((p >> 16) & 255) + 183 * ((p >> 8) & 255) + 19 * (p & 255)) >> 8;
+            solid++;
+        }
+        if (solid == 0 || light / solid > 70) return b;
+        Bitmap white = b.copy(Bitmap.Config.ARGB_8888, true);
+        new Canvas(white).drawColor(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_ATOP);
+        return white;
+    }
+
+    /** A picture from TMDB's image server (a provider's logo: w92, a few KB), kept on the TV: one request each. */
+    private static Drawable logo(Context c, String path, String size, String folder) throws java.io.IOException {
+        java.io.File dir = new java.io.File(c.getCacheDir(), folder);
         java.io.File f = new java.io.File(dir, path.replaceAll("[^A-Za-z0-9.]", "_"));
         if (!f.exists()) {
             dir.mkdirs();
             java.io.File part = new java.io.File(dir, f.getName() + ".part");   // published only once it is complete and a picture
-            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://image.tmdb.org/t/p/w92" + path).openConnection();
+            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://image.tmdb.org/t/p/" + size + path).openConnection();
             h.setConnectTimeout(8000);
             h.setReadTimeout(8000);
             try {
@@ -75,7 +128,7 @@ final class ServiceIcons {
                     int n;
                     long total = 0;
                     while ((n = in.read(buf)) > 0) {
-                        if ((total += n) > 200_000) throw new java.io.IOException("logo too large");
+                        if ((total += n) > 600_000) throw new java.io.IOException("logo too large");
                         out.write(buf, 0, n);
                     }
                 }

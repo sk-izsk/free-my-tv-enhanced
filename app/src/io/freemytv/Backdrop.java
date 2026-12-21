@@ -26,8 +26,10 @@ final class Backdrop {
     /** The UI's size against 1920×1080 (at most 1): nothing is built bigger than the screen can show. */
     private static final float UI_SCALE = uiScale();
     static final int W = ui(1920), H = ui(1080), FW = 192, FH = 108, GW = 480, GH = 270;
-    /** The card at its focused size (1.05×) and the narrow one (from the poster). */
-    static final int WIDE_W = ui(1092), WIDE_H = ui(464), TALL_W = ui(336), TALL_H = ui(464);
+    /** The narrow card at its focused size (from the poster). */
+    // [custom] The opened card (Card focus: Grow): the photo on the left, its blurred colours on the right behind the text.
+    static final int UNIT_W = ui(1400), UNIT_H = ui(442), ART_W = ui(786);
+    static final int TALL_W = ui(336), TALL_H = ui(464);
 
     private static float uiScale() {
         android.util.DisplayMetrics m = android.content.res.Resources.getSystem().getDisplayMetrics();
@@ -76,8 +78,8 @@ final class Backdrop {
     private static final int[] BLUR_RADIUS = {1, 3, 6};
 
     /** A pick's photo; `blur` is Prefs.blur() (Recs reads it, and builds again when it changes). */
-    static Backdrop make(Bitmap src, boolean forLight, int blur) {
-        return make(src, forLight, false, blur);
+    static Backdrop make(Bitmap src, boolean forLight, int blur, boolean unit) {
+        return make(src, forLight, false, blur, unit);
     }
 
     /**
@@ -87,10 +89,10 @@ final class Backdrop {
      * says: this background isn't the frost, and Photos keeps it until the hour's photo changes.
      */
     static Backdrop make(Bitmap src, boolean forLight, boolean own) {
-        return make(src, forLight, own, 1);
+        return make(src, forLight, own, 1, false);
     }
 
-    private static Backdrop make(Bitmap src, boolean forLight, boolean own, int blur) {
+    private static Backdrop make(Bitmap src, boolean forLight, boolean own, int blur, boolean unit) {
         // Cropped to 16:9 at the source's resolution first, then filtered down (no step over 2×).
         Bitmap crop = center(src, (float) W / H);
         if (crop != src) src.recycle();
@@ -104,10 +106,8 @@ final class Backdrop {
         Canvas c = new Canvas(out);
         if (forLight) {
             // Light design: everything comes from the photo without scrims.
-            // The wide card is far wider than the photo: its strip comes off the bottom (under the card's text), not
-            // half off the top.
-            Bitmap wide = card(out, WIDE_W, WIDE_H, 0);
             int[] frost = reduce(out, FW, FH, BLUR_RADIUS[blur], 3);
+            Bitmap wide = unit ? unit(out, frost) : card(out, TALL_W, TALL_H, 0);   // [custom]
             int[] light = whiten(frost.clone(), 0.82f);
             int[] night = darken(frost.clone(), 0.76f);
             // [custom] The glass keeps the photo's colour, a little richer: only these copies, never the background.
@@ -150,6 +150,30 @@ final class Backdrop {
         int[] frost = reduce(out, FW, FH, 3, 3);
         int[] glass = reduce(out, GW, GH, 2, 2);
         return new Backdrop(gpu(out), frost, glass, null, null, null, null, null);
+    }
+
+    /**
+     * [custom] The opened card in one picture, so opening it draws one texture: the photo on the left melting into its
+     * own blur, which goes on to the right as in a mirror, darkened there so white text reads over any photo.
+     */
+    private static Bitmap unit(Bitmap full, int[] frost) {
+        Bitmap b = Bitmap.createBitmap(UNIT_W, UNIT_H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+        BitmapShader blur = new BitmapShader(Bitmap.createBitmap(frost, FW, FH, Bitmap.Config.ARGB_8888), Shader.TileMode.MIRROR, Shader.TileMode.CLAMP);
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setScale(ART_W / (float) FW, UNIT_H / (float) FH);
+        blur.setLocalMatrix(m);
+        p.setShader(blur);
+        c.drawRect(0, 0, UNIT_W, UNIT_H, p);
+        Bitmap art = Ui.downscale(full, ART_W, UNIT_H);
+        p.setShader(new android.graphics.ComposeShader(new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
+                new LinearGradient(ART_W * 0.7f, 0, ART_W, 0, 0xFFFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP), android.graphics.PorterDuff.Mode.DST_IN));
+        c.drawRect(0, 0, ART_W, UNIT_H, p);
+        if (art != full) art.recycle();
+        p.setShader(new LinearGradient(ART_W * 0.72f, 0, ART_W * 1.08f, 0, 0, black(0.6f), Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, UNIT_W, UNIT_H, p);
+        return gpu(b);
     }
 
     /** How many times smaller the screensaver photo's frosted version is (the glass math uses the same number). */
