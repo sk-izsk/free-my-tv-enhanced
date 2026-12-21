@@ -1073,6 +1073,10 @@ final class HomeApps {
             else android.widget.Toast.makeText(a, Ui.trf("{app} is locked", "app", it.label), android.widget.Toast.LENGTH_SHORT).show();
             return true;
         }
+        if (it.kind == APP && OpenWith.needsStremio(a, it.pkg, it.uri)) {   // [custom] every way to open a title ends here
+            OpenWith.withStremio(a, it.uri, link -> open(a, app(it.pkg, it.label, link), options));
+            return true;
+        }
         // plain: tried when `intent` finds nothing (the app's own home, when it won't take the title's address)
         Intent intent, plain = null;
         switch (it.kind) {

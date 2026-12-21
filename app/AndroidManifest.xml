@@ -117,7 +117,11 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" android:host="android.media.tv" />
         </intent>
-        <!-- [custom] Apps that open Nuvio's title links (OpenWith). -->
+        <!-- [custom] Apps that open Stremio's title links, then Nuvio's (OpenWith). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="stremio" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="nuvio" />

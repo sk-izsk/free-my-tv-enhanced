@@ -33,6 +33,10 @@ public class HomeExtrasTest {
                 "folder order: the new order, an app not shown keeps the end");
         check(Folders.ordered(apps, java.util.Arrays.asList("x", "b")).equals(java.util.Arrays.asList("b", "a", "c", "hidden")),
                 "folder order: an app no longer in the folder isn't added");
+        check("stremio:///detail/series/tt0944947".equals(OpenWith.stremio("nuvio://tmdb/series/1399", "tt0944947"))
+                && "stremio:///detail/movie/tt0133093".equals(OpenWith.stremio("nuvio://tmdb/movie/603", "tt0133093")), "open with: Nuvio's link as Stremio's");
+        check(OpenWith.stremio("nuvio://tmdb/movie/603", null) == null && OpenWith.stremio("nuvio://tmdb/movie/603", "") == null
+                && OpenWith.stremio("nuvio://tmdb/movie/603", "tt1/../x") == null, "open with: no IMDb id, no link");
         if (failed > 0) System.exit(1);
     }
 }

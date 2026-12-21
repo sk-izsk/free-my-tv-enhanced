@@ -1206,7 +1206,7 @@ final class Recs {
     /** Genre, runtime (or seasons) and the service it's on, among the ones the TV has. */
     private void fetchDetails(Pick p) throws Exception {
         JSONObject o = get("/" + p.kind + "/" + p.id
-                + "?language=" + lang() + "&append_to_response=watch/providers,images" + (Config.OPEN_IN_STREMIO ? ",external_ids" : "") + "&include_image_language=null," + Ui.language.replaceAll("-.*", "") + ",en");
+                + "?language=" + lang() + "&append_to_response=watch/providers,images,external_ids&include_image_language=null," + Ui.language.replaceAll("-.*", "") + ",en");
         p.title = title(p, o);
         p.rating = ratingText(o.optDouble("vote_average", 0));   // [custom] the card's badge
         String poster = o.optString("poster_path", "");
@@ -1246,6 +1246,7 @@ final class Recs {
         if (p.tag != null) parts.add(0, p.tag);
         JSONObject ext = o.optJSONObject("external_ids");
         String imdb = ext == null ? "" : ext.optString("imdb_id", "");
+        if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);   // [custom] for the apps that take Stremio's links
         String nuvio = p.app == null ? null : nuvio();
         if (nuvio != null) {     // the meta still names the TV's app it's on
             p.servicePkg = p.pkg;   // its switch in Picks from (and the app itself) still decide whether it shows
@@ -1383,9 +1384,9 @@ final class Recs {
 
     /** Nuvio's package when open_in_nuvio is on and the app is on the TV: the release APK first, else Google Play's. */
     private String nuvio() {
-        if (!Config.OPEN_IN_NUVIO) return null;
-        String chosen = OpenWith.first(context);   // [custom] the apps chosen in Open picks with (the Nuvio forks) first
+        String chosen = OpenWith.first(context);   // [custom] the apps chosen in Open picks with first
         if (chosen != null) return chosen;
+        if (!Config.OPEN_IN_NUVIO) return null;
         for (String pkg : NUVIO) if (HomeApps.launchIntent(context.getPackageManager(), pkg) != null) return pkg;
         return null;
     }
@@ -1488,6 +1489,13 @@ final class Recs {
         } finally {
             c.disconnect();
         }
+    }
+
+    /** [custom] The IMDb id of a title given as in Nuvio's links ("movie/603", "series/1399"); empty when TMDB has none. */
+    static String imdb(String title) throws IOException, org.json.JSONException {
+        String key = key();
+        if (key.isEmpty()) throw new IOException("no TMDB key");
+        return request("/" + title.replace("series/", "tv/") + "/external_ids", key).optString("imdb_id", "").replace("null", "");
     }
 
     private JSONObject get(String path) throws IOException, org.json.JSONException {
