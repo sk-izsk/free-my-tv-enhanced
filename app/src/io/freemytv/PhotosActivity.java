@@ -89,6 +89,10 @@ public class PhotosActivity extends Activity {
         private List<File> photos = new ArrayList<>();
         /** -1: the options row; else the photo's index. */
         private int focus;
+        // [custom] The white pill over the options, the ring over the grid and the grid's scroll all travel.
+        private final Glide pill = new Glide(), halo = new Glide(), rowsAt = new Glide();
+        private final Glide.Pace pace = new Glide.Pace();
+        private boolean onGrid, placed;
         private int option;
         private int scrollRow;
         private boolean menuOpen;
@@ -322,6 +326,7 @@ public class PhotosActivity extends Activity {
                 drawWhole(c);
                 return;
             }
+            glide();
             float left = left();
             c.drawText(Ui.tr("My Photos"), left, 118 * k, title);
             c.drawText(Ui.plural("plural|one:{n} photo|other:{n} photos", photos.size()),
@@ -333,9 +338,18 @@ public class PhotosActivity extends Activity {
                 c.drawText(none, getWidth() / 2f, 620 * k, empty);
             }
             File home = Photos.homePhoto(ctx());
-            int first = scrollRow * COLS, last = Math.min(photos.size(), (scrollRow + VISIBLE_ROWS) * COLS);
+            int first = (int) Math.floor(rowsAt.at.top) * COLS, last = Math.min(photos.size(), (int) Math.ceil(rowsAt.at.top + VISIBLE_ROWS) * COLS);
+            boolean sliding = rowsAt.at.top != scrollRow;
+            c.save();
+            if (sliding) c.clipRect(0, (GRID_TOP - 22) * k, getWidth(), (GRID_TOP + VISIBLE_ROWS * (CELL_H + GAP_Y) - GAP_Y + 22) * k);   // [custom]
             for (int i = first; i < last; i++) if (i != focus) drawPhoto(c, i, home);
             if (focus >= first && focus < last) drawPhoto(c, focus, home);
+            if (focus >= 0 && !photos.isEmpty() && (!menuOpen || moveFrom != null)) {
+                ring.setStrokeWidth(5 * k);
+                ring.setColor(moveFrom != null ? AMBER : 0xFFFFFFFF);
+                c.drawRoundRect(halo.at, 23 * k, 23 * k, ring);
+            }
+            c.restore();
             if (menuOpen) drawMenu(c);
             if (phoneOpen) {   // [custom]
                 drawPhone(c);
@@ -455,14 +469,26 @@ public class PhotosActivity extends Activity {
             optionLabel.setTextSize(21 * k * shrink);
             optionValue.setTextSize(26 * k * shrink);
             float x = left, top = OPTIONS_Y * k, h = 92 * k, inset = 32 * k * shrink;
+            for (int i = 0; i < OPTIONS; i++) {   // [custom] the boxes, then the pill, then the texts
+                float w = Math.max(optionLabel.measureText(t[i * 2]), optionValue.measureText(t[i * 2 + 1])) + 2 * inset;
+                optionBox[i].set(x, top, x + w, top + h);
+                fill.setColor(0x1FFFFFFF);
+                c.drawRoundRect(optionBox[i], 22 * k, 22 * k, fill);
+                x += w + 20 * k;
+            }
+            if (focus < 0) {
+                if (onGrid || !placed) pill.place(optionBox[option]);
+                if (pill.step(optionBox[option])) postInvalidateOnAnimation();
+                fill.setColor(0xFFF5F5F7);
+                c.drawRoundRect(pill.at, 22 * k, 22 * k, fill);
+                onGrid = false;
+                placed = true;
+            }
             for (int i = 0; i < OPTIONS; i++) {
                 String label = t[i * 2], value = t[i * 2 + 1];
-                float w = Math.max(optionLabel.measureText(label), optionValue.measureText(value)) + 2 * inset;
-                rect.set(x, top, x + w, top + h);
-                optionBox[i].set(rect);
-                boolean on = focus < 0 && option == i;
-                fill.setColor(on ? 0xFFF5F5F7 : 0x1FFFFFFF);
-                c.drawRoundRect(rect, 22 * k, 22 * k, fill);
+                rect.set(optionBox[i]);
+                x = rect.left;
+                boolean on = focus < 0 && pill.covers(rect) > 0.5f;
                 optionLabel.setColor(on ? 0x991C1C1E : 0x99FFFFFF);
                 optionValue.setColor(on ? INK : 0xF2FFFFFF);
                 if (label.isEmpty()) {
@@ -471,14 +497,31 @@ public class PhotosActivity extends Activity {
                     c.drawText(label, x + inset, top + 36 * k, optionLabel);
                     c.drawText(value, x + inset, top + 72 * k, optionValue);
                 }
-                x += w + 20 * k;
             }
             optionLabel.setTextSize(21 * k);
             optionValue.setTextSize(26 * k);
         }
 
+        /** [custom] One frame of the grid's scroll and of the ring, which stays over the focused photo's resting place. */
+        private void glide() {
+            rect.set(0, scrollRow, 1, scrollRow + 1);
+            if (!placed) rowsAt.place(rect);
+            boolean moving = rowsAt.step(rect);
+            if (focus >= 0 && !photos.isEmpty()) {
+                int row = focus / COLS - scrollRow, col = focus % COLS;
+                float x = left() + col * (CELL_W + GAP_X) * k, y = (GRID_TOP + row * (CELL_H + GAP_Y)) * k;
+                float ox = CELL_W * k * 0.03f + 7 * k, oy = CELL_H * k * 0.03f + 7 * k;   // round the photo grown 6%
+                rect.set(x - ox, y - oy, x + CELL_W * k + ox, y + CELL_H * k + oy);
+                if (!onGrid) halo.place(rect);
+                moving |= halo.step(rect);
+                onGrid = placed = true;
+            }
+            if (moving) postInvalidateOnAnimation();
+        }
+
         private void cellRect(int i, RectF out) {
-            int row = i / COLS - scrollRow, col = i % COLS;
+            int col = i % COLS;
+            float row = i / COLS - rowsAt.at.top;   // [custom]
             float x = left() + col * (CELL_W + GAP_X) * k, y = (GRID_TOP + row * (CELL_H + GAP_Y)) * k;
             out.set(x, y, x + CELL_W * k, y + CELL_H * k);
         }
@@ -486,10 +529,8 @@ public class PhotosActivity extends Activity {
         private void drawPhoto(Canvas c, int i, File home) {
             File f = photos.get(i);
             cellRect(i, cell);
-            boolean focused = i == focus && !menuOpen;
-            boolean moving = i == focus && moveFrom != null;
             if (i == focus) {
-                float grow = 0.06f;
+                float grow = 0.06f * halo.covers(cell);
                 cell.inset(-cell.width() * grow / 2, -cell.height() * grow / 2);
             }
             float r = 16 * k;
@@ -527,13 +568,6 @@ public class PhotosActivity extends Activity {
                 fill.setColor(0xCC000000);
                 c.drawRoundRect(rect, 24 * k, 24 * k, fill);
                 Symbols.draw(ctx(), c, "bedtime", rect.centerX(), rect.centerY(), 26 * k, 0x80FFFFFF);
-            }
-            if (focused || moving) {
-                ring.setStrokeWidth(5 * k);
-                ring.setColor(moving ? AMBER : 0xFFFFFFFF);
-                rect.set(cell);
-                rect.inset(-7 * k, -7 * k);
-                c.drawRoundRect(rect, r + 7 * k, r + 7 * k, ring);
             }
         }
 
@@ -639,6 +673,7 @@ public class PhotosActivity extends Activity {
                 return code == KeyEvent.KEYCODE_BACK || ok || arrow(code);
             }
             if (!down) return ok || code == KeyEvent.KEYCODE_BACK;
+            if (pace.tooSoon(e)) return true;   // [custom]
             if (ok && e.getRepeatCount() > 0) return true;
             if (code == KeyEvent.KEYCODE_BACK) {
                 back();

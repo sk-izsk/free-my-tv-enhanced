@@ -94,6 +94,7 @@ public class TvStatusActivity extends Activity {
     private String detailsNote = "";
     private final java.util.List<String[]> apps = new java.util.ArrayList<>();   // {package, label, right-hand text}
     private int appFocus;
+    private final Glide.Pace pace = new Glide.Pace();
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -553,7 +554,7 @@ public class TvStatusActivity extends Activity {
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_DPAD_DOWN: {
-                if (!down) return true;
+                if (!down || pace.tooSoon(e)) return true;
                 int step = e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
                 if (details) {
                     int next = appFocus + step;
@@ -623,6 +624,8 @@ public class TvStatusActivity extends Activity {
                 shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Shadows shadows = new Shadows();
         private final RectF r = new RectF();
+        private final Glide pill = new Glide();   // the white row under the focus, travelling from row to row
+        private int pillPage = -1;
         private BitmapShader frostShader;
         private Bitmap frostShaderOf;
         private final Paint frostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -708,8 +711,9 @@ public class TvStatusActivity extends Activity {
             c.drawText(netWord, mid + 46 * k, y, big);
             if (!netNote.isEmpty()) c.drawText(netNote, mid + 46 * k + big.measureText(netWord) + 16 * k, y, note);
 
+            drawPill(c, 0, ROWS_TOP + focus * (LIST_H + GAP));
             for (int i = 0; i < ICONS.length; i++) {
-                row(c, (ROWS_TOP + i * (LIST_H + GAP)) * k, i == focus, i == REBOOT, ICONS[i], labels[i], rowText[i]);
+                row(c, (ROWS_TOP + i * (LIST_H + GAP)) * k, i == REBOOT, ICONS[i], labels[i], rowText[i]);
             }
             c.drawText(footer, x, (H - 14) * k, small);
             c.restore();
@@ -727,26 +731,32 @@ public class TvStatusActivity extends Activity {
                 c.drawText(line, x, y, note);
                 y += 30 * k;
             }
+            if (!apps.isEmpty()) drawPill(c, 1, 220 + appFocus * (LIST_H + GAP));
             for (int i = 0; i < apps.size(); i++) {
                 String[] a = apps.get(i);
-                row(c, (220 + i * (LIST_H + GAP)) * k, i == appFocus, false, "store", a[1], a[2]);
+                row(c, (220 + i * (LIST_H + GAP)) * k, false, "store", a[1], a[2]);
             }
             c.drawText(detailsOf == MEMORY ? hintForceStop : Boolean.TRUE.equals(cacheOnly) ? hintCacheOnly : hintAppInfo, x, (H - 14) * k, small);
         }
 
-        /** One row: white when focused (Apple TV's focus), its symbol, the label and, on the right, its value. */
-        private void row(Canvas c, float top, boolean f, boolean danger, String icon, String label, String value) {
+        /** The focused row's white pill, a touch larger than the row, with a soft shadow; on another page it's there at once. */
+        private void drawPill(Canvas c, int page, float top) {
+            float dx = (R - L) * 0.01f * k, dy = LIST_H * 0.01f * k, rr = 22.4f * k;
+            r.set(L * k - dx, top * k - dy, R * k + dx, (top + LIST_H) * k + dy);
+            if (page != pillPage) pill.place(r);
+            pillPage = page;
+            if (pill.step(r)) postInvalidateOnAnimation();
+            r.set(pill.at);
+            r.offset(0, 10 * k);
+            shadow.setColor(0x66000000);
+            shadows.draw(c, r, rr, 22 * k, shadow);
+            c.drawRoundRect(pill.at, rr, rr, white);
+        }
+
+        /** One row: its symbol, the label and, on the right, its value; dark once the pill is under it. */
+        private void row(Canvas c, float top, boolean danger, String icon, String label, String value) {
             r.set(L * k, top, R * k, top + LIST_H * k);
-            if (f) {   // the focused row: white, a touch larger, with a soft shadow
-                float s = 1.02f, cx = r.centerX(), cy = r.centerY(), hw = r.width() * s / 2, hh = r.height() * s / 2;
-                r.set(cx - hw, cy - hh, cx + hw, cy + hh);
-                float rr = 22 * k * s;
-                r.offset(0, 10 * k);
-                shadow.setColor(0x66000000);
-                shadows.draw(c, r, rr, 22 * k, shadow);
-                r.offset(0, -10 * k);
-                c.drawRoundRect(r, rr, rr, white);
-            }
+            boolean f = pill.covers(r) > 0.5f;
             rowLabel.setColor(danger ? (f ? 0xFFD70015 : 0xFFFF6B64) : f ? INK : 0xF2FFFFFF);
             float base = r.centerY() + Ui.halfCap(rowLabel);
             Symbols.draw(getContext(), c, icon, r.left + (INSET + 12) * k, r.centerY(), 28 * k, rowLabel.getColor());

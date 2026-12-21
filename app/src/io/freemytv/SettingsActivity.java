@@ -32,7 +32,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.animation.AnimationUtils;
-import android.view.animation.PathInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.Toast;
@@ -761,8 +760,6 @@ public class SettingsActivity extends Activity {
         // MARK: - [custom] The highlight: one white pill that travels from row to row (Stremio Origin's motion: 0.2 s, most of
         // it in the first frames). A new press starts from where it is now, so fast presses make one movement.
 
-        private static final PathInterpolator SNAP = new PathInterpolator(0.23f, 1, 0.32f, 1);
-        private static final float GLIDE_MS = 200;
         private float hlTop, hlBottom, hlFromTop, hlFromBottom, hlToTop, hlToBottom;   // px, in the panel's coordinates
         private long hlAt;
         private int hlPage = -1;
@@ -798,7 +795,7 @@ public class SettingsActivity extends Activity {
                 hlToBottom = box.bottom;
                 hlAt = now - 16;   // it leaves on this very frame
             }
-            float t = Math.min(1, (now - hlAt) / GLIDE_MS), e = SNAP.getInterpolation(t);
+            float t = Math.min(1, (now - hlAt) / Glide.MS), e = Glide.SNAP.getInterpolation(t);
             hlTop = hlFromTop + (hlToTop - hlFromTop) * e;
             hlBottom = hlFromBottom + (hlToBottom - hlFromBottom) * e;
             return t < 1;
@@ -832,7 +829,7 @@ public class SettingsActivity extends Activity {
                 pageDepth = depth;
                 pageAt = first ? 0 : now - 16;
             }
-            enter = SNAP.getInterpolation(Math.min(1, (now - pageAt) / PAGE_MS));
+            enter = Glide.SNAP.getInterpolation(Math.min(1, (now - pageAt) / PAGE_MS));
             return enter < 1;
         }
 
@@ -853,7 +850,7 @@ public class SettingsActivity extends Activity {
             }
             listTop = top;
             float t = Math.min(1, (now - slideAt) / SCROLL_MS);
-            slide = slideFrom * (1 - SNAP.getInterpolation(t));
+            slide = slideFrom * (1 - Glide.SNAP.getInterpolation(t));
             if (t >= 1) slide = slideFrom = 0;
             return slide != 0;
         }
@@ -1502,22 +1499,12 @@ public class SettingsActivity extends Activity {
             invalidate();
         }
 
-        private long stepAt;   // [custom] the last arrow press taken, on the keys' clock
-
-        /** [custom] A held arrow moves one step per 112 ms (80 across), so the focus stops where the key is let go. */
-        private boolean tooSoon(KeyEvent e) {
-            int code = e.getKeyCode();
-            boolean across = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
-            if (!across && code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN) return false;
-            if (e.getRepeatCount() > 0 && e.getEventTime() - stepAt < (across ? 80 : 112)) return true;
-            stepAt = e.getEventTime();
-            return false;
-        }
+        private final Glide.Pace pace = new Glide.Pace();   // [custom]
 
         boolean onKey(KeyEvent e) {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             if (screen == ABOUT && down && e.getRepeatCount() == 0) learn(e);   // [custom] then the key goes on as before
-            if (down && tooSoon(e)) return true;   // [custom]
+            if (down && pace.tooSoon(e)) return true;   // [custom]
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
                     if (screen == ABOUT) {
