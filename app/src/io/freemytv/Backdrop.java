@@ -109,18 +109,20 @@ final class Backdrop {
             Bitmap wide = card(out, WIDE_W, WIDE_H, 0);
             int[] frost = reduce(out, FW, FH, BLUR_RADIUS[blur], 3);
             int[] light = whiten(frost.clone(), 0.82f);
-            int[] glass = reduce(out, GW, GH, 2, 2);
-            int[] lightGlass = whiten(glass.clone(), 0.74f);
             int[] night = darken(frost.clone(), 0.76f);
-            int[] nightGlass = darken(glass, 0.56f);
+            // [custom] The glass keeps the photo's colour, a little richer: only these copies, never the background.
+            int[] glass = saturate(reduce(out, GW, GH, 2, 2), 1.5f);
+            int[] lightGlass = whiten(glass.clone(), 0.50f);
+            int[] nightGlass = darken(glass, 0.30f);
+            int[] nightFrost = darken(saturate(frost, 1.5f).clone(), 0.62f);
             if (own) {
                 int[] sharp = reduce(out, GW, GH, 1, 1);
                 int[] lightBg = ramp(sharp.clone(), 0.82f, 0.45f, true), nightBg = ramp(sharp, 0.76f, 0.5f, false);
                 out.recycle();
-                return new Backdrop(null, frost, null, wide, light, lightGlass, night, nightGlass, lightBg, nightBg, GW, GH);
+                return new Backdrop(null, frost, null, wide, light, lightGlass, nightFrost, nightGlass, lightBg, nightBg, GW, GH);
             }
             out.recycle();
-            return new Backdrop(null, frost, null, wide, light, lightGlass, night, nightGlass);
+            return new Backdrop(null, frost, null, wide, light, lightGlass, nightFrost, nightGlass, light, night, FW, FH);
         }
 
         float boost = Math.max(0, Math.min(0.3f, (luminance(out, 0, 0.22f, 0.5f, 0.62f) - 0.22f) * 1.1f));
@@ -280,6 +282,21 @@ final class Backdrop {
             for (int y = 0; y < GH; y++) px[y * GW + x] = col[y];
         }
         return px;
+    }
+
+    /** [custom] Colours pushed away from their gray by `amount` (1: as they are). Changes `px`. */
+    private static int[] saturate(int[] px, float amount) {
+        for (int i = 0; i < px.length; i++) {
+            int p = px[i], r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+            float gray = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+            px[i] = 0xFF000000 | (channel(gray + (r - gray) * amount) << 16) | (channel(gray + (g - gray) * amount) << 8)
+                    | channel(gray + (b - gray) * amount);
+        }
+        return px;
+    }
+
+    private static int channel(float v) {
+        return Math.max(0, Math.min(255, Math.round(v)));
     }
 
     private static int[] whiten(int[] px, float amount) {

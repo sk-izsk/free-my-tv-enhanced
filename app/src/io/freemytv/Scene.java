@@ -243,7 +243,7 @@ final class Scene {
             if (imageGlass && softShaderA != null) {
                 // Mapped by what the copy covers: 270 / 8 = 33.75 rows, of which the bitmap holds 33.
                 bitmapGlass(c, r, radius, softShaderA, Backdrop.GW / (float) SOFT, Backdrop.GH / (float) SOFT, softShaderB,
-                        glassMix, tint, Math.max(0.5f, tintAlpha), lift, 1, specular, alpha);
+                        glassMix, tint, Math.max(0.3f, tintAlpha), lift, 1, specular, alpha);   // [custom] 0.3 (was 0.5): the photo's colour shows
             } else {
                 glass(c, r, radius, tint, Math.max(0.5f, tintAlpha), 0, 0, lift, 1, alpha);
             }
@@ -350,7 +350,7 @@ final class Scene {
         if (glass == null) {
             if (imageFrost && softShaderFrost != null) {
                 bitmapGlass(c, r, radius, softShaderFrost, Backdrop.FW / (float) SOFT_FROST, Backdrop.FH / (float) SOFT_FROST, null, 0,
-                        tint, Math.max(0.35f, tintAlpha), lift, body, 1, alpha);
+                        tint, Math.max(0.28f, tintAlpha), lift, body, 1, alpha);   // [custom] was 0.35
                 return;
             }
             if (body > 0) {
