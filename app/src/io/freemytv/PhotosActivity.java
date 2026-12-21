@@ -90,9 +90,9 @@ public class PhotosActivity extends Activity {
         /** -1: the options row; else the photo's index. */
         private int focus;
         // [custom] The white pill over the options, the ring over the grid and the grid's scroll all travel.
-        private final Glide pill = new Glide(), halo = new Glide(), rowsAt = new Glide();
+        private final Glide pill = new Glide(), halo = new Glide(), rowsAt = new Glide(), menuPill = new Glide();
         private final Glide.Pace pace = new Glide.Pace();
-        private boolean onGrid, placed;
+        private boolean onGrid, placed, menuShown;
         private int option;
         private int scrollRow;
         private boolean menuOpen;
@@ -351,6 +351,7 @@ public class PhotosActivity extends Activity {
             }
             c.restore();
             if (menuOpen) drawMenu(c);
+            else menuShown = false;   // [custom]
             if (phoneOpen) {   // [custom]
                 drawPhone(c);
                 return;
@@ -602,14 +603,17 @@ public class PhotosActivity extends Activity {
             float rowH = menuRowH, pad = menuPad, x = menuBox.left, y = menuBox.top, w = menuBox.width();
             fill.setColor(0xF2262321);
             c.drawRoundRect(menuBox, 30 * k, 30 * k, fill);
+            float at = y + pad + menuFocus * rowH;   // [custom] one pill that travels from row to row
+            rect.set(x + pad, at + 4 * k, x + w - pad, at + rowH - 4 * k);
+            if (!menuShown) menuPill.place(rect);
+            menuShown = true;
+            if (menuPill.step(rect)) postInvalidateOnAnimation();
+            fill.setColor(0xFFF5F5F7);
+            c.drawRoundRect(menuPill.at, 20 * k, 20 * k, fill);
             for (int i = 0; i < MENU; i++) {
                 float top = y + pad + i * rowH;
-                boolean on = i == menuFocus;
-                if (on) {
-                    rect.set(x + pad, top + 4 * k, x + w - pad, top + rowH - 4 * k);
-                    fill.setColor(0xFFF5F5F7);
-                    c.drawRoundRect(rect, 20 * k, 20 * k, fill);
-                }
+                rect.set(x + pad, top + 4 * k, x + w - pad, top + rowH - 4 * k);
+                boolean on = menuPill.covers(rect) > 0.5f;
                 menuLabel.setColor(on ? INK : i == M_REMOVE ? 0xFFFF8A80 : 0xF2FFFFFF);
                 menuValue.setColor(on ? 0xB31C1C1E : 0xB3FFFFFF);
                 float base = top + rowH / 2 + Ui.halfCap(menuLabel);
