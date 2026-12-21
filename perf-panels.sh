@@ -44,7 +44,7 @@ awake; home; sleep 4; home; sleep 3
 
 # The picks' cards, across and back three times, with no key at all.
 if [ -z "$only" ] || [ "$only" = cards ]; then
-  card() { adb -s "$T" shell am broadcast -a $P.PERF -p $P --es do "$1 card" | tr -d '\r' | sed -nE 's/.*data="(.*)".*/\1/p'; }
+  card() { adb -s "$T" shell am broadcast -a $P.PERF -p $P --es do "'$1 card'" | tr -d '\r' | sed -nE 's/.*data="(.*)".*/\1/p'; }
   case "$(card next)" in card*) ;; *) echo "no cards to move across: cards part skipped"; [ "$only" = cards ] && exit 1 ;; esac
   sleep 2
   begin
