@@ -1575,7 +1575,8 @@ public class SettingsActivity extends Activity {
                     r.add(BLUR_ROW); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(smallClockRow()); r.add(1); r.add(SOUNDS_ROW);
                     r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     break;
-                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow()); r.add(usualRow()); r.add(lockRow());   // [custom] r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
+                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow()); r.add(usualRow()); r.add(lockRow());   // [custom]
+                    r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
                 case 2: r.add(PHOTOS_ROW); r.add(SAVER_ROW); break;
                 case 3: r.add(PICKS_ROW); r.add(WATCH_ROW); break;
                 case 4:
