@@ -130,17 +130,19 @@ final class OpenWith {
     }
 
     private static List<String[]> chosen(Context c, List<String> picked, List<String[]> takers) {
-        List<String[]> all = takers, out = new ArrayList<>();
-        Set<String> takes = new HashSet<>();
-        for (String[] app : all) takes.add(app[0]);
-        if (!takes.containsAll(picked)) all = all(c, takers);   // the whole list only when an app of theirs isn't a link-taker
+        PackageManager pm = c.getPackageManager();
+        List<String[]> out = new ArrayList<>();
         for (String pkg : picked) {
-            for (String[] app : all) {
-                if (app[0].equals(pkg)) {
-                    out.add(app);
-                    break;
+            String[] found = null;
+            for (String[] app : takers) if (app[0].equals(pkg)) found = app;
+            if (found == null && HomeApps.launchIntent(pm, pkg) != null) {   // any other app: its name alone, reading every app's costs 20 MB
+                try {
+                    found = new String[] {pkg, String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)))};
+                } catch (PackageManager.NameNotFoundException e) {
+                    continue;   // uninstalled just now
                 }
             }
+            if (found != null) out.add(found);
             if (out.size() == SHOWN) break;
         }
         return out;
