@@ -134,10 +134,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      */
     private static final float ROWS_UP = 20, ROWS_DOWN = 24;
     /**
-     * [custom] Genre rows (GenreRows, phase 5): stacked after Continue Watching (the owner's order), GENRE_H each; 16:9 cards
-     * of G_CARD_W, five across. A focused row sits where the Continue Watching row does (its top at ROWS_FOCUS).
+     * [custom] Genre rows (GenreRows, phase 5): stacked after Continue Watching (the owner's order), GENRE_H each: the name,
+     * the picks' own cards (L_TALL_W × L_CARD_H, five across), their title and a gap. A focused row's top is at GENRE_FOCUS,
+     * GENRE_GAP more under Continue Watching, so the rows stand evenly; higher than its place (ROWS_FOCUS): the cards are taller and must fit on the screen.
      */
-    private static final float GENRE_H = 330, G_CARD_W = 320, G_CARD_H = 180, G_GAP = 40, ROWS_FOCUS = 600;
+    private static final float GENRE_H = 620, GENRE_GAP = 36, GENRE_CARDS = 70, GENRE_FOCUS = 470, ROWS_FOCUS = 600;
     private static final int Z_STATUS = 0, Z_HERO = 1, Z_SHELF = 2, Z_DRAWER = 3;
     // [custom] The loader runs at background priority: after an install the list rebuild competed with drawing on slow TVs (jitter).
     private static final ExecutorService LOADER = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
@@ -148,7 +149,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // The tab bar is a 68 px capsule; the cards sit on the 5-column grid (the wide one spans 3).
     private static final float L_TITLE_BASE = 130, L_TABBAR_TOP = 158, L_TABBAR_H = 68, L_CARDS_TOP = 262, L_CARD_H = 442;
     private static final float WATCH_GAP = 40;
-    private static final float L_UNIT_W = 1400, L_ART_W = 786, L_TALL_W = 320, L_CARD_GAP = 40, L_BUTTON = 68, L_BUTTON_GAP = 20, L_BUTTON_CY = 103;
+    private static final float L_UNIT_W = 1120, L_WORDS_X = 626, L_WORDS_W = 450, L_TALL_W = 320, L_CARD_GAP = 40, L_BUTTON = 68, L_BUTTON_GAP = 20, L_BUTTON_CY = 103;
     private static final float L_STATUS = 25, L_STATUS_GAP = 22;
     private static final String[] STATUS_SYMBOLS = {"wifi", "ethernet", "bluetooth", "usb"};
     private static final float L_PLATTER_TOP = 814, L_TILE_H = 126;
@@ -200,8 +201,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final List<List<Recs.Pick>> genreItems = new ArrayList<>();
     private int genreSection;
     private final int[] genreItem = new int[GenreRows.MAX_ROWS];
-    private final Spring[][] genreFocus = new Spring[GenreRows.MAX_ROWS][GenreRows.PER_ROW];
-    private final Spring[] genreScroll = new Spring[GenreRows.MAX_ROWS];
+    private final CardRow[] genreRow = new CardRow[GenreRows.MAX_ROWS];
+
+    /** A genre row's cards: the picks' own (drawLightCard), with their springs and places. */
+    private static final class CardRow {
+        final Spring at = new Spring(0.3f, 1, 0), open = new Spring(0.3f, 1, 0), scroll = new Spring(0.28f, 1, 0);
+        final Spring[] focus = new Spring[GenreRows.PER_ROW];
+        final RectF[] rects = new RectF[GenreRows.PER_ROW];
+
+        CardRow() {
+            for (int i = 0; i < GenreRows.PER_ROW; i++) {
+                focus[i] = new Spring(0.26f, 1, 0);
+                rects[i] = new RectF();
+            }
+        }
+    }
     private RecentApps recents;
     private int zone = Z_SHELF;
 
@@ -677,6 +691,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     };
 
     private String perfStep(String step) {
+        if (step.equals("next row") || step.equals("previous row")) {   // the rows under the shelf, as an arrow would
+            if (!rowsActive() || sheetOpen || drawerOpen) return "no row";
+            boolean down = step.equals("next row");
+            if (currentSection() < 0) zone = Z_SHELF;
+            if (down ? currentSection() < sections() - 1 : currentSection() >= 0) moveRows(down ? 1 : -1);
+            return "row " + currentSection();
+        }
+        if (zone == Z_GENRE && step.endsWith(" card")) {
+            moveGenre(step.equals("next card") ? 1 : -1);
+            return "card " + genreItem[genreSection];
+        }
         if (step.equals("next card") || step.equals("previous card")) {   // the picks, as an arrow would
             int to = cardIndex + (step.equals("next card") ? 1 : -1);
             if (!picksMode() || to < 0 || to >= cards.size()) return "no card";
@@ -911,8 +936,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         recs = Recs.get(a);
         genreRows = new GenreRows(a, recs, this);   // [custom]
         for (int r = 0; r < GenreRows.MAX_ROWS; r++) {
-            genreScroll[r] = new Spring(0.28f, 1, 0);
-            for (int i = 0; i < GenreRows.PER_ROW; i++) genreFocus[r][i] = new Spring(0.26f, 1, 0);
+            genreRow[r] = new CardRow();
         }
         playing = new NowPlaying.Watch(a, this::onPlaying);
         click = new Click(a);
@@ -1189,6 +1213,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (rowsLayer.getVisibility() == VISIBLE) rowsLayer.invalidate();
     }
 
+    @Override public void onGenreImage() {
+        if (rowsLayer.getVisibility() != VISIBLE) return;
+        rowsLayer.invalidate();
+        wake();   // a photo that came late fades in
+    }
+
     private void invalidateAll() {
         for (View v : new View[] {sky, heroLayer, status, platter, tiles, drawerLayer}) v.invalidate();
     }
@@ -1210,7 +1240,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         measure(platter, width, Math.round(320 * kk));
         measure(tiles, width, Math.round(270 * kk));
         measure(drawerLayer, width, Math.round(600 * kk));
-        measure(rowsLayer, width, Math.round((ROWS_H + GenreRows.MAX_ROWS * GENRE_H) * kk));   // [custom] genre rows + Continue Watching
+        measure(rowsLayer, width, Math.round((ROWS_H + GENRE_GAP + GenreRows.MAX_ROWS * GENRE_H) * kk));   // [custom] genre rows + Continue Watching
         measure(sheetLayer, width, height);
         measure(menuLayer, width, height);
         measure(toastLayer, width, Math.round(220 * kk));   // full width: a toast may sit right of a long title
@@ -1418,7 +1448,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         boolean drawerMoving = drawer.step(dt);
         boolean rowsMoving = rows.step(dt);   // [custom]
         boolean genreMoving = false;          // [custom]
-        for (int r = 0; r < genreShown.size(); r++) genreMoving |= step(genreFocus[r], dt) | genreScroll[r].step(dt);
+        for (int r = 0; r < genreShown.size(); r++) genreMoving |= step(genreRow[r].focus, dt) | genreRow[r].at.step(dt) | genreRow[r].open.step(dt) | genreRow[r].scroll.step(dt);
         if (genreMoving) rowsLayer.invalidate();
         boolean sheetMoving = sheet.step(dt);
         boolean toastFading = tickToast(up);
@@ -5803,23 +5833,29 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         layoutCards();
     }
 
-    /** The cards side by side: the one at cardIndex wide, the others tall, sliding as `unitAt` moves. */
-    /** [custom] How open a card is (0: its poster, 1: the whole width). */
-    private float open(int i) {
-        return cardHighlight ? 0 : Ui.clamp(unitOpen.value) * Math.max(0, 1 - Math.abs(i - unitAt.value));
+    /** [custom] How open card i is (0: its poster, 1: the whole width), with the open one at `at` in a row `amount` open. */
+    private float open(int i, float at, float amount) {
+        return cardHighlight ? 0 : Ui.clamp(amount) * Math.max(0, 1 - Math.abs(i - at));
     }
 
     private void layoutCards() {
-        float top = L_CARDS_TOP * k, ch = L_CARD_H * k, g = L_CARD_GAP * k, tall = L_TALL_W * k;
-        float wide = L_UNIT_W * k;   // [custom] the open card and one whole poster fill the row
-        float o = cardHighlight ? 0 : Ui.clamp(unitOpen.value);   // [custom] from the posters' scroll to the open card's
-        float scroll = cardScroll.value + (Math.min(unitAt.value, Math.max(0, cardSlots - 2)) - cardScroll.value) * o;
-        float x = MARGIN * k - scroll * (tall + g) + cardsFrom * cardsIn.value * 60 * k;
-        for (int i = 0; i < Recs.MAX_CARDS; i++) {
-            float w = tall + (wide - tall) * open(i);
-            cardRects[i].set(x, top, x + w, top + ch);
-            snap(cardRects[i]);
-            x += w + g;
+        layoutRow(cardRects, Recs.MAX_CARDS, cardSlots, L_CARDS_TOP * k, unitAt.value, unitOpen.value, cardScroll.value, cardsFrom * cardsIn.value * 60 * k);
+    }
+
+    /** A row of cards side by side: the open one wide, the others tall, sliding as `at` moves. */
+    private void layoutRow(RectF[] rects, int n, int slots, float top, float at, float amount, float posters, float shift) {
+        float ch = L_CARD_H * k, g = L_CARD_GAP * k, tall = L_TALL_W * k;
+        float wide = L_UNIT_W * k;   // [custom] leaves room for the whole card before it and the whole one after
+        float o = cardHighlight ? 0 : Ui.clamp(amount);   // [custom] from the posters' scroll to the open card's
+        // The open card in the middle of the screen; the first one at the left margin, the last one ending at the right one.
+        float before = (w / 2 - wide / 2 - MARGIN * k) / (tall + g), last = slots - 1 - ((CONTENT_R - MARGIN) * k - wide) / (tall + g);
+        float scroll = posters + (Math.max(0, Math.min(at - before, last)) - posters) * o;
+        float x = MARGIN * k - scroll * (tall + g) + shift;
+        for (int i = 0; i < n; i++) {
+            float cw = tall + (wide - tall) * open(i, at, amount);
+            rects[i].set(x, top, x + cw, top + ch);
+            snap(rects[i]);
+            x += cw + g;
         }
     }
 
@@ -6238,7 +6274,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Genre row r's top: under the Continue Watching row when it shows. */
     private float genreTop(int r) {
-        return ROWS_AT + (cwRowActive() ? ROWS_H : 0) + r * GENRE_H;
+        return ROWS_AT + (cwRowActive() ? ROWS_H + GENRE_GAP : 0) + r * GENRE_H;
     }
 
     /**
@@ -6248,12 +6284,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private float drawerLift() {
         int last = sections() - 1;
         float height = cwRowActive() && last == 0 ? ROWS_H : GENRE_H;
-        return liftFor(last) - (ROWS_H - height) / ROWS_LIFT;
+        return (sectionTop(last) - ROWS_FOCUS - (ROWS_H - height)) / ROWS_LIFT;
     }
 
-    /** rows' target (in ROWS_LIFT units) that brings section s's top to ROWS_FOCUS. */
+    /** rows' target (in ROWS_LIFT units) that brings section s's top to its place (ROWS_FOCUS, GENRE_FOCUS). */
     private float liftFor(int s) {
-        return (sectionTop(s) - ROWS_FOCUS) / ROWS_LIFT;
+        return (sectionTop(s) - (cwRowActive() && s == 0 ? ROWS_FOCUS : GENRE_FOCUS)) / ROWS_LIFT;
     }
 
     private int currentSection() {
@@ -6320,14 +6356,24 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void retargetGenres(boolean snap) {
         for (int r = 0; r < genreShown.size(); r++) {
+            CardRow row = genreRow[r];
+            boolean here = zone == Z_GENRE && r == genreSection;
             for (int i = 0; i < GenreRows.PER_ROW; i++) {
-                float t = zone == Z_GENRE && !sheetOpen && r == genreSection && i == genreItem[r] ? 1 : 0;
-                genreFocus[r][i].target = t;
-                if (snap) genreFocus[r][i].snap(t);
+                row.focus[i].target = here && !sheetOpen && i == genreItem[r] ? 1 : 0;
+                if (snap) row.focus[i].snap(row.focus[i].target);
             }
-            float to = Math.max(0, genreItem[r] - 4);   // five across, then it scrolls
-            genreScroll[r].target = to;
-            if (snap) genreScroll[r].snap(to);
+            row.at.target = genreItem[r];
+            if (snap || row.open.value < 0.02f) row.at.snap(genreItem[r]);
+            row.open.target = here && !cardHighlight ? 1 : 0;
+            row.scroll.target = Math.max(0, genreItem[r] - 4);   // five across, then it scrolls
+            if (snap) {
+                row.open.snap(row.open.target);
+                row.scroll.snap(row.scroll.target);
+            }
+            if (here && !cardHighlight) {   // the photos of the open card and of the ones a key away
+                List<Recs.Pick> items = genreItems.get(r);
+                for (int i = Math.max(0, genreItem[r] - 1); i <= genreItem[r] + 1 && i < items.size(); i++) genreRows.art(items.get(i));
+            }
         }
     }
 
@@ -6382,51 +6428,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int r = 0; r < genreShown.size(); r++) drawGenreRow(c, r);
     }
 
-    /** A genre row: its name, then 16:9 cards (the focused one ringed, as the picks) with the title under each. */
+    /** A genre row: its name, then the same cards as the picks at the top. */
     private void drawGenreRow(Canvas c, int r) {
         float top = genreTop(r);
         c.drawText(Ui.tr(genreShown.get(r)), MARGIN * k, (top + 24) * k, lTabOn);   // [custom] 34, as Continue Watching
         List<Recs.Pick> items = genreItems.get(r);
-        float step = (G_CARD_W + G_GAP) * k, y = (top + 70) * k, radius = 16 * k;   // the cards as far under the label as Continue Watching's
-        c.save();
-        c.clipRect(watchLeftEdge(), 0, w, (top + GENRE_H) * k);   // cards scrolled past the margin slide out under it
-        for (int i = 0; i < items.size(); i++) {
-            float x = MARGIN * k + (i - genreScroll[r].value) * step;
-            if (x > w || x + G_CARD_W * k < 0) continue;
-            cell.set(x, y, x + G_CARD_W * k, y + G_CARD_H * k);
-            Recs.Pick p = items.get(i);
-            float pop = Ui.clamp(genreFocus[r][i].value);   // [custom] the focused card pops up, no ring
-            if (pop > 0.01f) {
-                tmp.set(cell);
-                tmp.offset(0, (8 + 10 * pop) * k);
-                shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.14f, 0.32f) + tone(0.2f, 0.28f) * pop));
-                shadows.draw(c, tmp, radius, DEEP_BLUR * k, shadowDeep);
-                float g = 0.035f * pop;
-                cell.inset(-G_CARD_W * k * g, -G_CARD_H * k * g);
-                cell.offset(0, -10 * k * pop);
-            }
-            Bitmap img = genreRows.image(p);
-            if (img != null) {
-                roundImage(c, img, genreRows.shader(img), cell, radius);
-            } else {
-                fill.setShader(null);
-                fill.setColor(tone(0xFFDADADF, 0xFF2C2C2E));
-                c.drawRoundRect(cell, radius, radius, fill);
-            }
-            float f = Ui.clamp(genreFocus[r][i].value);
-            drawBadges(c, cell, p);
-            drawServiceAndGenre(c, cell, p, false);   // [custom]
-            fitPaint.set(lCardMeta);
-            int a = lCardMeta.getAlpha();
-            lCardMeta.setColor(blend(dim(L_DIM, 0xFF98989D), tone(L_INK, WHITE), f));
-            c.drawText(TextUtils.ellipsize(p.title, fitPaint, G_CARD_W * k, TextUtils.TruncateAt.END).toString(), x, cell.bottom + 36 * k, lCardMeta);
-            if (p.meta != null && !p.meta.isEmpty()) {   // Movie · 2023 · ★7.6, quieter
-                lCardMeta.setColor(dim(L_FAINT, 0xFF8E8E93));
-                c.drawText(TextUtils.ellipsize(p.meta, fitPaint, G_CARD_W * k, TextUtils.TruncateAt.END).toString(), x, cell.bottom + 66 * k, lCardMeta);
-            }
-            lCardMeta.setAlpha(a);
-        }
-        c.restore();
+        CardRow row = genreRow[r];
+        layoutRow(row.rects, items.size(), items.size(), (top + GENRE_CARDS) * k, row.at.value, row.open.value, row.scroll.value, 0);
+        int on = 0;
+        for (int i = 1; i < items.size(); i++) if (row.focus[i].value > row.focus[on].value) on = i;
+        for (int i = 0; i < items.size(); i++) if (i != on) drawLightCard(c, row, items.get(i), i);
+        drawLightCard(c, row, items.get(on), on);   // over its neighbours
     }
 
     /** OK on a genre card: through Open picks with (the chooser with two apps or more), as a pick going to Nuvio. */
@@ -6441,9 +6453,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         }
         click.open();
-        float x = MARGIN * k + (genreItem[genreSection] - genreScroll[genreSection].value) * (G_CARD_W + G_GAP) * k;
+        RectF r = genreRow[genreSection].rects[genreItem[genreSection]];
         HomeApps.Item it = HomeApps.app(p.pkg, p.title, p.link);
-        if (!HomeApps.open(activity, it, this, Math.round(x), Math.round(h / 2f), Math.round(G_CARD_W * k), Math.round(G_CARD_H * k))) {
+        if (!HomeApps.open(activity, it, this, Math.round(r.left), Math.round(h / 2f), Math.round(r.width()), Math.round(r.height()))) {
             showToast(Ui.trf("Couldn't open {app}.", "app", p.title));
         }
     }
@@ -7295,14 +7307,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      * card, genre · runtime · service).
      */
     private void drawLightCard(Canvas c, int i) {
-        if (!cardHighlight) {   // [custom]
-            drawUnit(c, i);
+        drawLightCard(c, null, i < cards.size() ? cards.get(i) : null, i);
+    }
+
+    /** `row`: a genre row's, or null for the picks at the top. */
+    private void drawLightCard(Canvas c, CardRow row, Recs.Pick p, int i) {   // [custom]
+        if (!cardHighlight) {
+            drawUnit(c, row, p, i);
             return;
         }
-        RectF base = cardRects[i];
+        RectF base = row == null ? cardRects[i] : row.rects[i];
         if (base.right < -bleed || base.left > getWidth() + bleed) return;   // slid off screen
-        Recs.Pick p = i < cards.size() ? cards.get(i) : null;
-        float v = cardFocus[i].value, f = Ui.clamp(v), s = 1 + 0.07f * v;   // [custom] pops up like a shelf tile
+        float v = (row == null ? cardFocus : row.focus)[i].value, f = Ui.clamp(v), s = 1 + 0.07f * v;   // [custom] pops up like a shelf tile
         float bw = base.width(), bh = base.height(), r0 = 18 * k;
         float cx = base.centerX(), cy = base.centerY() - 10 * k * v;
         cell.set(cx - bw * s / 2, cy - bh * s / 2, cx + bw * s / 2, cy + bh * s / 2);
@@ -7315,9 +7331,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.14f, 0.32f) + tone(0.2f, 0.28f) * f));
         shadows.draw(c, tmp, r0, DEEP_BLUR * k, shadowDeep);
         c.restore();
-        Backdrop b = p == null ? null : recs.backdrop(p);
+        Backdrop b = p == null || row != null ? null : recs.backdrop(p);
         Bitmap img = b == null ? null : b.wide;
-        Recs.Poster poster = recs.poster(p);
+        Recs.Poster poster = row == null ? recs.poster(p) : genreRows.poster(p);
         if (poster != null) {
             coverImage(c, poster.bitmap, poster.shader, cell, r, 1);
         } else if (img != null) {
@@ -7358,7 +7374,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         if (p != null) {   // [custom]
             drawBadges(c, cell, p);
-            drawServiceAndGenre(c, cell, p, true);
+            drawServiceAndGenre(c, cell, p, row == null);
         }
         // The cards peeking in at the sides show only their image: their text would start off screen.
         if (p == null || base.left < 0 || base.left > (CONTENT_R - 100) * k) return;
@@ -7375,7 +7391,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private TextPaint unitTitle, unitBody;
     private float unitK;
     private final Matrix unitMatrix = new Matrix();
-    private final UnitText[] unitTexts = new UnitText[Recs.MAX_CARDS];
+    private final android.util.LruCache<Recs.Pick, UnitText> unitTexts = new android.util.LruCache<>(8);
 
     /** An opened card's texts, laid out once per title. */
     private static final class UnitText {
@@ -7388,18 +7404,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         long waitingAt, artAt;   // its photo wasn't in when it opened: when it came, it fades in
     }
 
-    private UnitText unitText(int i) {
+    private UnitText unitText(Recs.Pick p) {
         if (unitTitle == null || unitK != k) {
             unitK = k;
             unitTitle = new TextPaint(Ui.text(Ui.displaySemibold, 46 * k, WHITE));
             unitBody = new TextPaint(Ui.text(Ui.regular, 25 * k, 0xE6FFFFFF));
             unitMeta = Ui.text(Ui.semibold, 25 * k, 0xE6FFFFFF);
             unitStar = Ui.text(Ui.semibold, 25 * k, 0xFFFFC94D);
-            java.util.Arrays.fill(unitTexts, null);
+            unitTexts.evictAll();
         }
-        Recs.Pick p = cards.get(i);
-        UnitText t = unitTexts[i];
-        if (t != null && t.pick == p && t.generation == Ui.generation && p.overview == t.overview && p.titleLogo == t.titleLogo) {
+        UnitText t = unitTexts.get(p);
+        if (t != null && t.generation == Ui.generation && p.overview == t.overview && p.titleLogo == t.titleLogo) {
             askWords(t);   // again once its logo is in
             return t;
         }
@@ -7408,9 +7423,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         t.generation = Ui.generation;
         t.overview = p.overview;
         t.titleLogo = p.titleLogo;
-        int width = Math.round((L_UNIT_W - L_ART_W - 90) * k);
+        int width = Math.round(L_WORDS_W * k);
         t.title = lines(p.title == null ? "" : p.title, unitTitle, width, 2, 1.05f);
-        t.body = lines(p.overview == null ? "" : p.overview, unitBody, width, 5, 1.22f);
+        t.body = lines(p.overview == null ? "" : p.overview, unitBody, width, 6, 1.2f);
         StringBuilder meta = new StringBuilder();
         for (String s : new String[] {p.year, p.length, p.genre}) {
             if (s != null && !s.isEmpty()) meta.append(meta.length() > 0 || p.rating != null ? "  ·  " : "").append(s);
@@ -7418,7 +7433,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float room = width - (p.rating == null ? 0 : unitStar.measureText(p.rating));
         t.meta = TextUtils.ellipsize(meta, new TextPaint(unitMeta), room, TextUtils.TruncateAt.END).toString();
         askWords(t);
-        return unitTexts[i] = t;
+        unitTexts.put(p, t);
+        return t;
     }
 
     private void askWords(final UnitText t) {
@@ -7450,25 +7466,38 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void warmUnits() {
         if (cardHighlight || !picksMode()) return;
         for (int i = Math.max(0, cardIndex - 1); i <= cardIndex + 1 && i < Math.min(cardSlots, cards.size()); i++) {
-            unitText(i);
+            unitText(cards.get(i));
         }
     }
 
-    private void drawUnit(Canvas c, int i) {
-        RectF base = cardRects[i];
+    private void drawUnit(Canvas c, CardRow row, Recs.Pick p, int i) {
+        RectF base = row == null ? cardRects[i] : row.rects[i];
         if (base.right < -bleed || base.left > getWidth() + bleed) return;   // slid off screen
-        Recs.Pick p = i < cards.size() ? cards.get(i) : null;
-        float open = open(i), f = Ui.clamp(cardFocus[i].value), r = 18 * k;
+        float open = row == null ? open(i, unitAt.value, unitOpen.value) : open(i, row.at.value, row.open.value);
+        float f = Ui.clamp((row == null ? cardFocus : row.focus)[i].value), r = 18 * k;
         tmp.set(base);
         tmp.offset(0, (10 + 8 * f) * k);
         shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.14f, 0.32f) + tone(0.12f, 0.16f) * f));
         shadows.draw(c, tmp, r, DEEP_BLUR * k, shadowDeep, true);
-        Backdrop b = p == null ? null : recs.backdrop(p);
-        Bitmap art = b == null ? null : b.wide;
-        Recs.Poster poster = recs.poster(p);
         float narrow = 1 - Ui.clamp((open - 0.04f) / 0.4f);   // the poster, leaving as the card opens
+        Bitmap art = null;
+        BitmapShader artShader = null;
+        if (row == null) {
+            Backdrop b = p == null ? null : recs.backdrop(p);
+            if (b != null) {
+                art = b.wide;
+                artShader = b.wideShader;
+            }
+        } else if (narrow < 0.999f) {
+            GenreRows.Art a = genreRows.art(p);
+            if (a != null) {
+                art = a.bitmap;
+                artShader = a.shader;
+            }
+        }
+        Recs.Poster poster = row == null ? recs.poster(p) : genreRows.poster(p);
         if (poster == null || narrow < 0.999f) {
-            UnitText t = p == null ? null : unitText(i);
+            UnitText t = p == null ? null : unitText(p);
             long now = SystemClock.uptimeMillis();
             float in = 1;   // the photo: there from the first frame, or fading in over the poster's blur when it came late
             if (art == null) {
@@ -7494,7 +7523,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 float s = base.height() / art.getHeight();
                 unitMatrix.setScale(s, s);
                 unitMatrix.postTranslate(base.left, base.top);
-                drawThrough(c, b.wideShader, base, r, in);
+                drawThrough(c, artShader, base, r, in);
             }
         }
         if (poster != null && narrow > 0.001f) {
@@ -7516,10 +7545,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (p == null) return;
         if (open < 0.12f) {   // the badges say on the poster what the open card has as text
             drawBadges(c, base, p);
-            drawServiceAndGenre(c, base, p, true);
+            drawServiceAndGenre(c, base, p, row == null);
         }
         float words = Ui.clamp((open - 0.7f) / 0.3f);   // last to come, first to go
-        if (words > 0.01f) drawUnitText(c, unitText(i), base, words);
+        if (words > 0.01f) drawUnitText(c, unitText(p), base, words);
         // Under a poster its title; under the open card only why it's there (Trakt's or Your taste's reason).
         if (base.left < 0 || base.left > (CONTENT_R - 100) * k) return;
         if (open < 0.98f) {
@@ -7548,7 +7577,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** The card's text, made ready off screen: one picture to draw, where the letters took 8 ms of GPU a frame. */
     private void drawUnitText(Canvas c, UnitText t, RectF card, float alpha) {
         if (t.words == null) return;
-        float x = card.left + (L_ART_W + 34 - WORDS_PAD + 16 * (1 - alpha)) * k;
+        float x = card.left + (L_WORDS_X - WORDS_PAD + 16 * (1 - alpha)) * k;
         iconPaint.setAlpha(Math.round(255 * alpha));
         c.save();
         c.clipRect(card);
@@ -7561,7 +7590,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Background thread. The logo (or the title), then rating, year, length and genre on one line, then the story: one centered block. */
     private Bitmap unitWords(UnitText t, Bitmap logo) {
-        Bitmap b = Bitmap.createBitmap(Math.round((L_UNIT_W - L_ART_W - 90 + 2 * WORDS_PAD) * k), Math.round(L_CARD_H * k), Bitmap.Config.ARGB_8888);
+        Bitmap b = Bitmap.createBitmap(Math.round((L_WORDS_W + 2 * WORDS_PAD) * k), Math.round(L_CARD_H * k), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         float head = logo != null ? logo.getHeight() : t.title.getHeight(), x = WORDS_PAD * k;
         float line = 25 * k, body = t.overview == null || t.overview.isEmpty() ? 0 : t.body.getHeight() + 22 * k;

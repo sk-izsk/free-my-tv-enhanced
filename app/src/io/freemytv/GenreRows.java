@@ -27,7 +27,7 @@ import java.util.concurrent.ExecutorService;
  * [custom] The owner's addition (see ENHANCED.md phase 5): up to three genre rows under the shelf (Home Settings →
  * Picks → Genre rows; off until a genre is chosen). Each row is TMDB's most popular titles of that genre on the TV's
  * services (Recs.genreRow, the picks' own filter), movies and shows, refreshed every 3 hours; the home screen shows 7 of
- * the selected tab's kind. Their images are TMDB's small backdrops (300 px wide), kept in a small memory cache and on
+ * the selected tab's kind, with the picks' own cards. Their posters (and the opened card's photo) are kept in a small memory cache and on
  * disk, loaded only for the rows the selected tab shows: nothing is fetched or decoded while the rows are off.
  * One worker for the process (a recreated home screen used to leave its own behind), and a closed instance publishes
  * nothing. A failed image waits FAIL_WAIT before it's asked again (a redraw used to ask again at once).
@@ -35,11 +35,14 @@ import java.util.concurrent.ExecutorService;
 final class GenreRows {
     static final int MAX_ROWS = 3, PER_ROW = 7;
     private static final long EVERY = 3 * 3600_000L;
-    private static final String IMAGES = "https://image.tmdb.org/t/p/w300";
+    private static final String IMAGES = "https://image.tmdb.org/t/p/";
     private static final long FAIL_WAIT = 10 * 60_000L;
-    private static final int MAX_BYTES = 1024 * 1024, MAX_SIDE = 1280;   // w300 is ~30 KB and 300 px wide
+    private static final int MAX_BYTES = 1024 * 1024, MAX_SIDE = 1280;   // w342 is ~40 KB, w780 ~100 KB
 
-    interface Listener { void onGenreRows(); }
+    interface Listener {
+        void onGenreRows();
+        void onGenreImage();
+    }
 
     private final Context context;
     private final Recs recs;
@@ -52,12 +55,9 @@ final class GenreRows {
     private String loadedFor = "";
     private long loadedAt;
     private boolean loading;
-    /** About 4 MB: a 300×169 image is ~200 KB, 21 titles fit with room to spare. */
-    private final LruCache<String, Bitmap> images = new LruCache<String, Bitmap>(5 * 1024 * 1024) {
-        @Override protected int sizeOf(String key, Bitmap b) { return b.getByteCount(); }
-        @Override protected void entryRemoved(boolean evicted, String key, Bitmap old, Bitmap now) { shaders.remove(old); }
-    };
-    private final Map<Bitmap, BitmapShader> shaders = new HashMap<>();
+    /** At most 21 posters of about 300 KB, and the opened card's photo with its neighbours' (1.2 MB each). */
+    private final LruCache<String, Recs.Poster> posters = new LruCache<>(MAX_ROWS * PER_ROW);
+    private final LruCache<String, Art> arts = new LruCache<>(4);
     private final Set<String> pending = new HashSet<>();
     private final Map<String, Long> failed = new HashMap<>();
 
@@ -123,57 +123,78 @@ final class GenreRows {
 
     /** The rows the tab shows, before they slide in: their images are then ready instead of decoding as they move. */
     void prefetch(List<Recs.Pick> shown) {
-        for (Recs.Pick p : shown) image(p);
+        for (Recs.Pick p : shown) poster(p);
     }
 
     /** Memory is short: the images go (from the disk cache again when the rows show). */
     void trimImages() {
-        images.evictAll();
+        posters.evictAll();
+        arts.evictAll();
     }
 
     /** No more work or callbacks for this instance (its home screen is gone). */
     void close() {
         closed = true;
         main.removeCallbacksAndMessages(null);
-        images.evictAll();
+        posters.evictAll();
+        arts.evictAll();
     }
 
-    /** The title's image if it's ready; else null, and it's fetched (the listener asks for a redraw when it comes). */
-    Bitmap image(Recs.Pick p) {
-        if (closed || p.backdrop == null || p.backdrop.isEmpty()) return null;
-        Bitmap b = images.get(p.backdrop);
-        if (b != null) return b;
-        Long at = failed.get(p.backdrop);
+    /** The card's poster if it's ready; else null, and it's fetched (the listener asks for a redraw when it comes). */
+    Recs.Poster poster(Recs.Pick p) {
+        boolean own = p.poster != null && !p.poster.isEmpty();
+        String path = own ? p.poster : p.backdrop;   // no poster: the middle of its photo
+        return get(posters, "w342", path, b -> Recs.posterOf(b));
+    }
+
+    /** The opened card's photo (Card focus: Grow), as poster(). */
+    Art art(Recs.Pick p) {
+        return get(arts, "w780", p.backdrop, b -> new Art(Backdrop.unit(b)));
+    }
+
+    static final class Art {
+        final Bitmap bitmap;
+        final BitmapShader shader;
+
+        Art(Bitmap bitmap) {
+            this.bitmap = bitmap;
+            shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        }
+    }
+
+    private <T> T get(LruCache<String, T> cache, String size, String path, java.util.function.Function<Bitmap, T> made) {
+        if (closed || path == null || path.isEmpty()) return null;
+        T have = cache.get(path);
+        if (have != null) return have;
+        String key = size + path;
+        Long at = failed.get(key);
         long now = System.currentTimeMillis();
         if (at != null && now - at < FAIL_WAIT && now >= at) return null;
-        if (pending.add(p.backdrop)) {
-            final String path = p.backdrop;
+        if (pending.add(key)) {
             IO.execute(() -> {
-                Bitmap got = closed ? null : load(path);
+                Bitmap file = closed ? null : load(size, path);
+                T made1 = null;
+                try {
+                    if (file != null) made1 = made.apply(file);
+                } catch (RuntimeException | OutOfMemoryError e) {
+                    AppLog.w("genre row image: " + e.getClass().getSimpleName());
+                }
+                final T got = made1;
                 main.post(() -> {
-                    pending.remove(path);
+                    pending.remove(key);
                     if (closed) return;
                     if (got == null) {
                         if (failed.size() > 200) failed.clear();
-                        failed.put(path, System.currentTimeMillis());
+                        failed.put(key, System.currentTimeMillis());
                         return;
                     }
-                    failed.remove(path);
-                    images.put(path, got);
-                    listener.onGenreRows();
+                    failed.remove(key);
+                    cache.put(path, got);
+                    listener.onGenreImage();
                 });
             });
         }
         return null;
-    }
-
-    BitmapShader shader(Bitmap b) {
-        BitmapShader s = shaders.get(b);
-        if (s == null) {   // an evicted bitmap's shader goes with it (entryRemoved)
-            s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            shaders.put(b, s);
-        }
-        return s;
     }
 
     /**
@@ -181,14 +202,14 @@ final class GenreRows {
      * to a .part file renamed when whole, so a process killed halfway leaves nothing that looks cached; a file that
      * doesn't decode is deleted.
      */
-    private Bitmap load(String path) {
+    private Bitmap load(String size, String path) {
         File dir = new File(context.getCacheDir(), "genre-rows");
-        File f = new File(dir, path.replace("/", ""));
+        File f = new File(dir, size + path.replace("/", "-"));
         File part = new File(dir, f.getName() + ".part");
         try {
             if (!f.exists()) {
                 if (!dir.exists() && !dir.mkdirs()) return null;
-                HttpURLConnection c = (HttpURLConnection) new URL(IMAGES + path).openConnection();
+                HttpURLConnection c = (HttpURLConnection) new URL(IMAGES + size + path).openConnection();
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(8000);
                 try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part)) {
@@ -203,6 +224,7 @@ final class GenreRows {
                     c.disconnect();
                 }
                 if (!part.renameTo(f)) return null;
+                Recs.prune(dir);
             }
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;

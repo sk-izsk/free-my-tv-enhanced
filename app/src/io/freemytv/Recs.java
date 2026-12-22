@@ -992,11 +992,12 @@ final class Recs {
                 + "&with_genres=" + URLEncoder.encode(ids, "UTF-8") + common).getJSONArray("results");
         Set<String> notForMe = new HashSet<>(Prefs.tasteNo());
         List<Pick> all = new ArrayList<>();
-        Map<Integer, String> metas = new HashMap<>(), ratings = new HashMap<>();   // the year, the rating
+        Map<Integer, String> metas = new HashMap<>(), ratings = new HashMap<>(), stories = new HashMap<>();   // the year, the rating, the story
         for (int i = 0; i < found.length(); i++) {
             JSONObject o = found.getJSONObject(i);
             add(all, o, kind);
             String date = o.optString(kind.equals("movie") ? "release_date" : "first_air_date", "");
+            stories.put(o.optInt("id"), o.isNull("overview") ? "" : o.optString("overview"));
             ratings.put(o.optInt("id"), ratingText(o.optDouble("vote_average", 0)));   // badges on the card
             metas.put(o.optInt("id"), date.length() >= 4 ? date.substring(0, 4) : "");   // the year
         }
@@ -1010,10 +1011,12 @@ final class Recs {
             p.meta = "";   // only the title under a row's card: the rest are badges
             p.year = metas.containsKey(p.id) && !metas.get(p.id).isEmpty() ? metas.get(p.id) : null;
             p.rating = ratings.get(p.id);
+            p.overview = stories.get(p.id);   // the opened card's text
             p.length = kind.equals("movie") ? null : Ui.tr("Series");
             if (kind.equals("movie")) {   // the runtime badge: one small request per movie
                 try {
-                    JSONObject d = get("/movie/" + p.id + "?language=" + lang() + "&append_to_response=watch/providers");   // [custom] the same request brings the providers
+                    JSONObject d = get("/movie/" + p.id + rowQuery());   // [custom] the same request brings the providers, the logo and the ids
+                    rowDetails(p, d);
                     p.length = runtime(d.optInt("runtime"));
                     p.logo = ownerIcon(d);
                 } catch (Exception e) {
@@ -1021,7 +1024,8 @@ final class Recs {
                 }
             } else {   // [custom] a show's seasons and its years ("2022–26"): one small request per show too
                 try {
-                    JSONObject d = get("/tv/" + p.id + "?language=" + lang() + "&append_to_response=watch/providers");   // [custom]
+                    JSONObject d = get("/tv/" + p.id + rowQuery());   // [custom]
+                    rowDetails(p, d);
                     p.logo = ownerIcon(d);
                     String n = seasons(d.optInt("number_of_seasons"));
                     if (n != null) p.length = n;
@@ -1035,6 +1039,20 @@ final class Recs {
             out.add(p);
         }
         return out;
+    }
+
+    private static String rowQuery() {
+        return "?language=" + lang() + "&append_to_response=watch/providers,images,external_ids&include_image_language=null," + Ui.language.replaceAll("-.*", "") + ",en";
+    }
+
+    /** What the opened card shows besides the badges, and the IMDb id for the apps that take Stremio's links. */
+    private void rowDetails(Pick p, JSONObject d) {
+        p.titleLogo = bestLogo(d.optJSONObject("images"));
+        JSONArray genres = d.optJSONArray("genres");
+        if (genres != null && genres.length() > 0) p.genre = genre(genres.optJSONObject(0).optString("name"));
+        JSONObject ext = d.optJSONObject("external_ids");
+        String imdb = ext == null ? "" : ext.optString("imdb_id", "");
+        if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);
     }
 
     /** A Trakt title ("movie:603") with its details, added to `out` when it's on one of the TV's services. */
@@ -1758,16 +1776,8 @@ final class Recs {
         return true;
     }
 
-    /** The poster at the narrow card's size, or null (not downloaded yet or unreadable). */
-    private Poster loadPoster(Pick p) {
-        File f = posterFile(p);
-        if (f == null || !f.exists()) return null;
-        Bitmap full = BitmapFactory.decodeFile(f.getPath());
-        if (full == null) {
-            //noinspection ResultOfMethodCallIgnored
-            f.delete();
-            return null;
-        }
+    /** [custom] A poster file as the card shows it. */
+    static Poster posterOf(Bitmap full) {
         // A poster is 2:3 and the narrow card a little wider: the strip comes off the bottom (the credits' end), not
         // half off the top, where the title often is.
         Bitmap soft = Bitmap.createScaledBitmap(full, 24, 36, true).copy(Bitmap.Config.ARGB_8888, true);   // [custom]
@@ -1779,6 +1789,19 @@ final class Recs {
         Bitmap card = Backdrop.card(full, Backdrop.TALL_W, Backdrop.TALL_H, 0);
         if (card != full && !full.isRecycled()) full.recycle();   // the decoded 500 × 750 poster is 1.5 MB
         return new Poster(card, soft);
+    }
+
+    /** The poster at the narrow card's size, or null (not downloaded yet or unreadable). */
+    private Poster loadPoster(Pick p) {
+        File f = posterFile(p);
+        if (f == null || !f.exists()) return null;
+        Bitmap full = BitmapFactory.decodeFile(f.getPath());
+        if (full == null) {
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+            return null;
+        }
+        return posterOf(full);
     }
 
     Poster poster(Pick p) {
@@ -1797,7 +1820,7 @@ final class Recs {
         }
     }
 
-    private static void prune(File dir) {
+    static void prune(File dir) {
         // A download cut off when the system stopped the app leaves its .part behind.
         long stale = System.currentTimeMillis() - 10 * 60_000L;
         File[] parts = dir.listFiles((d, name) -> name.endsWith(".part"));

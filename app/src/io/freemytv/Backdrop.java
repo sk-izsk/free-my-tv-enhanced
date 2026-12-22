@@ -28,7 +28,7 @@ final class Backdrop {
     static final int W = ui(1920), H = ui(1080), FW = 192, FH = 108, GW = 480, GH = 270;
     /** The narrow card at its focused size (from the poster). */
     // [custom] The opened card (Card focus: Grow): the photo on the left, its blurred colours on the right behind the text.
-    static final int UNIT_W = ui(1400), UNIT_H = ui(442), ART_W = ui(786);
+    static final int UNIT_W = ui(1120), UNIT_H = ui(442), ART_W = ui(700);
     static final int TALL_W = ui(336), TALL_H = ui(464);
 
     private static float uiScale() {
@@ -107,7 +107,7 @@ final class Backdrop {
         if (forLight) {
             // Light design: everything comes from the photo without scrims.
             int[] frost = reduce(out, FW, FH, BLUR_RADIUS[blur], 3);
-            Bitmap wide = unit ? unit(out, frost) : card(out, TALL_W, TALL_H, 0);   // [custom]
+            Bitmap wide = unit ? unit(out, frost, true) : card(out, TALL_W, TALL_H, 0);   // [custom]
             int[] light = whiten(frost.clone(), 0.82f);
             int[] night = darken(frost.clone(), 0.76f);
             // [custom] The glass keeps the photo's colour, a little richer: only these copies, never the background.
@@ -156,7 +156,16 @@ final class Backdrop {
      * [custom] The opened card in one picture, so opening it draws one texture: the photo on the left melting into its
      * own blur, which goes on to the right as in a mirror, darkened there so white text reads over any photo.
      */
-    private static Bitmap unit(Bitmap full, int[] frost) {
+    static Bitmap unit(Bitmap src) {
+        Bitmap crop = center(src, (float) W / H);
+        Bitmap big = unit(crop, reduce(crop, FW, FH, BLUR_RADIUS[1], 3), false);
+        Bitmap out = Bitmap.createBitmap(UNIT_W, UNIT_H, Bitmap.Config.RGB_565);   // up to four are kept: half the memory
+        new Canvas(out).drawBitmap(big, 0, 0, new Paint(Paint.DITHER_FLAG));
+        big.recycle();
+        return gpu(out);
+    }
+
+    private static Bitmap unit(Bitmap full, int[] frost, boolean onGpu) {
         Bitmap b = Bitmap.createBitmap(UNIT_W, UNIT_H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
@@ -166,14 +175,15 @@ final class Backdrop {
         blur.setLocalMatrix(m);
         p.setShader(blur);
         c.drawRect(0, 0, UNIT_W, UNIT_H, p);
-        Bitmap art = Ui.downscale(full, ART_W, UNIT_H);
+        Bitmap crop = center(full, (float) ART_W / UNIT_H), art = Ui.downscale(crop, ART_W, UNIT_H);
         p.setShader(new android.graphics.ComposeShader(new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
-                new LinearGradient(ART_W * 0.7f, 0, ART_W, 0, 0xFFFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP), android.graphics.PorterDuff.Mode.DST_IN));
+                new LinearGradient(ART_W * 0.62f, 0, ART_W, 0, 0xFFFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP), android.graphics.PorterDuff.Mode.DST_IN));
         c.drawRect(0, 0, ART_W, UNIT_H, p);
         if (art != full) art.recycle();
-        p.setShader(new LinearGradient(ART_W * 0.72f, 0, ART_W * 1.08f, 0, 0, black(0.6f), Shader.TileMode.CLAMP));
+        if (crop != full && crop != art) crop.recycle();
+        p.setShader(new LinearGradient(ART_W * 0.6f, 0, ART_W * 0.95f, 0, 0, black(0.6f), Shader.TileMode.CLAMP));
         c.drawRect(0, 0, UNIT_W, UNIT_H, p);
-        return gpu(b);
+        return onGpu ? gpu(b) : b;
     }
 
     /** How many times smaller the screensaver photo's frosted version is (the glass math uses the same number). */
