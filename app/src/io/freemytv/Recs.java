@@ -1089,7 +1089,7 @@ final class Recs {
             JSONObject o = found.getJSONObject(i);
             add(all, o, kind);
             String date = o.optString(kind.equals("movie") ? "release_date" : "first_air_date", "");
-            stories.put(o.optInt("id"), o.isNull("overview") ? "" : o.optString("overview"));
+            stories.put(o.optInt("id"), story(o, "overview"));
             ratings.put(o.optInt("id"), ratingText(o.optDouble("vote_average", 0)));   // badges on the card
             metas.put(o.optInt("id"), date.length() >= 4 ? date.substring(0, 4) : "");   // the year
         }
@@ -1157,7 +1157,7 @@ final class Recs {
         t.title = title(p, o);
         t.logo = bestLogo(o.optJSONObject("images"));
         t.rating = ratingText(o.optDouble("vote_average", 0));
-        t.story = o.isNull("overview") ? "" : o.optString("overview");
+        t.story = story(o, "overview");
         if (!o.isNull("backdrop_path")) t.backdrop = o.optString("backdrop_path");
         String date = o.optString(movie ? "release_date" : "first_air_date", ""), year = date.length() >= 4 && !"null".equals(date) ? date.substring(0, 4) : null;
         if (year != null && !movie) year = yearSpan(year, o.optString("last_air_date", ""));
@@ -1204,10 +1204,9 @@ final class Recs {
         String path = "/person/" + Integer.parseInt(person[3]);
         JSONObject o = get(path + "?language=" + lang() + "&append_to_response=combined_credits");
         TitleActivity.Page t = new TitleActivity.Page(person, null);
-        t.story = o.isNull("biography") ? "" : o.optString("biography").trim();
+        t.story = story(o, "biography");
         if (t.story.isEmpty() && !Ui.language.startsWith("en")) {   // many have a story only in English
-            JSONObject english = get(path + "?language=en-US");
-            t.story = english.isNull("biography") ? "" : english.optString("biography").trim();
+            t.story = story(get(path + "?language=en-US"), "biography");
         }
         String born = o.isNull("birthday") ? "" : o.optString("birthday"), died = o.isNull("deathday") ? "" : o.optString("deathday");
         int age = CastRules.age(born, new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()));
@@ -1233,6 +1232,11 @@ final class Recs {
         t.known.sort((x, y) -> Double.compare(fame.get(y), fame.get(x)));
         while (t.known.size() > 40) t.known.remove(t.known.size() - 1);
         return t;
+    }
+
+    /** [custom] TMDB's text; some of it has Unicode's own line breaks, which fonts draw as an empty box. */
+    private static String story(JSONObject o, String key) {
+        return o.isNull(key) ? "" : o.optString(key).replaceAll("[\\u2028\\u2029]", " ").trim();
     }
 
     private static JSONArray array(JSONObject o, String part, String list) {
@@ -1425,7 +1429,7 @@ final class Recs {
         p.rating = ratingText(o.optDouble("vote_average", 0));   // [custom] the card's badge
         String poster = o.optString("poster_path", "");
         if (!poster.isEmpty() && !"null".equals(poster)) p.poster = poster;
-        p.overview = o.isNull("overview") ? "" : o.optString("overview");   // [custom]
+        p.overview = story(o, "overview");   // [custom]
         p.titleLogo = bestLogo(o.optJSONObject("images"));
         String best = bestBackdrop(o.optJSONObject("images"));
         if (best != null) p.backdrop = best;
