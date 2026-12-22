@@ -227,6 +227,7 @@ public class SettingsActivity extends Activity {
         private boolean editingTop;
         private boolean editingInputs;   // the editor edits the drawer's inputs instead of the shelf or top buttons
         private boolean editingOpenWith;   // [custom] the editor edits the apps picks open in (OpenWith)
+        private boolean trailerMode;       // [custom] … or, with it, the apps trailers open in
         private boolean editingGenres;     // [custom] the editor edits Your taste's genres (Taste)
         private boolean editingShortcuts;  // [custom] the editor edits the drawer's shortcuts (Home Settings > Shortcuts)
         private boolean genreRowsMode;     // [custom] … or, with it, the genre rows under the shelf (GenreRows, at most 3)
@@ -677,7 +678,7 @@ public class SettingsActivity extends Activity {
                 case SHELF_EDIT: return Math.min(PICK_VISIBLE, shelfRows.size());
                 case POWER: return powerRows().length;
                 case TMDB_KEY: return keyRowIds.length;
-                case PICKS: return cardFocusRow() + 9;   // [custom] picksLabels, without making them
+                case PICKS: return cardFocusRow() + 10;   // [custom] picksLabels, without making them
                 case PICK_FROM: return Math.min(PICK_VISIBLE, services.size());
                 case WATCH_APPS: return Math.min(PICK_VISIBLE, listSize());
                 default: return Prefs.KEYS.length;
@@ -1582,7 +1583,7 @@ public class SettingsActivity extends Activity {
                                 editingShortcuts = false;
                                 showSettingsRow(shortcutsRow());
                             } else if (screen == SHELF_EDIT && (editingOpenWith || editingGenres)) {   // [custom] back to its row
-                                focus = cardFocusRow() + (editingGenres ? (genreRowsMode ? 6 : 5) : 2);
+                                focus = cardFocusRow() + (editingGenres ? (genreRowsMode ? 6 : 5) : trailerMode ? 9 : 2);
                                 editingOpenWith = editingGenres = false;
                                 pickScroll = 0;
                                 screen = PICKS;
@@ -2057,7 +2058,7 @@ public class SettingsActivity extends Activity {
             String[] base = Trakt.available() ? new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime"), "Trakt"}
                     : new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime")};
             return withCustom(base, Ui.tr("Card focus"), Ui.tr("Time and weather"), Ui.tr("Open picks with"),   // [custom]
-                    Ui.tr("Continue Watching row"), Ui.tr("Suggestions"), Ui.tr("Your taste"), Ui.tr("Genre rows"), Ui.tr("Performance mode"), Ui.tr("Title page"));
+                    Ui.tr("Continue Watching row"), Ui.tr("Suggestions"), Ui.tr("Your taste"), Ui.tr("Genre rows"), Ui.tr("Performance mode"), Ui.tr("Title page"), Ui.tr("Open trailers with"));
         }
 
         private String[] picksValues() {
@@ -2066,8 +2067,9 @@ public class SettingsActivity extends Activity {
             String[] base = Trakt.available() ? new String[] {String.valueOf(Prefs.cards()), from, animation, traktValue()}
                     : new String[] {String.valueOf(Prefs.cards()), from, animation};
             return withCustom(base, Prefs.cardHighlight() ? Ui.tr("Highlight") : Ui.tr("Grow"),   // [custom]
-                    onOff(Prefs.titleClock()), openWithValue(), onOff(Prefs.cwRow()),
-                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), performanceValue(), onOff(Prefs.titlePage()));
+                    onOff(Prefs.titleClock()), openWithValue(OpenWith.chosen(getContext())), onOff(Prefs.cwRow()),
+                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), performanceValue(), onOff(Prefs.titlePage()),
+                    Prefs.trailerWith().isEmpty() ? Ui.tr("Automatic") : openWithValue(OpenWith.trailerChoice(getContext())));
         }
 
         // [custom] The owner's rows at the end of the Picks screen (ENHANCED.md): Card focus, Time and weather, Open
@@ -2118,21 +2120,23 @@ public class SettingsActivity extends Activity {
             screen = SHELF_EDIT;
         }
 
-        private String openWithValue() {
-            List<String[]> apps = OpenWith.chosen(getContext());
+        private String openWithValue(List<String[]> apps) {
             if (apps.isEmpty()) return Ui.tr("services|None");
             return apps.size() == 1 ? apps.get(0)[1] : Ui.trf("{n} apps", "n", apps.size());
         }
 
-        private void openOpenWithEditor() {
+        /** The apps picks open in, or (forTrailers) the title page's trailers. */
+        private void openOpenWithEditor(boolean forTrailers) {
             editingTop = false;
             editingInputs = false;
             editingGenres = false;
             editingShortcuts = false;
             editingOpenWith = true;
-            List<String[]> candidates = OpenWith.candidates(getContext());
+            trailerMode = forTrailers;
+            Context c = getContext();
+            List<String[]> candidates = OpenWith.all(c, forTrailers ? OpenWith.trailerApps(c) : OpenWith.candidates(c));
             shelfOrder.clear();
-            for (String pkg : Prefs.openWith()) {
+            for (String pkg : forTrailers ? Prefs.trailerWith() : Prefs.openWith()) {
                 for (String[] app : candidates) if (app[0].equals(pkg) && !shelfOrder.contains(pkg)) shelfOrder.add(pkg);
             }
             rebuildShelfRows(candidates);
@@ -3599,6 +3603,7 @@ public class SettingsActivity extends Activity {
             if (editingTop) Prefs.setTopButtons(shelfOrder);
             else if (editingInputs) saveInputsOrder();
             else if (editingShortcuts) saveShortcuts();   // [custom]
+            else if (editingOpenWith && trailerMode) Prefs.setTrailerWith(shelfOrder);   // [custom]
             else if (editingOpenWith) Prefs.setOpenWith(shelfOrder);   // [custom]
             else if (editingGenres && genreRowsMode) Prefs.setGenreRows(shelfOrder);   // [custom]
             else if (editingGenres) Prefs.setTasteGenres(shelfOrder);   // [custom]
@@ -3659,7 +3664,7 @@ public class SettingsActivity extends Activity {
         }
 
         private void drawShelfEditor(Canvas c) {
-            drawHeading(c, editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : editingShortcuts ? Ui.tr("Shortcuts") : editingOpenWith ? Ui.tr("Open picks with")
+            drawHeading(c, editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : editingShortcuts ? Ui.tr("Shortcuts") : editingOpenWith ? (trailerMode ? Ui.tr("Open trailers with") : Ui.tr("Open picks with"))
                     : editingGenres ? (genreRowsMode ? Ui.tr("Genre rows") : Ui.tr("Your taste")) : Ui.tr("Shelf"));   // [custom] Open picks with, Your taste, Genre rows
             int rows = rowCount();
             boolean locked = shelfOrderLocked();
@@ -4090,7 +4095,9 @@ public class SettingsActivity extends Activity {
                 pickScroll = 0;   // this list is short: it draws from row 0
                 focus = 0;
             } else if (screen == PICKS && focus == cardFocusRow() + 2) {   // [custom] Open picks with
-                openOpenWithEditor();
+                openOpenWithEditor(false);
+            } else if (screen == PICKS && focus == cardFocusRow() + 9) {   // [custom] Open trailers with
+                openOpenWithEditor(true);
             } else if (screen == PICKS && focus == cardFocusRow() + 5) {   // [custom] Your taste
                 openGenresEditor(false);
             } else if (screen == PICKS && focus == cardFocusRow() + 6) {   // [custom] Genre rows

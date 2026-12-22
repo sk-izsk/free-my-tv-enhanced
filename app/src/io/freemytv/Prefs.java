@@ -926,6 +926,17 @@ final class Prefs {
         put("openWith", String.join(",", pkgs));
     }
 
+    /** [custom] Picks: the apps trailers open in, in order; none: every app that plays YouTube links (OpenWith). */
+    static List<String> trailerWith() {
+        List<String> out = new ArrayList<>();
+        for (String p : sp().getString("trailerWith", "").split(",")) if (!p.isEmpty()) out.add(p);
+        return out;
+    }
+
+    static void setTrailerWith(List<String> pkgs) {
+        put("trailerWith", String.join(",", pkgs));
+    }
+
     /** "For You" is followed by the time, with the weather now below it. */
     static boolean titleClock() {
         return sp().getBoolean("titleClock", true);

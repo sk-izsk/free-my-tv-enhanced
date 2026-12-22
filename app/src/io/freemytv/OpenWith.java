@@ -20,8 +20,10 @@ import java.util.function.Consumer;
  * [custom] The owner's addition (see ENHANCED.md): which apps a pick can open in. Any app on the TV that opens Nuvio's
  * title links (nuvio://tmdb/movie/603) or Stremio's (stremio:///detail/movie/tt0133093) can be one, such as Nuvio Arc
  * and Stremio Origin; one installed later shows up by itself. A pick keeps its Nuvio link; an app that takes only
- * Stremio's gets that one as it opens (stremio). Home Settings > Picks > Open picks with picks them and their order. With two or more, OK on a
- * pick asks which one (HomeView's menu); with one, it just opens there.
+ * Stremio's gets that one as it opens (stremio). Home Settings > Picks > Open picks with picks them and their order;
+ * any other app can be added there too, and opens at its home. With two or more, OK on a
+ * pick asks which one (HomeView's menu); with one, it just opens there. Open trailers with does the same for the
+ * title page's Trailer, a YouTube link.
  */
 final class OpenWith {
     private OpenWith() {}
@@ -124,8 +126,15 @@ final class OpenWith {
 
     /** The chosen apps still on the TV, in the owner's order, as [package, label]; at most SHOWN. */
     static List<String[]> chosen(Context c) {
-        List<String[]> all = candidates(c), out = new ArrayList<>();
-        for (String pkg : Prefs.openWith()) {
+        return chosen(c, Prefs.openWith(), candidates(c));
+    }
+
+    private static List<String[]> chosen(Context c, List<String> picked, List<String[]> takers) {
+        List<String[]> all = takers, out = new ArrayList<>();
+        Set<String> takes = new HashSet<>();
+        for (String[] app : all) takes.add(app[0]);
+        if (!takes.containsAll(picked)) all = all(c, takers);   // the whole list only when an app of theirs isn't a link-taker
+        for (String pkg : picked) {
             for (String[] app : all) {
                 if (app[0].equals(pkg)) {
                     out.add(app);
@@ -134,6 +143,21 @@ final class OpenWith {
             }
             if (out.size() == SHOWN) break;
         }
+        return out;
+    }
+
+    /** Trailer's apps: the ones chosen in Open trailers with, or with none of them every app that plays YouTube links. */
+    static List<String[]> trailerChoice(Context c) {
+        List<String[]> takers = trailerApps(c), chosen = chosen(c, Prefs.trailerWith(), takers);
+        return chosen.isEmpty() ? takers : chosen;
+    }
+
+    /** What the owner can add: the apps that take the link, then every other app, which opens at its own home. */
+    static List<String[]> all(Context c, List<String[]> takers) {
+        List<String[]> out = new ArrayList<>(takers);
+        Set<String> seen = new HashSet<>();
+        for (String[] app : out) seen.add(app[0]);
+        for (String[] app : HomeApps.launchable(c)) if (seen.add(app[0])) out.add(new String[] {app[0], app[1]});
         return out;
     }
 

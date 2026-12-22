@@ -27,7 +27,7 @@ final class BackupRules {
             "blur",
             "font", "picksSource", "perfMode", "bedtime"));   // [custom] the last four
     /** [custom] Enhanced's own lists and folders (ENHANCED.md): long ones, and some hold names with spaces. */
-    static final List<String> OWN = Collections.unmodifiableList(Arrays.asList("allAppsOrder", "openWith",
+    static final List<String> OWN = Collections.unmodifiableList(Arrays.asList("allAppsOrder", "openWith", "trailerWith",
             "shortcutsHidden", "shortcutsOrder", "tasteGenres", "tasteLoved", "tasteNo", "genreRows", "folders"));
     /** [custom] What a person made on the TV and a file without it (the original app's) leaves as it is. */
     static final List<String> KEPT = Collections.unmodifiableList(Arrays.asList("folders", "allAppsOrder", "tasteLoved",

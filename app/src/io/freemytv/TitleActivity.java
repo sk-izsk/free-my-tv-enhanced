@@ -340,7 +340,7 @@ public class TitleActivity extends Activity {
             buttons.clear();
             buttons.add(PLAY);
             if (page.done) {
-                if (page.trailer != null && !OpenWith.trailerApps(getContext()).isEmpty()) buttons.add(TRAILER);
+                if (page.trailer != null && !OpenWith.trailerChoice(getContext()).isEmpty()) buttons.add(TRAILER);
                 buttons.add(REVIEWS);
                 buttons.add(LOVE);
                 buttons.add(NO);
@@ -808,7 +808,7 @@ public class TitleActivity extends Activity {
                     return;
                 case TRAILER:
                     apps.clear();
-                    apps.addAll(OpenWith.trailerApps(getContext()));
+                    apps.addAll(OpenWith.trailerChoice(getContext()));
                     choose();
                     return;
                 case REVIEWS:
