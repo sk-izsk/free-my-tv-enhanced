@@ -1055,6 +1055,64 @@ final class Recs {
         if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);
     }
 
+    /** The title's page (TitleActivity) in one request, two where its reviews aren't in the TV's language. Not on the main thread. */
+    TitleActivity.Page loadPage(Pick p) throws IOException, org.json.JSONException {
+        boolean movie = p.kind.equals("movie");
+        String own = Ui.language.replaceAll("-.*", ""), path = "/" + p.kind + "/" + p.id;
+        JSONObject o = get(path + "?language=" + lang() + "&append_to_response=images,credits,videos,reviews,recommendations,external_ids"
+                + "&include_image_language=null," + own + ",en&include_video_language=" + own + ",en");
+        TitleActivity.Page t = new TitleActivity.Page(p);
+        t.title = title(p, o);
+        t.logo = bestLogo(o.optJSONObject("images"));
+        t.rating = ratingText(o.optDouble("vote_average", 0));
+        t.story = o.isNull("overview") ? "" : o.optString("overview");
+        if (!o.isNull("backdrop_path")) t.backdrop = o.optString("backdrop_path");
+        String date = o.optString(movie ? "release_date" : "first_air_date", ""), year = date.length() >= 4 && !"null".equals(date) ? date.substring(0, 4) : null;
+        if (year != null && !movie) year = yearSpan(year, o.optString("last_air_date", ""));
+        List<String> genres = new ArrayList<>();
+        JSONArray a = o.optJSONArray("genres");
+        for (int i = 0; a != null && i < Math.min(3, a.length()); i++) genres.add(genre(a.getJSONObject(i).optString("name")));
+        t.meta = TitleActivity.join(year, movie ? runtime(o.optInt("runtime")) : seasons(o.optInt("number_of_seasons")), String.join(", ", genres));
+        a = array(o, "credits", "cast");
+        for (int i = 0; i < Math.min(8, a.length()); i++) {
+            JSONObject c = a.getJSONObject(i);
+            t.cast.add(new String[] {c.optString("name"), c.optString("character"), c.isNull("profile_path") ? null : c.optString("profile_path")});
+        }
+        a = array(o, "videos", "results");
+        for (int i = 0, best = 0; i < a.length(); i++) {   // a trailer before a teaser, the TV's language before English
+            JSONObject v = a.getJSONObject(i);
+            int rank = (v.optString("type").equals("Trailer") ? 4 : v.optString("type").equals("Teaser") ? 2 : 0) + (v.optString("iso_639_1").equals(own) ? 1 : 0);
+            if (rank < 2 || rank <= best || !v.optString("site").equals("YouTube") || !v.optString("key").matches("[A-Za-z0-9_-]{6,20}")) continue;
+            best = rank;
+            t.trailer = v.optString("key");
+        }
+        a = array(o, "reviews", "results");
+        if (a.length() == 0 && !own.equals("en")) {
+            JSONArray english = get(path + "/reviews?language=en-US").optJSONArray("results");
+            if (english != null) a = english;
+        }
+        for (int i = 0; i < Math.min(12, a.length()); i++) {
+            JSONObject r = a.getJSONObject(i), by = r.optJSONObject("author_details");
+            String text = r.optString("content").replaceAll("<[^>]{0,200}>|\\*\\*|(?<!\\w)_+|_+(?!\\w)|\r", "").trim();
+            int stars = by == null ? 0 : (int) by.optDouble("rating", 0);
+            if (!text.isEmpty()) t.reviews.add(new String[] {r.optString("author"), stars > 0 ? "★ " + stars : null, text});
+        }
+        a = array(o, "recommendations", "results");
+        List<String> no = Prefs.tasteNo();
+        for (int i = 0; i < a.length() && t.more.size() < 14; i++) add(t.more, a.getJSONObject(i), p.kind);
+        t.more.removeIf(m -> m.poster.isEmpty() || no.contains(key(m)));
+        JSONObject ext = o.optJSONObject("external_ids");
+        String imdb = ext == null ? "" : ext.optString("imdb_id", "");
+        if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);
+        return t;
+    }
+
+    private static JSONArray array(JSONObject o, String part, String list) {
+        JSONObject in = o.optJSONObject(part);
+        JSONArray a = in == null ? null : in.optJSONArray(list);
+        return a == null ? new JSONArray() : a;
+    }
+
     /** A Trakt title ("movie:603") with its details, added to `out` when it's on one of the TV's services. */
     private boolean fromTrakt(String k, String tag, int mine, List<Pick> out, Map<String, Pick> known) {
         Pick p = new Pick();

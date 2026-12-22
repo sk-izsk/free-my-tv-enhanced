@@ -677,7 +677,7 @@ public class SettingsActivity extends Activity {
                 case SHELF_EDIT: return Math.min(PICK_VISIBLE, shelfRows.size());
                 case POWER: return powerRows().length;
                 case TMDB_KEY: return keyRowIds.length;
-                case PICKS: return cardFocusRow() + 8;   // [custom] picksLabels, without making them
+                case PICKS: return cardFocusRow() + 9;   // [custom] picksLabels, without making them
                 case PICK_FROM: return Math.min(PICK_VISIBLE, services.size());
                 case WATCH_APPS: return Math.min(PICK_VISIBLE, listSize());
                 default: return Prefs.KEYS.length;
@@ -2057,7 +2057,7 @@ public class SettingsActivity extends Activity {
             String[] base = Trakt.available() ? new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime"), "Trakt"}
                     : new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime")};
             return withCustom(base, Ui.tr("Card focus"), Ui.tr("Time and weather"), Ui.tr("Open picks with"),   // [custom]
-                    Ui.tr("Continue Watching row"), Ui.tr("Suggestions"), Ui.tr("Your taste"), Ui.tr("Genre rows"), Ui.tr("Performance mode"));
+                    Ui.tr("Continue Watching row"), Ui.tr("Suggestions"), Ui.tr("Your taste"), Ui.tr("Genre rows"), Ui.tr("Performance mode"), Ui.tr("Title page"));
         }
 
         private String[] picksValues() {
@@ -2067,7 +2067,7 @@ public class SettingsActivity extends Activity {
                     : new String[] {String.valueOf(Prefs.cards()), from, animation};
             return withCustom(base, Prefs.cardHighlight() ? Ui.tr("Highlight") : Ui.tr("Grow"),   // [custom]
                     onOff(Prefs.titleClock()), openWithValue(), onOff(Prefs.cwRow()),
-                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), performanceValue());
+                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), performanceValue(), onOff(Prefs.titlePage()));
         }
 
         // [custom] The owner's rows at the end of the Picks screen (ENHANCED.md): Card focus, Time and weather, Open
@@ -2637,6 +2637,8 @@ public class SettingsActivity extends Activity {
                     Prefs.setCardHighlight(!Prefs.cardHighlight());
                 } else if (focus == cardFocusRow() + 1) {        // [custom]
                     Prefs.setTitleClock(!Prefs.titleClock());
+                } else if (focus == cardFocusRow() + 8) {        // [custom]
+                    Prefs.setTitlePage(!Prefs.titlePage());
                 } else if (focus == cardFocusRow() + 7) {        // [custom] Performance mode: Auto, Full, Light
                     Prefs.stepPerformanceMode(dir);
                 } else if (focus == cardFocusRow() + 4) {        // [custom] Suggestions
@@ -3704,7 +3706,7 @@ public class SettingsActivity extends Activity {
                     : editingShortcuts ? Ui.tr("OK shows or hides a shortcut. ← → change the order.")   // [custom]
                     : editingOpenWith ? Ui.tr("OK adds or removes an app. ← → change the order.")   // [custom]
                     : editingGenres && genreRowsMode ? Ui.tr("OK adds a row under the shelf (up to 3). ← → change the order.")   // [custom]
-                    : editingGenres ? Ui.tr("OK picks the genres you like. Hold OK on a pick: Love it or Not for me.")   // [custom]
+                    : editingGenres ? Ui.tr("OK picks the genres you like. OK on a pick: Love it or Not for me.")   // [custom]
                     : locked && max == Integer.MAX_VALUE ? Ui.tr("OK adds or removes an app. The last one opened comes first.")
                     : locked ? Ui.trf("OK adds or removes (up to {n}). The last one opened comes first.", "n", max)
                     : max == Integer.MAX_VALUE ? Ui.tr("OK adds or removes an app. ← → change the order.")

@@ -112,6 +112,13 @@ final class ServiceIcons {
         return white;
     }
 
+    /** The title page's photos: the newest ones stay on the TV. Not on the main thread. */
+    static Bitmap picture(Context c, String path, String size, String folder) throws java.io.IOException {
+        Bitmap b = ((android.graphics.drawable.BitmapDrawable) logo(c, path, size, folder)).getBitmap();
+        Recs.prune(new java.io.File(c.getCacheDir(), folder));
+        return b;
+    }
+
     /** A picture from TMDB's image server (a provider's logo: w92, a few KB), kept on the TV: one request each. */
     private static Drawable logo(Context c, String path, String size, String folder) throws java.io.IOException {
         java.io.File dir = new java.io.File(c.getCacheDir(), folder);
@@ -128,7 +135,7 @@ final class ServiceIcons {
                     int n;
                     long total = 0;
                     while ((n = in.read(buf)) > 0) {
-                        if ((total += n) > 600_000) throw new java.io.IOException("logo too large");
+                        if ((total += n) > (size.equals("w1280") ? 2_000_000 : 600_000)) throw new java.io.IOException("logo too large");
                         out.write(buf, 0, n);
                     }
                 }

@@ -682,15 +682,27 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     /** [custom] perf-panels.sh opens and closes All Apps, a folder and the panels without sending a key (adb's shell only: DUMP). */
-    private static final String PERF = "io.freemytv.PERF";
+    static final String PERF = "io.freemytv.PERF";
     private final BroadcastReceiver perf = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            String result = perfStep(String.valueOf(intent.getStringExtra("do")));
+            String step = String.valueOf(intent.getStringExtra("do"));
+            if (step.startsWith("title ")) return;   // TitleActivity's
+            String result = perfStep(step);
             if (isOrderedBroadcast()) setResultData(result);
         }
     };
 
     private String perfStep(String step) {
+        if (step.equals("hold")) {   // hold OK on a pick
+            if (zone != Z_GENRE) zone = Z_CARDS;
+            if (Prefs.titlePage() && canRate()) hold();
+            return menuOpen ? "menu open" : "no menu";
+        }
+        if (step.equals("title")) {
+            if (zone != Z_CARDS && zone != Z_GENRE) zone = Z_CARDS;
+            activate();
+            return "title";
+        }
         if (step.equals("next row") || step.equals("previous row")) {   // the rows under the shelf, as an arrow would
             if (!rowsActive() || sheetOpen || drawerOpen) return "no row";
             boolean down = step.equals("next row");
@@ -4080,6 +4092,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         } else if (zone == Z_CARDS) {
             Recs.Pick p = cardIndex < cards.size() ? cards.get(cardIndex) : null;
+            if (p != null && openPage(p, cardRects[cardIndex])) return;   // [custom]
             if (p == null || p.pkg == null) return;
             if (showOpenWith(p)) return;   // [custom] two or more apps chosen: ask which one
             it = HomeApps.app(p.pkg, Recs.serviceName(p), p.link);
@@ -4155,6 +4168,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             holdArmed = false;
             okHeld = true;      // the release must not open the pick
             okDown = false;
+            if (Prefs.titlePage()) {   // Love it and Not for me are on its page: holding plays it
+                playNow = true;
+                activate();
+                playNow = false;
+                return;
+            }
             showRateMenu(zone == Z_GENRE ? genreItems.get(genreSection).get(genreItem[genreSection]) : cards.get(cardIndex));
         }
     }
@@ -4221,6 +4240,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     // MARK: - [custom] Your taste: Love it / Not for me on a held pick (Taste, ENHANCED.md phase 4)
+
+    private final RectF clipBox = new RectF();
+    private boolean playNow;   // hold OK: past the title's page
+
+    /** [custom] The title's own page, or false: it plays (hold OK, or Title page is off). */
+    private boolean openPage(Recs.Pick p, RectF card) {
+        if (playNow || !Prefs.titlePage() || p.id <= 0 || p.kind == null) return false;
+        click.open();
+        TitleActivity.open(activity, recs, p, this, card);
+        return true;
+    }
 
     private boolean canRate() {
         if (zone == Z_GENRE && !sheetOpen && !drawerOpen && genreSection < genreItems.size()) return true;
@@ -6447,6 +6477,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         List<Recs.Pick> items = genreItems.get(genreSection);
         if (genreItem[genreSection] >= items.size()) return;
         Recs.Pick p = items.get(genreItem[genreSection]);
+        clipBox.set(genreRow[genreSection].rects[genreItem[genreSection]]);
+        clipBox.offset(0, rowsLayer.getTranslationY());
+        if (openPage(p, clipBox)) return;
         if (showOpenWith(p)) return;
         if (p.pkg == null) {
             showToast(Ui.tr("Choose an app in Home Settings › Picks › Open picks with."));
@@ -6491,7 +6524,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** A pick going to Nuvio, with two or more apps chosen: the chooser opens, and true. Else false (it just opens). */
     private boolean showOpenWith(Recs.Pick p) {
         if (menuOpen || menuTitlePaint == null || !"nuvio".equals(p.app) || p.link == null) return false;
-        List<String[]> apps = OpenWith.chosen(activity);
+        List<String[]> apps = playNow ? OpenWith.choice(activity) : OpenWith.chosen(activity);
         if (apps.size() < 2) return false;
         float width = (MENU_W - 2 * MENU_PAD) * k;
         menuItem = null;

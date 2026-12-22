@@ -52,6 +52,28 @@ final class OpenWith {
         return out;
     }
 
+    static final String TRAILER = "https://www.youtube.com/watch?v=";
+
+    /** The apps on the TV that play a YouTube link (YouTube, SmartTube…), as [package, label]: browsers, which take any page, aren't. */
+    static List<String[]> trailerApps(Context c) {
+        PackageManager pm = c.getPackageManager();
+        List<String[]> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        try {
+            for (ResolveInfo ri : pm.queryIntentActivities(page("https://example.com/"), PackageManager.MATCH_ALL)) seen.add(ri.activityInfo.packageName);
+            for (ResolveInfo ri : pm.queryIntentActivities(page(TRAILER + "x"), PackageManager.MATCH_ALL)) {
+                if (seen.add(ri.activityInfo.packageName)) out.add(new String[] {ri.activityInfo.packageName, String.valueOf(ri.loadLabel(pm))});
+            }
+        } catch (RuntimeException e) {
+            AppLog.w("trailer: couldn't list the apps: " + e.getMessage());
+        }
+        return out;
+    }
+
+    private static Intent page(String address) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE);
+    }
+
     /** The link is Nuvio's and this app doesn't take those: it wants Stremio's, which needs the title's IMDb id. */
     static boolean needsStremio(Context c, String pkg, String link) {
         return link != null && link.startsWith(NUVIO) && c.getPackageManager()
@@ -113,6 +135,16 @@ final class OpenWith {
             if (out.size() == SHOWN) break;
         }
         return out;
+    }
+
+    /** What hold OK and Play ask: the chosen apps, or with fewer than two of them, every app that opens the title. */
+    static List<String[]> choice(Context c) {
+        List<String[]> chosen = chosen(c);
+        if (chosen.size() > 1) return chosen;
+        for (String[] app : candidates(c)) {
+            if (chosen.size() < SHOWN && (chosen.isEmpty() || !chosen.get(0)[0].equals(app[0]))) chosen.add(app);
+        }
+        return chosen;
     }
 
     /** The first chosen app on the TV (where a pick opens without asking), or null for none. */

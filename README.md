@@ -32,11 +32,13 @@ uninstalled, and one button brings the factory home screen back.
   Apps using memory, Clear caches, Close background apps, Restart home screen, Reboot TV and a Performance mode switch; each says how it
   really went. It opens over any app with **two quick presses of a remote button you
   choose**.
-- **Your taste:** suggestions from the genres and titles you like (*Love it* / *Not for me*)
+- **Your taste:** suggestions from the genres and titles you like (*Love it* / *Not for me* on a title's page)
 - **Smooth movement everywhere:** one highlight glides from item to item, lists and Settings' pages slide, after
   [Stremio Origin](https://github.com/stremio-origin/androidtv)'s timings, and the glass shows the photo's colours
 - **Picks that unfold** (Picks → *Card focus* → *Grow*): the poster opens into a wide card with the photo, the title's
   logo, its rating and its story
+- **A page for every title:** OK on a suggestion shows its story, cast, trailer, reviews and similar titles; *Play* opens it
+  in the app you choose (hold OK on the card skips the page)
 - **Open picks with** any app on the TV that takes Nuvio's or Stremio's title links, such as Stremio Origin
 - **Badges on every card:** runtime or seasons, rating, the year (a show's span, like *2022–26*), the genre and the streaming app's own icon; a long *Because you loved …* title scrolls
 - **Continue Watching and genre rows** under the shelf, with the same badges; OK on a Continue Watching card asks

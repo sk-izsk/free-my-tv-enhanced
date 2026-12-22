@@ -933,6 +933,13 @@ final class Prefs {
 
     static void setTitleClock(boolean on) { put("titleClock", on); }
 
+    /** [custom] OK on a pick opens its page (TitleActivity) and hold OK plays it; off: OK plays it, hold OK rates it. */
+    static boolean titlePage() {
+        return sp().getBoolean("titlePage", true);
+    }
+
+    static void setTitlePage(boolean on) { put("titlePage", on); }
+
     /** Continue Watching as its own row under the shelf, with the picks at the top (HomeView, phase 3). */
     static boolean cwRow() {
         return sp().getBoolean("cwRow", true);
