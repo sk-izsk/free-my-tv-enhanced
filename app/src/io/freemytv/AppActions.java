@@ -39,14 +39,6 @@ final class AppActions {
         return mayStop(c, pkg) && installedByPerson(c, pkg);
     }
 
-    /**
-     * Uninstall: only an app the person installed, never ourselves. No ADB: Android's own uninstall screen asks first.
-     * Not a preinstalled app with updates either, where the same request would offer to remove the updates.
-     */
-    static boolean mayUninstall(Context c, String pkg) {
-        return pkg != null && PACKAGE.matcher(pkg).matches() && !pkg.equals(c.getPackageName()) && installedByPerson(c, pkg);
-    }
-
     /** Asks the package manager: not on the UI thread. */
     private static boolean installedByPerson(Context c, String pkg) {
         try {

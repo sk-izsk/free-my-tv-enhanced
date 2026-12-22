@@ -45,7 +45,7 @@ final class Backdrop {
     final int[] glass;      // lightly blurred (Liquid Glass: the photo shows through the glass)
     final Bitmap wide;                  // the photo on the cards
     final BitmapShader wideShader;      // its shader, for the rounded cards: it goes away with the backdrop
-    final int[] light, lightGlass;     // by day: the frosted and glass versions, lightened
+    final int[] lightGlass;             // by day: the glass version, lightened
     final Bitmap lightImage;            // by day: the background (the lightened frosted version, scaled up on screen)
     final int[] nightFrost, nightGlass; // at night: frosted (the bottom drawer's frosted glass) and glass, darkened
     final Bitmap nightImage;            // at night: the background (the darkened frosted version)
@@ -80,7 +80,6 @@ final class Backdrop {
         this.glass = glass;
         this.wide = wide;
         wideShader = wide == null ? null : new BitmapShader(wide, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-        this.light = light;
         this.lightGlass = lightGlass;
         this.nightFrost = night;
         this.nightGlass = nightGlass;

@@ -45,7 +45,6 @@ import android.os.SystemClock;
 import android.os.UserHandle;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
-import android.text.InputFilter;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -57,7 +56,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeProvider;
-import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 
 import org.json.JSONArray;
@@ -97,7 +95,6 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // same padding on all four sides) and the tile corners are concentric with it (glass radius = radius + padding).
     private static final float MARGIN = 80, CONTENT_R = 1840;
     // Hero, anchored at the bottom (a two-line title grows upward).
-    private static final float HERO_TITLE_W = 900;
     // Shelf: tiles with corners concentric with the glass (glass radius = tile radius + padding).
     // Shelf like the tvOS 27 Dock: icons in each brand's color, 48 apart, and the glass bar hugging them with 40 of
     // padding (the focused icon grows 20% without touching its edge). The icons are 16:9, the shape of the apps' TV
@@ -351,7 +348,6 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** [custom] Prefs.titleClock: the time as the top title and the weather after it; its line, made per weather update. */
     private boolean titleClock = true;
     private Paint lBadge;   // [custom] the rating badge's text
-    private String titleWeather = "";
     private long titleWeatherAt = -1;
     private int titleWeatherPrefs = -1;
     private Shader lightGradient;
@@ -570,7 +566,6 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         String label = "", title = "", meta = "";
         boolean clock, button;
         int dots, dot;
-        StaticLayout titleLayout;
 
         boolean sameText(Hero o) {
             return o != null && clock == o.clock && label.equals(o.label) && title.equals(o.title) && meta.equals(o.meta);
@@ -1722,12 +1717,6 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         h.button = p.pkg != null;
         h.dots = picks.size();
         h.dot = pickIndex;
-        h.titleLayout = StaticLayout.Builder.obtain(h.title, 0, h.title.length(), titlePaint, Math.max(1, Math.round(HERO_TITLE_W * k)))
-                .setMaxLines(2)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .setLineSpacing(0, 0.94f)
-                .setIncludePad(false)
-                .build();
         return h;
     }
 
@@ -7523,19 +7512,6 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float left = card.left + 12 * k, top = card.top + 12 * k + 34 * k + 8 * k;
         iconRect.set(left, top, left + icon.getWidth(), top + icon.getHeight());
         c.drawBitmap(icon, null, iconRect, iconPaint);
-    }
-
-    private void drawCardRing(Canvas c, RectF card, float radius, float f) {
-        float gap = 7 * k, width = 5 * k;
-        tmp.set(card);
-        tmp.inset(-gap - width / 2, -gap - width / 2);
-        int was = border.getColor();
-        float stroke = border.getStrokeWidth();
-        border.setStrokeWidth(width);
-        border.setColor(Ui.alpha(tone(L_INK, WHITE), f));   // dark on the light day look, white at night
-        c.drawRoundRect(tmp, radius + gap, radius + gap, border);
-        border.setStrokeWidth(stroke);
-        border.setColor(was);
     }
 
     private void drawClock(Canvas c) {

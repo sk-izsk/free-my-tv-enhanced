@@ -995,25 +995,6 @@ final class HomeApps {
         return "hdmi";
     }
 
-    /**
-     * Whether the app shows on the shelf: in its list, installed and within the limit, as in Settings > Shelf. An input
-     * picked for the shelf takes a place too (ShelfKeys), as HomeView's toggleShelf counts them: the menu must say what
-     * holding OK there will do.
-     */
-    static boolean onShelf(Context c, String pkg) {
-        PackageManager pm = c.getPackageManager();
-        List<String> keys = shelfPackages(c);
-        Set<String> launchable = new HashSet<>();
-        boolean inputs = false;
-        List<Folders.Folder> folders = Folders.all();   // [custom]
-        for (String p : keys) {
-            if (launchIntent(pm, p) != null || Folders.byKey(folders, p) != null) launchable.add(p);
-            else inputs |= ShelfKeys.mayBeInput(p);
-        }
-        Set<String> listed = inputs ? inputKeys(c) : Collections.<String>emptySet();
-        return ShelfKeys.resolve(keys, launchable, listed, maxShelf(c)).contains(pkg);
-    }
-
     /** [custom] Installed (not updated) in the last 24 hours. */
     private static boolean installedToday(PackageManager pm, String pkg) {
         try {
