@@ -7383,6 +7383,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         String overview, meta, titleLogo;
         int generation;
         StaticLayout title, body;
+        Bitmap words, logo;   // the text as drawn, and the logo it was asked with
+        boolean asked;
         long waitingAt, artAt;   // its photo wasn't in when it opened: when it came, it fades in
     }
 
@@ -7397,7 +7399,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         Recs.Pick p = cards.get(i);
         UnitText t = unitTexts[i];
-        if (t != null && t.pick == p && t.generation == Ui.generation && p.overview == t.overview && p.titleLogo == t.titleLogo) return t;
+        if (t != null && t.pick == p && t.generation == Ui.generation && p.overview == t.overview && p.titleLogo == t.titleLogo) {
+            askWords(t);   // again once its logo is in
+            return t;
+        }
         t = new UnitText();
         t.pick = p;
         t.generation = Ui.generation;
@@ -7412,7 +7417,24 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         float room = width - (p.rating == null ? 0 : unitStar.measureText(p.rating));
         t.meta = TextUtils.ellipsize(meta, new TextPaint(unitMeta), room, TextUtils.TruncateAt.END).toString();
+        askWords(t);
         return unitTexts[i] = t;
+    }
+
+    private void askWords(final UnitText t) {
+        final Bitmap logo = unitLogo(t.pick);
+        if (t.asked && logo == t.logo) return;
+        t.asked = true;
+        t.logo = logo;
+        LOADER.execute(() -> {
+            final Bitmap b = unitWords(t, logo);
+            handler.post(() -> {
+                if (t.logo != logo) return;   // a newer one is on its way
+                t.words = b;
+                heroDirty = true;
+                wake();
+            });
+        });
     }
 
     private static StaticLayout lines(String text, TextPaint paint, int width, int max, float spacing) {
@@ -7429,7 +7451,6 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (cardHighlight || !picksMode()) return;
         for (int i = Math.max(0, cardIndex - 1); i <= cardIndex + 1 && i < Math.min(cardSlots, cards.size()); i++) {
             unitText(i);
-            unitLogo(cards.get(i));
         }
     }
 
@@ -7441,7 +7462,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         tmp.set(base);
         tmp.offset(0, (10 + 8 * f) * k);
         shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.14f, 0.32f) + tone(0.12f, 0.16f) * f));
-        shadows.draw(c, tmp, r, DEEP_BLUR * k, shadowDeep);
+        shadows.draw(c, tmp, r, DEEP_BLUR * k, shadowDeep, true);
         Backdrop b = p == null ? null : recs.backdrop(p);
         Bitmap art = b == null ? null : b.wide;
         Recs.Poster poster = recs.poster(p);
@@ -7480,7 +7501,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             cell.set(base.left, base.top, base.left + L_TALL_W * k, base.bottom);
             coverImage(c, poster.bitmap, poster.shader, cell, r, narrow);
         }
-        if (f > 0.01f) focusRing(c, base, r, f, tone(L_INK, WHITE), 1);
+        if (f > 0.01f) {   // the GPU works over the whole of what a ring encloses: only its four sides are let through
+            float in = 14 * k, out = 14 * k;
+            for (int side = 0; side < 4; side++) {
+                c.save();
+                if (side == 0) c.clipRect(base.left - out, base.top - out, base.right + out, base.top + in);
+                else if (side == 1) c.clipRect(base.left - out, base.bottom - in, base.right + out, base.bottom + out);
+                else if (side == 2) c.clipRect(base.left - out, base.top + in, base.left + in, base.bottom - in);
+                else c.clipRect(base.right - in, base.top + in, base.right + out, base.bottom - in);
+                focusRing(c, base, r, f, tone(L_INK, WHITE), 1);
+                c.restore();
+            }
+        }
         if (p == null) return;
         if (open < 0.12f) {   // the badges say on the poster what the open card has as text
             drawBadges(c, base, p);
@@ -7513,45 +7545,37 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         imageFill.setShader(null);
     }
 
-    /** The logo (or the title), the rating, year, length and genre on one line, then the story: centered as one block. */
+    /** The card's text, made ready off screen: one picture to draw, where the letters took 8 ms of GPU a frame. */
     private void drawUnitText(Canvas c, UnitText t, RectF card, float alpha) {
-        Recs.Pick p = t.pick;
-        Bitmap logo = unitLogo(p);
-        float head = logo != null ? logo.getHeight() : t.title.getHeight();
-        float line = 25 * k, body = t.overview == null || t.overview.isEmpty() ? 0 : t.body.getHeight() + 22 * k;
-        float y = card.centerY() - (head + 28 * k + line + body) / 2;
-        float x = card.left + (L_ART_W + 34 + 16 * (1 - alpha)) * k;
-        int a = Math.round(255 * alpha);
+        if (t.words == null) return;
+        float x = card.left + (L_ART_W + 34 - WORDS_PAD + 16 * (1 - alpha)) * k;
+        iconPaint.setAlpha(Math.round(255 * alpha));
         c.save();
         c.clipRect(card);
-        if (logo != null) {
-            iconPaint.setAlpha(a);
-            c.drawBitmap(logo, x, y, iconPaint);
-            iconPaint.setAlpha(255);
-        } else {
-            unitTitle.setAlpha(a);
-            c.save();
-            c.translate(x, y);
-            t.title.draw(c);
-            c.restore();
-        }
-        y += head + 28 * k + line;
-        float mx = x;
-        if (p.rating != null) {
-            unitStar.setAlpha(a);
-            c.drawText(p.rating, mx, y - 3 * k, unitStar);
-            mx += unitStar.measureText(p.rating);
-        }
-        unitMeta.setAlpha(Math.round(a * 0.9f));
-        c.drawText(t.meta, mx, y - 3 * k, unitMeta);
-        if (body > 0) {
-            unitBody.setAlpha(Math.round(a * 0.9f));
-            c.save();
-            c.translate(x, y + 22 * k);
-            t.body.draw(c);
-            c.restore();
-        }
+        c.drawBitmap(t.words, Math.round(x), Math.round(card.top), iconPaint);
         c.restore();
+        iconPaint.setAlpha(255);
+    }
+
+    private static final int WORDS_PAD = 6;
+
+    /** Background thread. The logo (or the title), then rating, year, length and genre on one line, then the story: one centered block. */
+    private Bitmap unitWords(UnitText t, Bitmap logo) {
+        Bitmap b = Bitmap.createBitmap(Math.round((L_UNIT_W - L_ART_W - 90 + 2 * WORDS_PAD) * k), Math.round(L_CARD_H * k), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        float head = logo != null ? logo.getHeight() : t.title.getHeight(), x = WORDS_PAD * k;
+        float line = 25 * k, body = t.overview == null || t.overview.isEmpty() ? 0 : t.body.getHeight() + 22 * k;
+        float y = (b.getHeight() - (head + 28 * k + line + body)) / 2;
+        c.translate(x, y);
+        if (logo != null) c.drawBitmap(logo, 0, 0, null);
+        else t.title.draw(c);
+        c.translate(0, head + 28 * k + line);
+        String rating = t.pick.rating;
+        if (rating != null) c.drawText(rating, 0, -3 * k, unitStar);
+        c.drawText(t.meta, rating == null ? 0 : unitStar.measureText(rating), -3 * k, unitMeta);
+        c.translate(0, 22 * k);
+        if (body > 0) t.body.draw(c);
+        return Backdrop.gpu(b);
     }
 
     /**

@@ -81,7 +81,7 @@ final class ServiceIcons {
                 Bitmap full = ((android.graphics.drawable.BitmapDrawable) logo(app, path, "w500", "title-logos")).getBitmap();
                 float s = Math.min(w / (float) full.getWidth(), h / (float) full.getHeight());
                 Bitmap out = Ui.downscale(full, Math.round(full.getWidth() * s), Math.round(full.getHeight() * s));
-                TITLE_CACHE.put(key, Backdrop.gpu(readable(out)));
+                TITLE_CACHE.put(key, readable(out));   // drawn off screen, into the card's text
                 java.io.File[] files = new java.io.File(app.getCacheDir(), "title-logos").listFiles();
                 if (files != null && files.length > TITLE_FILES) {
                     java.util.Arrays.sort(files, (x, y) -> Long.compare(x.lastModified(), y.lastModified()));

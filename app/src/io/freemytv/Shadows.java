@@ -28,6 +28,11 @@ final class Shadows {
 
     /** Draws `shape` (radius `r`) with `paint`, whose BlurMaskFilter was made with radius `blur`. */
     void draw(Canvas c, RectF shape, float r, float blur, Paint paint) {
+        draw(c, shape, r, blur, paint, false);
+    }
+
+    /** [custom] `covered`: something opaque lies over the middle, so it isn't painted (a wide card's was 2 ms of GPU). */
+    void draw(Canvas c, RectF shape, float r, float blur, Paint paint, boolean covered) {
         if (Ui.lite) return;   // [custom] Performance mode
         int radius = Math.max(0, Math.round(r)), b = Math.max(1, Math.round(blur));
         int m = (int) Math.ceil(b * 1.8f) + 1;        // how far the blur spreads outside the shape
@@ -40,7 +45,7 @@ final class Shadows {
         for (int i = 0; i < 3; i++) {
             if (sy[i + 1] == sy[i]) continue;
             for (int j = 0; j < 3; j++) {
-                if (sx[j + 1] == sx[j]) continue;
+                if (sx[j + 1] == sx[j] || covered && i == 1 && j == 1) continue;
                 src.set(sx[j], sy[i], sx[j + 1], sy[i + 1]);
                 dst.set(xs[j], ys[i], xs[j + 1], ys[i + 1]);
                 c.drawBitmap(mask, src, dst, tint);
