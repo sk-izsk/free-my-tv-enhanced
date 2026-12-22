@@ -1155,6 +1155,7 @@ public class SettingsActivity extends Activity {
                 case FORECAST_ROW: return "partly_cloudy_day";
                 case QUOTES_ROW: return "bell";
                 case NOTES_ROW: return "sparkles";
+                case APP_OPTIONS_ROW: return "apps";
                 default: return "settings";
             }
         }
@@ -1664,13 +1665,14 @@ public class SettingsActivity extends Activity {
          *  background blur, clock, my photos, sounds, top of the screen, picks, Continue Watching's apps, watch from the
          *  screensaver, Android apps, folder animation, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV
          *  button, burn-in protection, weather, city, forecast, now playing, Home Assistant (only on builds with its
-         *  address), quotes (its coins are on their own screen, QUOTES), What's new, then the rows counted from the end (fontRow, smallClockRow, exportRow,
+         *  address), quotes (its coins are on their own screen, QUOTES), What's new, App options, then the rows counted from the end (fontRow, smallClockRow, exportRow,
          *  keyRow, updatesRow...). Which of them a page shows, and in what order, is buildRows. */
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDER_ANIM_ROW = 14, STATUS_ICONS_ROW = 15, BLUETOOTH_ROW = 16, RECENTS_ROW = 17, POWER_ON_ROW = 18,
                 LIVE_BUTTON_ROW = 19, BURN_IN_ROW = 20, WEATHER_ROW = 21, CITY_ROW = 22, FORECAST_ROW = 23, PLAYING_ROW = 24,
-                HOME_ROW = Config.HOME_ASSISTANT ? 25 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 26 : 25, NOTES_ROW = QUOTES_ROW + 1;
+                HOME_ROW = Config.HOME_ASSISTANT ? 25 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 26 : 25, NOTES_ROW = QUOTES_ROW + 1,
+                APP_OPTIONS_ROW = NOTES_ROW + 1;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1736,6 +1738,7 @@ public class SettingsActivity extends Activity {
             if (HOME_ROW >= 0) l.add("Home Assistant");
             l.add(Ui.tr("Quotes widget"));   // OK opens its screen: on or off, and its coins
             l.add(Ui.tr("What's new"));       // NOTES_ROW: always numbered, shown once there are notes
+            l.add(Ui.tr("App options"));      // APP_OPTIONS_ROW
             l.add(Ui.tr("High contrast"));      // [custom] contrastRow()
             l.add(Ui.tr("Guest Wi-Fi"));        // [custom] guestRow()
             l.add(Ui.tr("Usual app first"));    // [custom] usualRow()
@@ -1817,7 +1820,7 @@ public class SettingsActivity extends Activity {
                     r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     break;
                 case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow()); r.add(usualRow()); r.add(lockRow());   // [custom]
-                    r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
+                    r.add(ANDROID_APPS_ROW); r.add(APP_OPTIONS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
                 case 2: r.add(PHOTOS_ROW); r.add(SAVER_ROW); break;
                 case 3: r.add(PICKS_ROW); r.add(WATCH_ROW); break;
                 case 4:
@@ -2296,6 +2299,9 @@ public class SettingsActivity extends Activity {
             if (HOME_ROW >= 0) v[HOME_ROW] = onOff(HomeAssistant.on(getContext()));
             v[QUOTES_ROW] = quotesValue();   // OK opens its screen
             v[NOTES_ROW] = notesVersion;
+            String options = Prefs.appOptions();
+            v[APP_OPTIONS_ROW] = options.equals("all") ? Ui.tr("options|In All Apps and on the shelf")
+                    : options.equals("apps") ? Ui.tr("options|In All Apps") : Ui.tr("Off");
             v[contrastRow()] = onOff(Prefs.highContrast());   // [custom]
             if (guestValue == null) readFileRows();   // [custom] read once, not at every frame drawn
             v[guestRow()] = guestValue;
@@ -2389,6 +2395,7 @@ public class SettingsActivity extends Activity {
                     return row == PLAYING_ROW ? Capabilities.NEED_LISTENER
                             : row == HOME_ROW ? Capabilities.NEED_HOME_ASSISTANT
                             : row == BLUETOOTH_ROW ? Capabilities.NEED_BLUETOOTH
+                            : row == APP_OPTIONS_ROW ? Capabilities.NEED_ADB
                             : row == POWER_ON_ROW ? Capabilities.NEED_POWER_ON
                             : row == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
                             : row == SAVER_ROW ? Capabilities.NEED_SCREENSAVER
@@ -2896,6 +2903,11 @@ public class SettingsActivity extends Activity {
                 case FOLDER_ANIM_ROW:   // [custom] only how a folder opens and closes
                     Prefs.setFolderAnimation(!Prefs.folderAnimation());
                     return;   // nothing the weather or the prices depend on
+                case APP_OPTIONS_ROW: {
+                    int at = java.util.Arrays.asList(Prefs.APP_OPTIONS).indexOf(Prefs.appOptions());
+                    Prefs.setAppOptions(Prefs.APP_OPTIONS[(at + dir + Prefs.APP_OPTIONS.length) % Prefs.APP_OPTIONS.length]);
+                    return;   // nothing the weather or the prices depend on
+                }
                 case STATUS_ICONS_ROW: {
                     boolean on = !Prefs.statusIcons();
                     Prefs.setStatusIcons(on);
@@ -4090,6 +4102,7 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) == POWER_ON_ROW && unavailable(focus) == null
                     ? Ui.tr("Only after a full start, not from standby.")
                     : screen == HOME_SETTINGS && (rowOf(from + focus) == keyRow() || rowOf(from + focus) == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == APP_OPTIONS_ROW ? Ui.tr("Hold OK on an app to stop, clear or uninstall it.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == FOLDER_ANIM_ROW ? Ui.tr("Off: a folder opens as its own page, without the animation.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == BURN_IN_ROW
                     ? Ui.tr("For OLED TVs: the screen shifts a few pixels every 90 seconds.")
