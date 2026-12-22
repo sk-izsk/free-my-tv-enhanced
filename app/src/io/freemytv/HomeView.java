@@ -953,6 +953,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         activity = a;
         Ui.lite = Prefs.performance();   // [custom] Performance mode (settings restart the home screen)
         Ui.contrast = Prefs.highContrast();   // [custom] High contrast
+        ringW = Prefs.thickFocus() ? 9 : 4;   // [custom] Thick focus frame
         gridDim = Ui.contrast ? 0xE6FFFFFF : 0x99FFFFFF;
         data = HomeData.get(a);
         recs = Recs.get(a);
@@ -2465,7 +2466,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** [custom] The white ring that says "this one" on a focused tile or card, with the pop (Enhanced). */
     private void focusRing(Canvas c, RectF card, float r, float fc, int color, float s) {
-        float gap = 6 * k / s, width = 4 * k / s;   // outside the card, a gap apart; `s`: the canvas is scaled by it
+        float gap = 6 * k / s, width = ringW * k / s;   // outside the card, a gap apart; `s`: the canvas is scaled by it
         ringRect.set(card);
         ringRect.inset(-gap - width / 2, -gap - width / 2);
         rim.setShader(null);
@@ -2476,6 +2477,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private final RectF ringRect = new RectF();
+    private final float ringW;   // Thick focus frame: the same ring, wider (Settings restarts the home screen)
 
     /**
      * `image` stretched over `cell`, with corners of radius `r`: the shader of an anti-aliased rounded rectangle. A
@@ -7786,7 +7788,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             coverImage(c, poster.bitmap, poster.shader, cell, r, narrow);
         }
         if (f > 0.01f) {   // the GPU works over the whole of what a ring encloses: only its four sides are let through
-            float in = 14 * k, out = 14 * k;
+            float in = 14 * k, out = (10 + ringW) * k;
             for (int side = 0; side < 4; side++) {
                 c.save();
                 if (side == 0) c.clipRect(base.left - out, base.top - out, base.right + out, base.top + in);

@@ -370,7 +370,7 @@ final class Prefs {
     static boolean burnIn() { return sp().getBoolean("burnin", false); }
     static void setBurnIn(boolean on) { put("burnin", on); }
 
-    /** Home Settings > Thick focus frame: a white frame around the focused app, on the shelf and in All Apps (#630). */
+    /** Home Settings > Thick focus frame: the ring around what is focused, wider (#630; [custom] ours, not a second frame). */
     static boolean thickFocus() { return sp().getBoolean("thickFocus", false); }
     static void setThickFocus(boolean on) { put("thickFocus", on); }
 
