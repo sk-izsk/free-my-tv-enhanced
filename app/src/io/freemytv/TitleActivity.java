@@ -360,7 +360,7 @@ public class TitleActivity extends Activity {
             boolean person = page.person != null;
             float wide = person ? TEXT_W : STORY_W;
             titleText = lines(page.title == null ? "" : page.title, titleP, wide, person ? 1 : 2, 1);
-            String story = page.story == null ? "" : person ? page.story.replaceAll("\\s*\n\\s*", " ") : page.story;
+            String story = page.story == null ? "" : person ? page.story.replaceAll("\\s+", " ") : page.story;
             storyText = lines(story, storyP, wide, person ? 6 : 5, 1.2f);
             float room = wide * k - (page.rating == null ? 0 : starP.measureText(page.rating + "  ·  "));
             metaText = cut(page.meta, metaP, room);
@@ -370,8 +370,7 @@ public class TitleActivity extends Activity {
             }
             buttons.clear();
             if (person) {
-                int last = storyText.getLineCount() - 1;
-                if (last >= 0 && storyText.getEllipsisCount(last) > 0) buttons.add(READ);
+                if (!TextUtils.equals(storyText.getText(), story)) buttons.add(READ);
                 boolean movies = false, shows = false;
                 for (Recs.Pick p : page.known) {
                     if (p.kind.equals("movie")) movies = true;
@@ -422,6 +421,14 @@ public class TitleActivity extends Activity {
         }
 
         private StaticLayout lines(String s, TextPaint p, float w, int max, float spacing) {
+            StaticLayout l = layout(s, p, w, max, spacing);
+            int last = l.getLineCount() - 1;
+            if (last < 0 || l.getEllipsisCount(last) == 0) return l;
+            // Again with only what shows: a cut layout goes through all of the hidden text at every frame.
+            return layout(s.substring(0, l.getLineStart(last) + l.getEllipsisStart(last)) + "\u2026", p, w, max, spacing);
+        }
+
+        private StaticLayout layout(String s, TextPaint p, float w, int max, float spacing) {
             return StaticLayout.Builder.obtain(s, 0, s.length(), p, Math.round(w * k)).setMaxLines(max).setLineSpacing(0, spacing)
                     .setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).setAlignment(Layout.Alignment.ALIGN_NORMAL).build();
         }
