@@ -3726,8 +3726,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (hit >= 0) {
                 gridIndex = hit;
                 retargetGrid(false);
-                click.move();
-                gridDirty = true;
+                gridDirty = true;   // [custom] no move sound: activate's is the click's one
                 activate();
             }
             return;
@@ -3857,6 +3856,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     boolean onKey(KeyEvent e) {
         wake();
+        click.key(e);   // [custom]
         if (menuOpen) return menuKey(e);
         if (folderOpen) return folderKey(e);   // [custom]
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
@@ -3965,7 +3965,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         } else {
             return;
         }
-        click.move();
+        click.back();   // [custom] here and wherever Back closes something: was move()
     }
 
     private void move(int dx, int dy) {
@@ -5386,7 +5386,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 if (!down) {
                     if (folderSelecting) endSelecting();   // [custom]
                     else closeFolder();
-                    click.move();
+                    click.back();
                 }
                 return true;
             default:
@@ -5431,7 +5431,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                     folderRetarget(true);
                     folderAppMoving = false;
                     folderMoveOrigin = null;
-                    click.move();
+                    click.back();
                     menuLayer.invalidate();
                 }
                 return true;
@@ -5516,7 +5516,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 } else {
                     if (backDown && !e.isCanceled()) {
                         cancelReorder(false);
-                        click.move();
+                        click.back();
                     }
                     backDown = false;
                 }
@@ -7005,7 +7005,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 } else {
                     if (backDown && !e.isCanceled()) {
                         closeMenu(false);
-                        click.move();
+                        click.back();
                     }
                     backDown = false;
                 }

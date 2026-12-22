@@ -819,6 +819,13 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   and only wide panels get the gradient: a button or a tile takes its one color (a gradient on each cost the bedroom
   TV 4 late frames in 100). The streak's numbers were measured on the video it was asked with (0.2 s wait, 0.3 s, 20%
   white): brighter was refused as distracting. Settings and TV Status have none.
+- *Sounds* (Enhanced's: `Sounds` has the list and the volumes and is tested without a TV, `Click` plays them on a thread
+  of its own): three FLAC files each in `app/assets/remote-sounds`, kept uncompressed by `build.sh` (`openFd`). Free My TV's
+  `sounds` switch still says on or off; `soundName` is only which one. A screen that plays them hands `Click.key` every key
+  (a held arrow is quieter) and calls `move`, `open` or `back`; the first one in a turn of the main thread is the only one heard.
+- *Lists for every choice* (Enhanced's): OK on a Settings row with three values or more opens them (`openValues`). A new such
+  row gets its names in `valueNames`, in the order `adjust` steps through them: the pick is applied as that many steps, so what the
+  row does after a change stays in `adjust` alone, which must take any `dir`, not only 1 and -1.
 - *Background blur: Off* (`Backdrop.SHARP`): `Recs` keys a built backdrop by `Look` (blur and card focus), never by the two
   apart. Performance mode Light shows it as Low (`Prefs.shownBlur`). `powerOn` = `input` names this TV's own port
   (`BackupRules.ownInput`): `sync-settings.sh` never sends it to another TV.

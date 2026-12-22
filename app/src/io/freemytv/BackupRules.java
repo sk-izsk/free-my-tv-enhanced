@@ -25,7 +25,7 @@ final class BackupRules {
     static final List<String> CHOICES = Collections.unmodifiableList(Arrays.asList("language", "temperature", "theme",
             "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace", "darkFrom", "darkUntil",
             "blur", "appOptions",
-            "font", "picksSource", "perfMode", "bedtime", "accent", "accentTint"));   // [custom] the last six
+            "font", "picksSource", "perfMode", "bedtime", "accent", "accentTint", "soundName", "soundVolume"));   // [custom] the last eight
     /** [custom] Enhanced's own lists and folders (ENHANCED.md): long ones, and some hold names with spaces. */
     static final List<String> OWN = Collections.unmodifiableList(Arrays.asList("allAppsOrder", "openWith", "trailerWith",
             "shortcutsHidden", "shortcutsOrder", "tasteGenres", "tasteLoved", "tasteNo", "genreRows", "folders"));
@@ -79,6 +79,8 @@ final class BackupRules {
             case "picksSource": return one(value, "trending", "taste");   // [custom]
             case "accent": return one(value, Gradients.CHOICES);   // [custom] Accent color
             case "accentTint": return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 3;   // [custom]
+            case "soundName": return one(value, Sounds.NAMES);   // [custom] Sounds
+            case "soundVolume": return value instanceof Integer && (Integer) value >= 0 && (Integer) value < Sounds.LEVELS;   // [custom]
             case "perfMode": return one(value, "auto", "full", "light");   // [custom] Performance mode
             case "bedtime": return value instanceof Integer && (Integer) value >= -1 && (Integer) value < 1440;   // [custom]
             case "language": return value instanceof String && (value.equals("auto") || languages.contains(value));

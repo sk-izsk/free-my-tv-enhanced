@@ -426,9 +426,18 @@ final class Prefs {
         version++;
     }
 
-    /** The home screen's soft click when moving and opening. */
-    static boolean sounds() { return sp().getBoolean("sounds", true); }
-    static void setSounds(boolean on) { put("sounds", on); }
+    /** [custom] The remote's sound on this app's screens: Sounds.OFF or one of Sounds.NAMES. "sounds" is Free My TV's switch. */
+    static String sound() { return Sounds.choice(sp().getBoolean("sounds", true), sp().getString("soundName", Sounds.TOCK)); }
+
+    static void setSound(String sound) {
+        boolean on = !sound.equals(Sounds.OFF);
+        if (on) put("soundName", sound);
+        put("sounds", on);
+    }
+
+    /** [custom] Sound volume: 0 low, 1 medium, 2 high. */
+    static int soundVolume() { return Math.max(0, Math.min(Sounds.LEVELS - 1, sp().getInt("soundVolume", Sounds.MEDIUM))); }
+    static void setSoundVolume(int v) { put("soundVolume", v); }
 
     /** OK on the screensaver opens the title it shows, in its app; any other key only closes it. Off: any key closes it. */
     static boolean saverWatch() { return sp().getBoolean("saverWatch", false); }
@@ -1109,11 +1118,12 @@ final class Prefs {
         return sp().getBoolean("performance", false) ? "light" : "auto";   // 1.4 and older: an on/off switch
     }
 
-    /** [custom] The next of Auto, Full and Light (dir 1) or the one before (-1). */
+    /** [custom] Of Auto, Full and Light, the one `dir` steps on (or back). */
+    static final String[] PERFORMANCE = {"auto", "full", "light"};
+
     static void stepPerformanceMode(int dir) {
-        String[] all = {"auto", "full", "light"};
-        int i = java.util.Arrays.asList(all).indexOf(performanceMode());
-        String next = all[(i + (dir < 0 ? 2 : 1)) % 3];
+        int i = java.util.Arrays.asList(PERFORMANCE).indexOf(performanceMode());
+        String next = PERFORMANCE[(i + dir + 3) % 3];
         put("perfMode", next);
         put("performance", next.equals("light"));   // what a backup file from 1.4 and older carries
     }
