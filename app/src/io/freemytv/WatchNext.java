@@ -32,7 +32,9 @@ final class WatchNext {
     static final int PER_APP = 2, MAX = 12;
     /** Channel names that mean "continue watching" (apps name their own channel). */
     private static final Set<String> CHANNEL_NAMES = new HashSet<>(java.util.Arrays.asList(
-            "continue watching", "seguir viendo", "continuar viendo", "continuar assistindo", "continue assistindo"));
+            "continue watching", "seguir viendo", "continuar viendo", "continuar assistindo", "continue assistindo",
+            // An app's own watch history (SmartTube's "History"): no progress there, the app resumes by itself.
+            "history"));
 
     static final class Item {
         String pkg, title, episode;     // episode: "S2 E5" (in the TV's language) or the episode's title, or null
@@ -43,6 +45,7 @@ final class WatchNext {
         final String pictureKey, bannerKey;
         /** Read from Plex itself (Plex.java), not from what Plex shares on the TV: its own limit per app. */
         boolean fromPlex;
+        boolean clip;                   // [custom] a YouTube video or another clip: not a title TMDB knows
         private final String picture;
         final Uri posterUri;            // [custom] the tall card's picture: the poster before the thumbnail
         final String posterKey;
@@ -100,6 +103,17 @@ final class WatchNext {
         return it.pkg + "|" + it.title;
     }
 
+    /** When each app was last opened from Free My TV (Recent.note), for the rows of its channel. */
+    private static final String OPENED = "watch_opened";
+
+    static void noteOpened(Context c, String pkg) {
+        c.getSharedPreferences(OPENED, Context.MODE_PRIVATE).edit().putLong(pkg, System.currentTimeMillis()).apply();
+    }
+
+    private static long opened(Context c, String pkg) {
+        return pkg == null ? 0 : c.getSharedPreferences(OPENED, Context.MODE_PRIVATE).getLong(pkg, 0);
+    }
+
     static boolean allowed(Context c) {
         return c.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED;
     }
@@ -113,7 +127,15 @@ final class WatchNext {
             ContentResolver cr = c.getContentResolver();
             all.addAll(read(cr, TvContract.WatchNextPrograms.CONTENT_URI));
             for (long channel : continueChannels(cr, c.getPackageName())) {
-                all.addAll(read(cr, TvContract.buildPreviewProgramsUriForChannel(channel)));
+                // A channel's rows have no engagement time: the newest (highest weight) takes the time the app was
+                // last opened from here, the next ones a millisecond less each, so they sort among the other apps'.
+                List<Item> rows = read(cr, TvContract.buildPreviewProgramsUriForChannel(channel));
+                for (int i = 0; i < rows.size(); i++) {
+                    Item it = rows.get(i);
+                    long opened = opened(c, it.pkg);
+                    if (it.engaged <= 0 && opened > 0) it.engaged = opened - i;
+                }
+                all.addAll(rows);
             }
         }
         Set<String> off = Prefs.watchOff(), hidden = Prefs.watchHidden();
@@ -254,6 +276,7 @@ final class WatchNext {
                 TvContract.WatchNextPrograms.COLUMN_BROWSABLE,
                 TvContract.WatchNextPrograms.COLUMN_TITLE,
                 TvContract.WatchNextPrograms.COLUMN_PACKAGE_NAME,
+                TvContract.WatchNextPrograms.COLUMN_TYPE,
                 TvContract.WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER,
                 TvContract.WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER,
                 TvContract.WatchNextPrograms.COLUMN_EPISODE_TITLE,
@@ -267,7 +290,10 @@ final class WatchNext {
             projection.add(TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS);
             projection.add(TvContract.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE);
         }
-        try (Cursor cur = cr.query(uri, projection.toArray(new String[0]), null, null, null)) {
+        // A channel's rows newest first: apps give the newest the highest weight (SmartTube's History does).
+        String order = TvContract.WatchNextPrograms.CONTENT_URI.equals(uri) ? null
+                : TvContract.PreviewPrograms.COLUMN_WEIGHT + " DESC";
+        try (Cursor cur = cr.query(uri, projection.toArray(new String[0]), null, null, order)) {
             if (cur == null) return out;
             while (cur.moveToNext()) {
                 if ("0".equals(text(cur, TvContract.WatchNextPrograms.COLUMN_BROWSABLE))) continue;
@@ -291,6 +317,9 @@ final class WatchNext {
                 it.position = number(cur, TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS);
                 it.engaged = number(cur, TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS);
                 it.intent = text(cur, TvContract.WatchNextPrograms.COLUMN_INTENT_URI);
+                // [custom] By its link too: SmartTube calls its History's videos movies.
+                it.clip = number(cur, TvContract.WatchNextPrograms.COLUMN_TYPE) == TvContract.WatchNextPrograms.TYPE_CLIP
+                        || it.intent != null && (it.intent.contains("//www.youtube.com/") || it.intent.contains("//youtu.be/"));
                 out.add(it);
             }
         } catch (RuntimeException e) {   // a provider that refuses (no permission on some firmware) means nothing to show

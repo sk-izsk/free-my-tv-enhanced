@@ -38,12 +38,13 @@ uninstalled, and one button brings the factory home screen back.
 - **Picks that unfold** (Picks → *Card focus* → *Grow*): the poster opens into a wide card with the photo, the title's
   logo, its rating and its story
 - **A page for every title:** OK on a suggestion shows its story, cast, trailer, reviews and similar titles; *Play* opens it
-  in the app you choose (hold OK on the card skips the page); its buttons take their colour from the photo
+  in the app you choose (hold OK on the card skips the page), OK on a face in the cast shows the person and the titles
+  they're known for; its buttons take their colour from the photo
 - **Open picks with** any app on the TV that takes Nuvio's or Stremio's title links, such as Stremio Origin
 - **Open trailers with** the YouTube app you like, or any other app
 - **Badges on every card:** runtime or seasons, rating, the year (a show's span, like *2022–26*), the genre and the streaming app's own icon; a long *Because you loved …* title scrolls
 - **Continue Watching and genre rows** under the shelf, with the same badges; OK on a Continue Watching card asks
-  which app to open it in (its own, or your Nuvio apps)
+  which app to open it in (its own, or your Nuvio apps); a YouTube video shows its length and opens at once
 - **A weather icon in the conditions' colors**, a card that pops up when focused, and a livelier screensaver
 - **Remote buttons that fix themselves:** when the TV closes the app at standby, its remote button helper comes back by
   itself
@@ -58,6 +59,11 @@ uninstalled, and one button brings the factory home screen back.
   open most at this time of day)
 - **Everything in Free My TV 2.0:** Fire TV, Plex sign-in, My Photos, inputs on the shelf, Bluetooth audio, a small
   clock, burn-in protection, export and import settings; plus a **Folder animation** switch
+- **And in 2.1:** the photo behind the home screen without blur, release notes on the TV, the weather beside the small
+  clock, an HDMI input at power-on, and **App options** (force stop, clear cache, clear data) and a **Thick focus
+  frame**, both in Enhanced's own look
+- **Accent color:** ten gradients, a random one each time the TV turns on, or the poster's own color, on what is
+  selected and (as much as you like) in the glass, with a faint streak of light on each selection
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another
 
 ## Screenshots

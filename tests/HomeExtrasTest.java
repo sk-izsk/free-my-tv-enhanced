@@ -3,7 +3,7 @@ package io.freemytv;
 import java.util.HashMap;
 import java.util.Map;
 
-/** [custom] Usual app first's choice, App lock's PIN rules and a folder's order, on a computer. */
+/** [custom] Usual app first's choice, App lock's PIN rules, a folder's order and the cast page's sums, on a computer. */
 public class HomeExtrasTest {
     private static int failed;
 
@@ -55,6 +55,51 @@ public class HomeExtrasTest {
             check((Accent.luminance(Accent.strong(c)) + 0.05f) / 0.062f >= 4.5f
                     && (Accent.luminance(Accent.pale(c)) + 0.05f) / 0.062f >= 7, "accent: dark text reads on the button and on a row");
         }
+        for (String id : Gradients.CHOICES) {
+            int[] s = Gradients.of(id, "magma", 0xFFFFFFFF);
+            check(id.equals(Gradients.OFF) ? s == null : s.length == 3, "accent colour: three colours, none for Off: " + id);
+            if (s == null) continue;
+            for (int i = 0; i <= 20; i++) {   // along the whole pill, not only at its colours
+                int a = Accent.strong(s[i < 10 ? 0 : 1]), b = Accent.strong(s[i < 10 ? 1 : 2]);
+                check((Accent.luminance(Accent.mix(a, b, i % 10 / 10f)) + 0.05f) / 0.062f >= 4.5f, "accent colour: dark text reads on the pill: " + id);
+            }
+            for (int c : s) check(Accent.luminance(Gradients.day(c, Gradients.colour(s))) < 0.21f, "accent colour: the ring stands out by day: " + id);
+        }
+        check(Gradients.of(Gradients.RANDOM, "magma", 0)[1] == 0xFFFF4D4D && Gradients.of(Gradients.RANDOM, "", 0) != null, "accent colour: random is what was dealt");
+        check(Gradients.colour(Gradients.ofPoster(0xFFFFFFFF)) == 0, "accent colour: a poster without colour tints nothing");
+        String dealt = "";
+        java.util.Random random = new java.util.Random(7);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        boolean again = false;
+        for (int i = 0; i < 500; i++) {
+            String next = Gradients.deal(dealt, random);
+            again |= next.equals(dealt);
+            seen.add(dealt = next);
+        }
+        check(!again, "accent colour: random never repeats");
+        check(seen.size() == 10, "accent colour: random deals all ten and nothing else");
+        // Half-clear black glass over white, half of the gradient's red over that: 0x80 grey, then halfway to red.
+        int glass = Gradients.under(0x80000000, 0xFFFF0000, 0.5f), clear = 255 - (glass >>> 24);
+        int shown = clear + Math.round((glass >> 16 & 255) * (glass >>> 24) / 255f);
+        check(Math.abs(shown - 191) <= 2 && Gradients.under(0, 0xFFFF0000, 0) == 0, "accent tint: one fill is the glass and the tint over it");
+        java.util.Set<Integer> looks = new java.util.HashSet<>();
+        boolean back = true;
+        for (int blur = 0; blur <= Backdrop.SHARP; blur++) {
+            for (boolean unit : new boolean[] {false, true}) {
+                int look = Look.of(blur, unit);
+                looks.add(look);
+                back &= Look.blur(look) == blur && Look.unit(look) == unit;
+            }
+        }
+        check(back && looks.size() == 2 * (Backdrop.SHARP + 1), "look: every blur with Highlight and with Grow is its own number");
+        check(CastRules.age("1970-12-22", "2026-12-22") == 56 && CastRules.age("1970-12-23", "2026-12-22") == 55
+                && CastRules.age("2000-02-29", "2026-02-28") == 25, "age: counts on the birthday, not before");
+        check(CastRules.age("", "2026-12-22") == -1 && CastRules.age(null, "2026-12-22") == -1 && CastRules.age("1970", "2026-12-22") == -1
+                && CastRules.age("2030-01-01", "2026-12-22") == -1, "age: none without a whole date, or born later");
+        check(CastRules.fame(1000, 0, 0, true) > CastRules.fame(3000, 20, 0, true), "known for: a lead before a small part in a bigger film");
+        check(CastRules.fame(2000, 0, 60, false) > CastRules.fame(9000, 0, 1, false), "known for: a show's regular before a guest in a bigger one");
+        check(CastRules.asSelf("Self - Guest") && CastRules.asSelf("Himself") && !CastRules.asSelf("Selfridge")
+                && !CastRules.asSelf("") && !CastRules.asSelf(null), "known for: as themselves isn't a part");
         if (failed > 0) System.exit(1);
     }
 }

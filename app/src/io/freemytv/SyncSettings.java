@@ -37,7 +37,7 @@ import java.util.Set;
  * The JSON is {key: {"t": s|i|l|b|f|set, "v": value}}; the remote buttons' file (Prefs.keysText, read by :keys) rides
  * along as {"#remote-keys": {"t": "keys", "v": its text}}.
  * Never carried, either way (each TV keeps its own): the keys typed on the TV, the switches that need a grant through
- * the TV's own ADB (Now Playing, Home Assistant), the Live TV button's input id and a running sleep timer (LOCAL).
+ * the TV's own ADB (Now Playing, Home Assistant), the Live TV button's and At power-on's input ids and a running sleep timer (LOCAL).
  * The whole file is read and checked before anything changes: too big, a bad type or a value Backup's rules refuse,
  * and nothing is applied. Remote Buttons come only from the same remote (BackupRules.sameRemote), as Import does.
  */
@@ -47,7 +47,7 @@ public class SyncSettings extends ContentProvider {
     private static final int MAX_BYTES = 512 * 1024;
     /** This TV's own: never exported, never imported, and kept through an import. */
     static final Set<String> LOCAL = new HashSet<>(java.util.Arrays.asList("tmdbKey", "watchmodeKey", "nowPlaying",
-            "homeAssistant", "liveButton", "sleepAt", "sleepFrom"));
+            "homeAssistant", "liveButton", "powerOnInput", "sleepAt", "sleepFrom"));
 
     @Override public boolean onCreate() {
         return true;
@@ -71,8 +71,8 @@ public class SyncSettings extends ContentProvider {
         JSONObject out = new JSONObject();
         try {
             for (Map.Entry<String, ?> e : sp().getAll().entrySet()) {
-                if (LOCAL.contains(e.getKey())) continue;
                 Object v = e.getValue();
+                if (LOCAL.contains(e.getKey()) || BackupRules.ownInput(e.getKey(), v)) continue;
                 JSONObject one = new JSONObject();
                 if (v instanceof String) one.put("t", "s").put("v", v);
                 else if (v instanceof Integer) one.put("t", "i").put("v", v);
@@ -142,6 +142,7 @@ public class SyncSettings extends ContentProvider {
                     }
                     default: throw new IllegalArgumentException("bad type for " + key);
                 }
+                if (BackupRules.ownInput(key, v)) continue;
                 if (managed.contains(key) && !BackupRules.ok(key, v, languages, Recs.MAX_CARDS, SleepOverlay.PLACES)) {
                     throw new IllegalArgumentException("bad value for " + key);
                 }
@@ -149,7 +150,10 @@ public class SyncSettings extends ContentProvider {
             }
             boolean remoteOk = keys != null && RemoteKeys.supported() && BackupRules.sameRemote(codes(keys), Prefs.KEYS);
             SharedPreferences.Editor ed = sp().edit();
-            for (String key : sp().getAll().keySet()) if (!LOCAL.contains(key)) ed.remove(key);
+            for (Map.Entry<String, ?> e : sp().getAll().entrySet()) {
+                if (BackupRules.ownInput(e.getKey(), e.getValue())) values.remove(e.getKey());   // this TV's port stays its choice
+                else if (!LOCAL.contains(e.getKey())) ed.remove(e.getKey());
+            }
             for (Map.Entry<String, Object> e : values.entrySet()) {
                 Object v = e.getValue();
                 if (v instanceof String) ed.putString(e.getKey(), (String) v);

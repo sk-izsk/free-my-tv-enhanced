@@ -42,28 +42,43 @@ import java.util.concurrent.ExecutorService;
 /**
  * [custom] A title's own page (OK on a suggestion or a genre row's card; Home Settings > Picks > Title page): its photo,
  * story, Play (the apps of Open picks with), trailer, reviews, Love it and Not for me, the cast and more like it, whose
- * titles open their own page here. One request to TMDB per title (Recs.loadPage). Always dark, as the photo is. It runs
+ * titles open their own page here. OK on a face opens the person's page: photo, story and the titles they're known for.
+ * One request to TMDB per page (Recs.loadPage, loadPerson). Always dark, as the photo is. It runs
  * in :home, whose crashes the watchdog counts: nothing may escape the loaders.
  */
 public class TitleActivity extends Activity {
-    /** What the page shows; `pick` has the first of it, Recs.loadPage the rest. */
+    /** What the page shows: a title (`pick` has the first of it, Recs.loadPage the rest) or a person (Recs.loadPerson). */
     static final class Page {
-        final Recs.Pick pick;
+        final Recs.Pick pick;      // null on a person's page
+        final String[] person;     // as in `cast`; null on a title's page
         String title, logo, rating, meta, story, backdrop, trailer;
-        final List<String[]> cast = new ArrayList<>();      // name, role, photo ("/x.jpg" or null)
+        final List<String[]> cast = new ArrayList<>();      // name, role, photo ("/x.jpg" or null), TMDB id
         final List<String[]> reviews = new ArrayList<>();   // who, "★ 9" or null, text
         final List<Recs.Pick> more = new ArrayList<>();
+        final List<Recs.Pick> known = new ArrayList<>();    // a person's titles; `more` shows them all, or the kind in `only`
+        String only;
         boolean asked, done;   // done: loaded, or it failed
-        int zone, button, item;
+        int zone, button, item, face;
 
         Page(Recs.Pick p) {
             pick = p;
+            person = null;
             title = p.title;
             logo = p.titleLogo;
             rating = p.rating;
             story = p.overview;
             backdrop = p.backdrop;
             meta = join(p.year, p.length, p.genre);
+        }
+
+        /** The person's page, over the dark blur of the title it was opened from. */
+        Page(String[] cast, String photo) {
+            pick = null;
+            person = cast;
+            title = cast[0];
+            backdrop = photo;
+            meta = "";
+            button = TitleView.READ;
         }
     }
 
@@ -144,12 +159,14 @@ public class TitleActivity extends Activity {
 
     static final class TitleView extends View {
         private static final int INK = 0xFF1C1C1E, WHITE = 0xFFFFFFFF, STAR = 0xFFFFC94D;
-        private static final int Z_BUTTONS = 0, Z_MORE = 1;
-        private static final int PLAY = 0, TRAILER = 1, REVIEWS = 2, LOVE = 3, NO = 4;
+        private static final int Z_BUTTONS = 0, Z_MORE = 1, Z_CAST = 2;
+        private static final int PLAY = 0, TRAILER = 1, REVIEWS = 2, LOVE = 3, NO = 4, READ = 5, MOVIES = 6, SHOWS = 7;   // the last three: a person's
         private static final int NONE = 0, APPS = 1, LIST = 2, TEXT = 3;   // the glass panel at the right
-        private static final int ID_STORY = 90, ID_MORE = 100, ID_PANEL = 1000;
+        private static final int ID_CAST = 50, ID_STORY = 90, ID_MORE = 100, ID_PANEL = 1000;
         private static final float LEFT = 80, STORY_W = 900, BUTTONS_Y = 514, BUTTON_H = 72, CAST_STEP = 204, CAST_D = 124;
         private static final float MORE_Y = 918, MORE_W = 190, MORE_H = 285, MORE_STEP = 218, MORE_LIFT = 165;
+        /** A person's page: the photo at the left, the text beside it, the titles below; it all fits, so nothing lifts. */
+        private static final float FACE_W = 372, FACE_H = 496, FACE_Y = 74, TEXT_X = 512, TEXT_W = 1300, KNOWN_Y = 698;
         private static final float PANEL_L = 1010, PANEL_T = 50, PANEL_W = 860, PAD = 44, LIST_Y = 190, APP_H = 96, REVIEW_H = 196, GAP = 20;
 
         private static final class Pic {
@@ -180,11 +197,13 @@ public class TitleActivity extends Activity {
         private String metaText;
         private final List<String[]> castText = new ArrayList<>();
         private final List<Integer> buttons = new ArrayList<>();
-        private final RectF[] buttonBox = new RectF[5];
+        private final RectF[] buttonBox = new RectF[8];
         private Bitmap background;
         private Pic glass;
         /** The photo's accent (Accent): strong on the selected button and poster's ring, pale under a row's text. */
-        private int strong = WHITE, pale = WHITE;
+        private int strong = WHITE, pale = WHITE, raw = WHITE;
+        private final AccentPaint look = new AccentPaint();   // Home Settings' Accent color; Off: the photo's, as above
+        private final boolean fromPoster = Prefs.accent().equals(Gradients.POSTER);   // this page's photo
 
         private int panel = NONE, panelIndex, panelShown;   // panelShown: what is drawn while it slides out
         private final List<String[]> apps = new ArrayList<>();
@@ -193,7 +212,7 @@ public class TitleActivity extends Activity {
 
         private final Spring backIn = new Spring(0.4f, 1, 0), lift = new Spring(0.3f, 1, 0), moreAt = new Spring(0.3f, 1, 0),
                 slide = new Spring(0.34f, 1, 0), listAt = new Spring(0.3f, 1, 0), textAt = new Spring(0.3f, 1, 0);
-        private final Glide pill = new Glide(), ring = new Glide(), panelPill = new Glide();
+        private final Glide pill = new Glide(), ring = new Glide(), face = new Glide(), panelPill = new Glide();
         private final Glide.Pace pace = new Glide.Pace();
         private boolean placed, panelPlaced;
         private long lastFrame;
@@ -229,6 +248,7 @@ public class TitleActivity extends Activity {
             subP = new TextPaint(Ui.text(Ui.regular, 24 * k, 0xA6FFFFFF));
             whoP = new TextPaint(Ui.text(Ui.semibold, 26 * k, WHITE));
             line.setStyle(Paint.Style.STROKE);
+            look.read();
             for (int i = 0; i < buttonBox.length; i++) buttonBox[i] = new RectF();
             makeIcons();
             setFocusable(true);
@@ -240,6 +260,7 @@ public class TitleActivity extends Activity {
                     }
                     out.add(ID_STORY);
                     for (int i = 0; i < buttons.size(); i++) out.add(1 + i);
+                    for (int i = 0; i < page.cast.size(); i++) out.add(ID_CAST + i);
                     for (int i = 0; i < page.more.size(); i++) out.add(ID_MORE + i);
                 }
                 @Override public String text(int id) { return spokenText(id); }
@@ -280,9 +301,11 @@ public class TitleActivity extends Activity {
             page = p;
             background = null;
             glass = null;
+            reviewText.clear();   // the other page's, and its panel if it was still sliding out
+            slide.snap(0);
             backIn.snap(0);
             moreAt.snap(Math.max(0, p.item - 7));
-            lift.snap(p.zone == Z_MORE ? 1 : 0);
+            lift.snap(lifted() ? 1 : 0);
             placed = false;
             lay();
             loadBackground(p);
@@ -290,7 +313,7 @@ public class TitleActivity extends Activity {
                 p.asked = true;
                 run(pages, () -> {
                     try {
-                        final Page got = recs.loadPage(p.pick);
+                        final Page got = p.person != null ? recs.loadPerson(p.person) : recs.loadPage(p.pick);
                         main.post(() -> loaded(p, got));
                     } catch (Exception | OutOfMemoryError e) {
                         AppLog.w("title page: " + e.getClass().getSimpleName());
@@ -316,6 +339,8 @@ public class TitleActivity extends Activity {
                 p.cast.addAll(got.cast);
                 p.reviews.addAll(got.reviews);
                 p.more.addAll(got.more);
+                p.known.addAll(got.known);
+                p.more.addAll(p.known);
                 if (photo) {   // the card's photo stays: another one would jump
                     p.backdrop = got.backdrop;
                     if (p == page) loadBackground(p);
@@ -325,33 +350,53 @@ public class TitleActivity extends Activity {
             }
             if (p != page) return;
             lay();
+            if (p.person != null) {   // its buttons only come now: nothing to glide from
+                placed = false;
+                if (buttons.isEmpty() && !p.more.isEmpty()) p.zone = Z_MORE;
+            }
             spoken.focusMoved();
             invalidate();
         }
 
         /** Everything that is measured, once per change: drawing only draws. */
         private void lay() {
-            titleText = lines(page.title == null ? "" : page.title, titleP, STORY_W, 2, 1);
-            storyText = lines(page.story == null ? "" : page.story, storyP, STORY_W, 5, 1.2f);
-            float room = STORY_W * k - (page.rating == null ? 0 : starP.measureText(page.rating + "  ·  "));
+            boolean person = page.person != null;
+            float wide = person ? TEXT_W : STORY_W;
+            titleText = lines(page.title == null ? "" : page.title, titleP, wide, person ? 1 : 2, 1);
+            String story = page.story == null ? "" : person ? page.story.replaceAll("\\s+", " ") : page.story;
+            storyText = lines(story, storyP, wide, person ? 6 : 5, 1.2f);
+            float room = wide * k - (page.rating == null ? 0 : starP.measureText(page.rating + "  ·  "));
             metaText = cut(page.meta, metaP, room);
             castText.clear();
             for (String[] c : page.cast) {
                 castText.add(new String[] {cut(c[0], nameP, 180 * k), cut(c[1] == null ? "" : c[1], roleP, 180 * k)});
             }
             buttons.clear();
-            buttons.add(PLAY);
-            if (page.done) {
+            if (person) {
+                if (!TextUtils.equals(storyText.getText(), story)) buttons.add(READ);
+                boolean movies = false, shows = false;
+                for (Recs.Pick p : page.known) {
+                    if (p.kind.equals("movie")) movies = true;
+                    else shows = true;
+                }
+                if (movies && shows) {
+                    buttons.add(MOVIES);
+                    buttons.add(SHOWS);
+                }
+            } else {
+                buttons.add(PLAY);
+            }
+            if (page.done && !person) {
                 if (page.trailer != null && !OpenWith.trailerChoice(getContext()).isEmpty()) buttons.add(TRAILER);
                 buttons.add(REVIEWS);
                 buttons.add(LOVE);
                 buttons.add(NO);
             }
-            if (!buttons.contains(page.button)) page.button = PLAY;
-            float x = LEFT * k;
+            if (!buttons.contains(page.button)) page.button = buttons.isEmpty() ? READ : buttons.get(0);
+            float x = (person ? TEXT_X : LEFT) * k, y = person ? FACE_Y + FACE_H - BUTTON_H : BUTTONS_Y;
             for (int b : buttons) {
-                float w = buttonP.measureText(label(b)) + 106 * k;
-                buttonBox[b].set(x, BUTTONS_Y * k, x + w, (BUTTONS_Y + BUTTON_H) * k);
+                float w = buttonP.measureText(label(b)) + (b < READ ? 106 : 72) * k;   // a person's have no icon
+                buttonBox[b].set(x, y * k, x + w, (y + BUTTON_H) * k);
                 x += w + 18 * k;
             }
         }
@@ -362,6 +407,9 @@ public class TitleActivity extends Activity {
                 case TRAILER: return Ui.tr("Trailer");
                 case REVIEWS: return Ui.tr("Reviews") + (page.reviews.isEmpty() ? "" : " · " + page.reviews.size());
                 case LOVE: return loved() ? Ui.tr("Loved") : Ui.tr("Love it");
+                case READ: return Ui.tr("Read more");
+                case MOVIES: return Ui.tr("Movies");
+                case SHOWS: return Ui.tr("Shows");
                 default: return Ui.tr("Not for me");
             }
         }
@@ -376,6 +424,14 @@ public class TitleActivity extends Activity {
         }
 
         private StaticLayout lines(String s, TextPaint p, float w, int max, float spacing) {
+            StaticLayout l = layout(s, p, w, max, spacing);
+            int last = l.getLineCount() - 1;
+            if (last < 0 || l.getEllipsisCount(last) == 0) return l;
+            // Again with only what shows: a cut layout goes through all of the hidden text at every frame.
+            return layout(s.substring(0, l.getLineStart(last) + l.getEllipsisStart(last)) + "\u2026", p, w, max, spacing);
+        }
+
+        private StaticLayout layout(String s, TextPaint p, float w, int max, float spacing) {
             return StaticLayout.Builder.obtain(s, 0, s.length(), p, Math.round(w * k)).setMaxLines(max).setLineSpacing(0, spacing)
                     .setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).setAlignment(Layout.Alignment.ALIGN_NORMAL).build();
         }
@@ -388,15 +444,16 @@ public class TitleActivity extends Activity {
 
         private Pic pic(String path, String size) {
             if (path == null || path.isEmpty()) return null;
-            Pic have = pics.get(path);
-            if (have == null && asked.add(path)) {
+            final String key = size + path;   // a face is asked for small in the cast and large on its page
+            Pic have = pics.get(key);
+            if (have == null && asked.add(key)) {
                 run(pictures, () -> {
                     try {
                         final Bitmap b = ServiceIcons.picture(getContext(), path, size, "title-" + size);
                         main.post(() -> {
-                            asked.remove(path);
+                            asked.remove(key);
                             if (released) return;
-                            pics.put(path, new Pic(b));
+                            pics.put(key, new Pic(b));
                             invalidate();
                         });
                     } catch (Exception | OutOfMemoryError e) {   // stays asked: not again for this visit
@@ -429,14 +486,16 @@ public class TitleActivity extends Activity {
                     Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
                     RectF all = new RectF(0, 0, w, h), at = new RectF(420 * k, 0, 1920 * k, 844 * k);
                     c.drawBitmap(small, null, all, paint);
-                    c.saveLayer(at, null);
-                    c.drawBitmap(photo, null, at, paint);
-                    paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-                    paint.setShader(new LinearGradient(at.left, 0, at.left + at.width() * 0.55f, 0, 0, 0xFF000000, Shader.TileMode.CLAMP));
-                    c.drawRect(at, paint);
-                    paint.setShader(new LinearGradient(0, at.height() * 0.5f, 0, at.height(), 0xFF000000, 0, Shader.TileMode.CLAMP));
-                    c.drawRect(at, paint);
-                    c.restore();
+                    if (p.person == null) {   // a person's page keeps only the blur: text goes over all of it
+                        c.saveLayer(at, null);
+                        c.drawBitmap(photo, null, at, paint);
+                        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+                        paint.setShader(new LinearGradient(at.left, 0, at.left + at.width() * 0.55f, 0, 0, 0xFF000000, Shader.TileMode.CLAMP));
+                        c.drawRect(at, paint);
+                        paint.setShader(new LinearGradient(0, at.height() * 0.5f, 0, at.height(), 0xFF000000, 0, Shader.TileMode.CLAMP));
+                        c.drawRect(at, paint);
+                        c.restore();
+                    }
                     final Bitmap ready = Backdrop.gpu(out);
                     main.post(() -> {
                         if (released || p != page) return;
@@ -444,6 +503,7 @@ public class TitleActivity extends Activity {
                         glass = new Pic(small);
                         strong = bright;
                         pale = light;
+                        raw = accent;
                         backIn.target = 1;
                         invalidate();
                     });
@@ -458,7 +518,7 @@ public class TitleActivity extends Activity {
         @Override protected void onDraw(Canvas c) {
             long now = SystemClock.uptimeMillis();
             float dt = lastFrame == 0 ? 0.016f : Math.min(0.05f, (now - lastFrame) / 1000f);
-            lift.target = page.zone == Z_MORE ? 1 : 0;
+            lift.target = lifted() ? 1 : 0;
             moreAt.target = Math.max(0, Math.min(page.item - 7, page.more.size() - 8));
             slide.target = panel == NONE ? 0 : 1;
             boolean moving = backIn.step(dt) | lift.step(dt) | moreAt.step(dt) | slide.step(dt) | listAt.step(dt) | textAt.step(dt);
@@ -468,7 +528,12 @@ public class TitleActivity extends Activity {
             moreBox(page.item, box);
             if (!placed) ring.place(box);
             else moving |= ring.step(box);
+            castBox(page.face, box);
+            if (!placed) face.place(box);
+            else moving |= face.step(box);
             placed = true;
+            if (fromPoster) look.set(Gradients.ofPoster(accent(raw)), 0);
+            look.sweep.begin();
 
             c.drawColor(0xFF0B0D0C);
             if (background != null && backIn.value > 0.002f) {
@@ -477,12 +542,15 @@ public class TitleActivity extends Activity {
             }
             c.save();
             c.translate(0, -lift.value * MORE_LIFT * k);
-            drawHead(c);
+            if (page.person != null) drawPerson(c);
+            else drawHead(c);
             drawButtons(c);
             drawCast(c);
             drawMore(c);
             c.restore();
             if (slide.value > 0.002f) moving |= drawPanel(c, dt);
+            look.sweep.end();
+            moving |= look.sweep.moving;
             lastFrame = moving ? now : 0;
             if (moving) postInvalidateOnAnimation();
         }
@@ -513,6 +581,29 @@ public class TitleActivity extends Activity {
             c.restore();
         }
 
+        private void drawPerson(Canvas c) {
+            box.set(LEFT * k, FACE_Y * k, (LEFT + FACE_W) * k, (FACE_Y + FACE_H) * k);
+            String photo = page.person[2];
+            Pic p = pic(photo, "h632");
+            if (p == null && photo != null) p = pics.get("w185" + photo);   // the cast's own, until the large one is in
+            if (p != null) {
+                drawPic(c, p, box, 26 * k, 0.2f);
+            } else {
+                fill.setColor(0x24FFFFFF);
+                c.drawRoundRect(box, 26 * k, 26 * k, fill);
+            }
+            float x = TEXT_X * k, y = FACE_Y * k + titleText.getHeight();
+            c.save();
+            c.translate(x, FACE_Y * k);
+            titleText.draw(c);
+            c.restore();
+            c.drawText(metaText, x, y + 34 * k, metaP);
+            c.save();
+            c.translate(x, y + 58 * k);
+            storyText.draw(c);
+            c.restore();
+        }
+
         private Paint picture(float alpha) {
             picture.setShader(null);
             picture.setAlpha(Math.round(255 * alpha));
@@ -533,23 +624,34 @@ public class TitleActivity extends Activity {
                 c.drawRoundRect(buttonBox[b], r, r, fill);
                 c.drawRoundRect(buttonBox[b], r, r, line);
             }
-            boolean on = page.zone == Z_BUTTONS;
+            if (page.only != null) {   // Movies or Shows, while the row shows only those
+                line.setStrokeWidth(3 * k);
+                look.ring(c, buttonBox[page.only.equals("movie") ? MOVIES : SHOWS], r, line, accent(strong), 1, true);
+            }
+            boolean on = page.zone == Z_BUTTONS && !buttons.isEmpty();
             if (on) {
-                fill.setColor(accent(strong));
-                c.drawRoundRect(pill.at, r, r, fill);
+                look.pill(c, pill.at, r, fill, accent(strong), 1);
+                glow(c, pill.at, r, page.button);
             }
             for (int b : buttons) {
                 RectF box = buttonBox[b];
                 int ink = on && pill.covers(box) > 0.5f ? INK : WHITE;
-                fill.setColor(ink);
-                c.save();
-                c.translate(box.left + 30 * k, box.centerY() - 14 * k);
-                c.scale(28 * k / 24, 28 * k / 24);
-                c.drawPath(icons[b], fill);
-                c.restore();
+                if (b < READ) {
+                    fill.setColor(ink);
+                    c.save();
+                    c.translate(box.left + 30 * k, box.centerY() - 14 * k);
+                    c.scale(28 * k / 24, 28 * k / 24);
+                    c.drawPath(icons[b], fill);
+                    c.restore();
+                }
                 buttonP.setColor(ink);
-                c.drawText(label(b), box.left + 72 * k, box.centerY() + Ui.halfCap(buttonP), buttonP);
+                c.drawText(label(b), box.left + (b < READ ? 72 : 36) * k, box.centerY() + Ui.halfCap(buttonP), buttonP);
             }
+        }
+
+        /** The streak over what's selected on the page: again on a page opened from this one. */
+        private void glow(Canvas c, RectF r, float radius, int index) {
+            if (panel == NONE) look.glow(c, r, radius, 10_000 * (1 + stack.size()) + 1000 * page.zone + index);
         }
 
         private void drawCast(Canvas c) {
@@ -557,8 +659,8 @@ public class TitleActivity extends Activity {
             c.drawText(Ui.tr("Cast"), LEFT * k, 640 * k, headP);
             float r = CAST_D / 2 * k;
             for (int i = 0; i < page.cast.size(); i++) {
-                float cx = (LEFT + 90 + i * CAST_STEP) * k;
-                box.set(cx - r, 660 * k, cx + r, 660 * k + 2 * r);
+                castBox(i, box);
+                float cx = box.centerX();
                 Pic p = pic(page.cast.get(i)[2], "w185");
                 if (p != null) {
                     drawPic(c, p, box, r, 0.2f);
@@ -569,11 +671,24 @@ public class TitleActivity extends Activity {
                 c.drawText(castText.get(i)[0], cx, 814 * k, nameP);
                 c.drawText(castText.get(i)[1], cx, 840 * k, roleP);
             }
+            if (page.zone == Z_CAST) {
+                line.setStrokeWidth(4 * k);
+                glow(c, face.at, r, page.face);
+                box.set(face.at);
+                box.inset(-8 * k, -8 * k);
+                look.ring(c, box, r + 8 * k, line, accent(strong), 1, true);
+            }
+        }
+
+        private void castBox(int i, RectF out) {
+            float r = CAST_D / 2 * k, cx = (LEFT + 90 + i * CAST_STEP) * k;
+            out.set(cx - r, 660 * k, cx + r, 660 * k + 2 * r);
         }
 
         private void drawMore(Canvas c) {
             if (page.more.isEmpty()) return;
-            c.drawText(Ui.tr("More like this"), LEFT * k, 896 * k, headP);
+            c.drawText(page.person == null ? Ui.tr("More like this") : page.only == null ? Ui.tr("Known for")
+                    : page.only.equals("movie") ? Ui.tr("Movies") : Ui.tr("Shows"), LEFT * k, ((page.person == null ? MORE_Y : KNOWN_Y) - 22) * k, headP);
             c.save();
             c.translate(-moreAt.value * MORE_STEP * k, 0);
             for (int i = 0; i < page.more.size(); i++) {
@@ -590,18 +705,24 @@ public class TitleActivity extends Activity {
                 }
             }
             if (page.zone == Z_MORE) {
+                glow(c, ring.at, 14 * k, page.item);
                 box.set(ring.at);
                 box.inset(-9 * k, -9 * k);
                 line.setStrokeWidth(4 * k);
-                line.setColor(accent(strong));
-                c.drawRoundRect(box, 21 * k, 21 * k, line);
+                look.ring(c, box, 21 * k, line, accent(strong), 1, true);
             }
             c.restore();
         }
 
         private void moreBox(int i, RectF out) {
             float x = (LEFT + i * MORE_STEP) * k;
-            out.set(x, MORE_Y * k, x + MORE_W * k, (MORE_Y + MORE_H) * k);
+            float y = page.person == null ? MORE_Y : KNOWN_Y;
+            out.set(x, y * k, x + MORE_W * k, (y + MORE_H) * k);
+        }
+
+        /** The title page moves up for its last row; a person's page shows all of it. */
+        private boolean lifted() {
+            return page.zone == Z_MORE && page.person == null;
         }
 
         /** The picture filling the box, `top` of what's cut coming off above. */
@@ -648,7 +769,8 @@ public class TitleActivity extends Activity {
             float x = (PANEL_L + PAD) * k;
             int kind = panelShown;
             String[] review = kind == TEXT && panelIndex < page.reviews.size() ? page.reviews.get(panelIndex) : null;
-            c.drawText(kind == APPS ? Ui.tr("Open with") : review != null ? cut(review[0], panelP, 640 * k) : Ui.tr("Reviews"), x, 132 * k, panelP);
+            c.drawText(kind == APPS ? Ui.tr("Open with") : review != null ? cut(review[0], panelP, 640 * k)
+                    : page.person != null ? cut(page.title, panelP, 760 * k) : Ui.tr("Reviews"), x, 132 * k, panelP);
             c.drawText(kind == APPS ? cut(page.title, subP, 760 * k) : review != null && review[1] != null ? review[1] : Ui.tr("From TMDB"), x, 168 * k, subP);
             clip.set(PANEL_L * k, 184 * k, (PANEL_L + PANEL_W) * k, 1028 * k);
             c.clipRect(clip);
@@ -672,8 +794,8 @@ public class TitleActivity extends Activity {
                     rowBox(kind, i, box);
                     c.drawRoundRect(box, 26 * k, 26 * k, fill);
                 }
-                fill.setColor(accent(pale));
-                c.drawRoundRect(panelPill.at, 26 * k, 26 * k, fill);
+                look.pill(c, panelPill.at, 26 * k, fill, accent(pale), 1);
+                if (panel != NONE) look.glow(c, panelPill.at, 26 * k, 1 + panelIndex);
                 for (int i = 0; i < n; i++) {
                     rowBox(kind, i, box);
                     if (box.bottom < (184 + listAt.value) * k || box.top > (1028 + listAt.value) * k) continue;
@@ -754,12 +876,17 @@ public class TitleActivity extends Activity {
                 else movePanel(panelIndex + dy);
             } else if (page.zone == Z_MORE) {
                 if (ok) openMore();
-                else if (dy < 0) focusOn(1 + buttons.indexOf(page.button));
+                else if (dy < 0) focusOn(page.cast.isEmpty() ? 1 + buttons.indexOf(page.button) : ID_CAST + page.face);
                 else if (dx != 0) focusOn(ID_MORE + page.item + dx);
+            } else if (page.zone == Z_CAST) {
+                if (ok) openPerson();
+                else if (dy < 0) focusOn(1 + buttons.indexOf(page.button));
+                else if (dy > 0) focusOn(ID_MORE + page.item);
+                else focusOn(ID_CAST + page.face + dx);
             } else if (ok) {
-                pressButton();
+                if (buttons.contains(page.button)) pressButton();   // a person's page has none while it loads
             } else if (dy > 0) {
-                focusOn(ID_MORE + page.item);
+                focusOn(page.cast.isEmpty() ? ID_MORE + page.item : ID_CAST + page.face);
             } else if (dx != 0) {
                 focusOn(1 + buttons.indexOf(page.button) + dx);
             }
@@ -767,7 +894,8 @@ public class TitleActivity extends Activity {
         }
 
         private int focusedId() {
-            return panel != NONE ? ID_PANEL + (panel == TEXT ? 0 : panelIndex) : page.zone == Z_MORE ? ID_MORE + page.item : 1 + buttons.indexOf(page.button);
+            return panel != NONE ? ID_PANEL + (panel == TEXT ? 0 : panelIndex) : page.zone == Z_MORE ? ID_MORE + page.item
+                    : page.zone == Z_CAST ? ID_CAST + page.face : 1 + buttons.indexOf(page.button);
         }
 
         /** The focus on that item, if there is one (an arrow at a row's end goes nowhere). */
@@ -782,6 +910,9 @@ public class TitleActivity extends Activity {
                 if (id - ID_MORE >= page.more.size()) return;
                 page.zone = Z_MORE;
                 page.item = id - ID_MORE;
+            } else if (id >= ID_CAST && id < ID_CAST + page.cast.size()) {
+                page.zone = Z_CAST;
+                page.face = id - ID_CAST;
             } else if (id == ID_MORE - 1 && page.zone == Z_MORE || id < 1 || id > buttons.size()) {
                 return;
             } else {
@@ -794,7 +925,7 @@ public class TitleActivity extends Activity {
         }
 
         void back() {
-            if (panel == TEXT) {
+            if (panel == TEXT && page.person == null) {
                 setPanel(LIST, panelIndex);
             } else if (panel != NONE) {
                 panel = NONE;   // panelShown stays: it slides out as it was
@@ -829,6 +960,21 @@ public class TitleActivity extends Activity {
                     click.open();
                     setPanel(LIST, 0);
                     return;
+                case READ:
+                    openText(page.story);
+                    return;
+                case MOVIES:
+                case SHOWS: {   // only those; again, all of them
+                    String kind = page.button == MOVIES ? "movie" : "tv";
+                    page.only = kind.equals(page.only) ? null : kind;
+                    page.more.clear();
+                    for (Recs.Pick t : page.known) if (page.only == null || page.only.equals(t.kind)) page.more.add(t);
+                    page.item = 0;
+                    moreAt.snap(0);
+                    click.open();
+                    spoken.focusMoved();
+                    return;
+                }
                 case LOVE:
                     Prefs.loveTitle(Recs.key(p), page.title);
                     toast(Ui.trf("More like {title} coming up.", "title", page.title));
@@ -886,6 +1032,21 @@ public class TitleActivity extends Activity {
             show(new Page(page.more.get(page.item)), true);
         }
 
+        /** OK on a face of the cast. */
+        private void openPerson() {
+            String[] who = page.cast.get(page.face);
+            click.open();
+            show(new Page(who, page.backdrop), true);
+        }
+
+        /** A whole review, or a person's whole story, in the panel. */
+        private void openText(String text) {
+            whole = lines(text, wholeP, PANEL_W - 2 * PAD, Integer.MAX_VALUE, 1.25f);
+            textAt.snap(0);
+            click.open();
+            setPanel(TEXT, panelIndex);
+        }
+
         private void setPanel(int kind, int index) {
             boolean from = panel != NONE;
             panel = panelShown = kind;
@@ -901,10 +1062,7 @@ public class TitleActivity extends Activity {
             if (panel == APPS) {
                 openIn(panelIndex);
             } else if (panel == LIST && !page.reviews.isEmpty()) {
-                whole = lines(page.reviews.get(panelIndex)[2], wholeP, PANEL_W - 2 * PAD, Integer.MAX_VALUE, 1.25f);
-                textAt.snap(0);
-                click.open();
-                setPanel(TEXT, panelIndex);
+                openText(page.reviews.get(panelIndex)[2]);
             }
         }
 
@@ -938,13 +1096,15 @@ public class TitleActivity extends Activity {
                 out.offset(0, -listAt.target * k);
                 return out.top >= 180 * k && out.top < 1000 * k;
             }
-            float up = page.zone == Z_MORE ? MORE_LIFT * k : 0;
+            float up = lifted() ? MORE_LIFT * k : 0;
             if (id >= ID_MORE) {
                 if (id - ID_MORE >= page.more.size()) return false;
                 moreBox(id - ID_MORE, out);
                 out.offset(-moreAt.target * MORE_STEP * k, 0);
             } else if (id == ID_STORY) {
-                out.set(LEFT * k, 70 * k, (LEFT + STORY_W) * k, 500 * k);
+                out.set(LEFT * k, 70 * k, (page.person == null ? LEFT + STORY_W : TEXT_X + TEXT_W) * k, (page.person == null ? 500 : FACE_Y + FACE_H - BUTTON_H - 8) * k);
+            } else if (id >= ID_CAST && id < ID_CAST + page.cast.size()) {
+                castBox(id - ID_CAST, out);
             } else if (id >= 1 && id <= buttons.size()) {
                 out.set(buttonBox[buttons.get(id - 1)]);
             } else {
@@ -957,7 +1117,7 @@ public class TitleActivity extends Activity {
         private String spokenText(int id) {
             if (id >= ID_PANEL) {
                 int i = id - ID_PANEL;
-                if (panel == TEXT) return page.reviews.get(panelIndex)[2];
+                if (panel == TEXT) return page.person != null ? page.story : page.reviews.get(panelIndex)[2];
                 if (i >= panelCount()) return "";
                 if (panel == APPS) return apps.get(i)[1];
                 if (page.reviews.isEmpty()) return Ui.tr("No reviews yet");
@@ -966,10 +1126,11 @@ public class TitleActivity extends Activity {
             }
             if (id >= ID_MORE) return id - ID_MORE < page.more.size() ? page.more.get(id - ID_MORE).title : "";
             if (id == ID_STORY) {
-                StringBuilder b = new StringBuilder(join(page.title, page.rating, page.meta, page.story));
-                if (!page.cast.isEmpty()) b.append(". ").append(Ui.tr("Cast")).append(": ");
-                for (int i = 0; i < page.cast.size(); i++) b.append(i > 0 ? ", " : "").append(page.cast.get(i)[0]);
-                return b.toString();
+                return join(page.title, page.rating, page.meta, page.story);
+            }
+            if (id >= ID_CAST && id < ID_CAST + page.cast.size()) {
+                String[] who = page.cast.get(id - ID_CAST);
+                return Ui.tr("Cast") + ": " + who[0] + (who[1] == null || who[1].isEmpty() ? "" : ", " + who[1]);
             }
             return id >= 1 && id <= buttons.size() ? label(buttons.get(id - 1)) : "";
         }

@@ -136,6 +136,7 @@ final class Recs {
         // Russia (TMDB's watch providers for RU)
         {"okko", "okko", "ru.more.play"},
         {"kinopoisk", "kinopoisk", "ru.kinopoisk.tv"},
+        {"kinopoisk", "kinopoisk", "ru.kinopoisk.yandex.tv"},   // Yandex TV's build
         {"premier", "premier", "gpm.tnt_premier"},
         {"amediateka", "amediateka", "ru.amediateka"},
         {"more tv", "wink", "ru.rt.video.app.tv"},   // TMDB: "More TV" (more.tv is part of Rostelecom's Wink now)
@@ -233,7 +234,7 @@ final class Recs {
     private volatile long listAt;
     private volatile boolean fetching;
     private volatile String error = "";
-    private volatile int blur = 1;      // Prefs.blur() when the images were built
+    private volatile int blur = 1;      // [custom] the Look (blur and card focus) the images were built for
     private volatile boolean light;     // light design: builds only the cards (all three tabs' cards fit in memory)
     private volatile long failedAt, keyStamp, traktStamp, linkRetryAt;
     private volatile String listLanguage = "";   // language used for the saved titles, genres and texts
@@ -636,15 +637,81 @@ final class Recs {
         });
     }
 
-    /** Background blur (Prefs.blur()): the ready images are rebuilt with it. */
-    /** `unit`: the cards open wide (Card focus: Grow), so each photo is built as the opened card too. */
+    private final ExecutorService sharpIo = Workers.single("sharp");   // not behind the lists' downloads
+    private final java.util.ArrayDeque<Backdrop> sharpened = new java.util.ArrayDeque<>();   // the newest last
+    private Backdrop sharpWant;
+
+    /**
+     * Background blur off: is `b`, the backdrop of the pick going behind the screen, ready to be drawn sharp? If not,
+     * its photo is read at the UI's size on another thread, and the listeners are told when it's there. Only the two
+     * last ones keep theirs (the one on screen and the one fading out: 8 MB each at 1080p), never every card's.
+     */
+    boolean sharpReady(Pick p, Backdrop b) {
+        if (Look.blur(blur) != Backdrop.SHARP || !light || b.sharpFailed) return true;
+        if (b.sharp != null) {
+            synchronized (sharpened) {   // behind the screen again: the other one goes first
+                if (sharpened.peekLast() != b && sharpened.remove(b)) sharpened.add(b);
+            }
+            return true;
+        }
+        synchronized (sharpened) {
+            if (sharpWant == b) return false;
+            sharpWant = b;
+        }
+        File f = imageFile(p);
+        sharpIo.execute(() -> {
+            synchronized (sharpened) {
+                if (sharpWant != b) return;   // the focus moved on meanwhile
+            }
+            Bitmap sharp = null;
+            try {
+                Bitmap src = decode(f, null);
+                if (src != null) sharp = Backdrop.sharp(src);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("sharp background: " + e.getMessage());
+            }
+            synchronized (sharpened) {
+                if (sharpWant == b) sharpWant = null;
+                b.sharp = Look.blur(blur) == Backdrop.SHARP ? sharp : null;
+                b.sharpFailed = sharp == null;
+                if (b.sharp != null) sharpened.add(b);
+                while (sharpened.size() > 2) sharpened.poll().sharp = null;
+            }
+            notifyListeners();
+        });
+        return false;
+    }
+
+    /** The photo in `f`, read at about the UI's size (never smaller); `size` receives its own width and height. */
+    private static Bitmap decode(File f, int[] size) {
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getPath(), opts);
+        if (size != null) {
+            size[0] = opts.outWidth;
+            size[1] = opts.outHeight;
+        }
+        opts.inSampleSize = 1;
+        while (opts.outWidth / (opts.inSampleSize * 2) >= Backdrop.W) opts.inSampleSize *= 2;
+        opts.inJustDecodeBounds = false;
+        return BitmapFactory.decodeFile(f.getPath(), opts);
+    }
+
+    /**
+     * Background blur (Prefs.shownBlur()): the ready images are rebuilt with it.
+     * [custom] `unit`: the cards open wide (Card focus: Grow), so each photo is built as the opened card too.
+     */
     void setBlur(int level, boolean unit) {
-        int value = level + (unit ? 3 : 0);   // [custom] one number for the look the pictures were built for
+        int value = Look.of(level, unit);   // [custom] one number for the look the pictures were built for
         synchronized (images) {   // with loadImage's check: nothing built for the old one gets in afterwards
             if (value == blur) return;
             blur = value;
             images.clear();
             posters.clear();
+        }
+        synchronized (sharpened) {   // the one on screen keeps its own until the new one takes its place
+            sharpened.clear();
+            sharpWant = null;
         }
     }
 
@@ -746,13 +813,38 @@ final class Recs {
 
     // MARK: - TMDB
 
+    /**
+     * TMDB's services in your region, from its movie list and its TV list: the movie list of a region can come back
+     * empty while the TV list is full (GB in December 2026, #596). One of the two failing leaves the other.
+     */
+    private JSONArray providers() throws Exception {
+        JSONArray all = new JSONArray();
+        Set<Integer> seen = new HashSet<>();
+        Exception failed = null;
+        int read = 0;
+        for (String kind : new String[] {"movie", "tv"}) {
+            try {
+                JSONArray list = get("/watch/providers/" + kind + "?language=" + lang() + "&watch_region=" + REGION).getJSONArray("results");
+                read++;
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.getJSONObject(i);
+                    if (seen.add(o.optInt("provider_id"))) all.put(o);
+                }
+            } catch (Exception e) {
+                if (failed == null) failed = e;
+            }
+        }
+        if (read == 0) throw failed;
+        return all;
+    }
+
     private void fetchList(int p, Map<String, Pick> known) throws Exception {
         // Whether a service we know is on the TV (and not hidden): with none, and none found by name, the error says so.
         boolean any = false;
         for (String[] s : SERVICES) any |= installed(s[2]);
         // The services the TV has, by their TMDB ids in your region.
         Map<Integer, String[]> services = new HashMap<>();
-        JSONArray providers = get("/watch/providers/movie?language=" + lang() + "&watch_region=" + REGION).getJSONArray("results");
+        JSONArray providers = providers();
         // The TV's other apps by name: a service SERVICES doesn't know is theirs when the names are the same.
         Map<String, String[]> apps = new HashMap<>();
         Set<String> knownPkgs = new HashSet<>();
@@ -997,7 +1089,7 @@ final class Recs {
             JSONObject o = found.getJSONObject(i);
             add(all, o, kind);
             String date = o.optString(kind.equals("movie") ? "release_date" : "first_air_date", "");
-            stories.put(o.optInt("id"), o.isNull("overview") ? "" : o.optString("overview"));
+            stories.put(o.optInt("id"), story(o, "overview"));
             ratings.put(o.optInt("id"), ratingText(o.optDouble("vote_average", 0)));   // badges on the card
             metas.put(o.optInt("id"), date.length() >= 4 ? date.substring(0, 4) : "");   // the year
         }
@@ -1065,7 +1157,7 @@ final class Recs {
         t.title = title(p, o);
         t.logo = bestLogo(o.optJSONObject("images"));
         t.rating = ratingText(o.optDouble("vote_average", 0));
-        t.story = o.isNull("overview") ? "" : o.optString("overview");
+        t.story = story(o, "overview");
         if (!o.isNull("backdrop_path")) t.backdrop = o.optString("backdrop_path");
         String date = o.optString(movie ? "release_date" : "first_air_date", ""), year = date.length() >= 4 && !"null".equals(date) ? date.substring(0, 4) : null;
         if (year != null && !movie) year = yearSpan(year, o.optString("last_air_date", ""));
@@ -1076,7 +1168,7 @@ final class Recs {
         a = array(o, "credits", "cast");
         for (int i = 0; i < Math.min(8, a.length()); i++) {
             JSONObject c = a.getJSONObject(i);
-            t.cast.add(new String[] {c.optString("name"), c.optString("character"), c.isNull("profile_path") ? null : c.optString("profile_path")});
+            t.cast.add(new String[] {c.optString("name"), c.optString("character"), c.isNull("profile_path") ? null : c.optString("profile_path"), String.valueOf(c.optInt("id"))});
         }
         a = array(o, "videos", "results");
         for (int i = 0, best = 0; i < a.length(); i++) {   // a trailer before a teaser, the TV's language before English
@@ -1105,6 +1197,46 @@ final class Recs {
         String imdb = ext == null ? "" : ext.optString("imdb_id", "");
         if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);
         return t;
+    }
+
+    /** [custom] A cast member's page (TitleActivity): their story, and the titles they're known for, best known first. */
+    TitleActivity.Page loadPerson(String[] person) throws IOException, org.json.JSONException {
+        String path = "/person/" + Integer.parseInt(person[3]);
+        JSONObject o = get(path + "?language=" + lang() + "&append_to_response=combined_credits");
+        TitleActivity.Page t = new TitleActivity.Page(person, null);
+        t.story = story(o, "biography");
+        if (t.story.isEmpty() && !Ui.language.startsWith("en")) {   // many have a story only in English
+            t.story = story(get(path + "?language=en-US"), "biography");
+        }
+        String born = o.isNull("birthday") ? "" : o.optString("birthday"), died = o.isNull("deathday") ? "" : o.optString("deathday");
+        int age = CastRules.age(born, new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()));
+        String life = age < 0 ? null : !died.isEmpty() ? born.substring(0, 4) + "\u2013" + died.substring(0, Math.min(4, died.length()))
+                : Ui.trf("Born {year} ({age})", "year", born.substring(0, 4), "age", age);
+        t.meta = TitleActivity.join(life, o.isNull("place_of_birth") ? null : o.optString("place_of_birth"));
+        JSONArray a = array(o, "combined_credits", "cast");
+        final Map<Pick, Double> fame = new HashMap<>();
+        List<String> no = Prefs.tasteNo();
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject c = a.getJSONObject(i);
+            String kind = c.optString("media_type"), genres = String.valueOf(c.optJSONArray("genre_ids"));
+            if (!kind.equals("movie") && !kind.equals("tv")) continue;
+            if (CastRules.asSelf(c.optString("character")) || genres.contains("10767") || genres.contains("10763")) continue;   // talk shows, news
+            int had = t.known.size();
+            add(t.known, c, kind);
+            if (t.known.size() == had) continue;
+            Pick p = t.known.get(had);
+            if (p.poster.isEmpty() || no.contains(key(p)) || !seen.add(key(p))) t.known.remove(had);
+            else fame.put(p, CastRules.fame(c.optInt("vote_count"), c.optInt("order"), c.optInt("episode_count"), kind.equals("movie")));
+        }
+        t.known.sort((x, y) -> Double.compare(fame.get(y), fame.get(x)));
+        while (t.known.size() > 40) t.known.remove(t.known.size() - 1);
+        return t;
+    }
+
+    /** [custom] TMDB's text; some of it has Unicode's own line breaks, which fonts draw as an empty box. */
+    private static String story(JSONObject o, String key) {
+        return o.isNull(key) ? "" : o.optString(key).replaceAll("[\\u2028\\u2029]", " ").trim();
     }
 
     private static JSONArray array(JSONObject o, String part, String list) {
@@ -1234,7 +1366,7 @@ final class Recs {
         return false;
     }
 
-    private static String runtime(int minutes) {
+    static String runtime(int minutes) {
         if (minutes <= 0) return null;
         return minutes >= 60 ? Ui.trf("{h}h {m}m", "h", minutes / 60, "m", minutes % 60) : Ui.trf("{m}m", "m", minutes);
     }
@@ -1297,7 +1429,7 @@ final class Recs {
         p.rating = ratingText(o.optDouble("vote_average", 0));   // [custom] the card's badge
         String poster = o.optString("poster_path", "");
         if (!poster.isEmpty() && !"null".equals(poster)) p.poster = poster;
-        p.overview = o.isNull("overview") ? "" : o.optString("overview");   // [custom]
+        p.overview = story(o, "overview");   // [custom]
         p.titleLogo = bestLogo(o.optJSONObject("images"));
         String best = bestBackdrop(o.optJSONObject("images"));
         if (best != null) p.backdrop = best;
@@ -1804,18 +1936,13 @@ final class Recs {
         File f = imageFile(p);
         try {
             download(p);
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(f.getPath(), bounds);
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = 1;
-            while (bounds.outWidth / (opts.inSampleSize * 2) >= Backdrop.W) opts.inSampleSize *= 2;
-            Bitmap b = BitmapFactory.decodeFile(f.getPath(), opts);
+            int[] size = new int[2];
+            Bitmap b = decode(f, size);
             if (b == null) throw new IOException("unreadable image");
-            AppLog.w("backdrop \u201c" + p.title + "\u201d: " + bounds.outWidth + "×" + bounds.outHeight + " → " + Backdrop.W + "×" + Backdrop.H);
+            AppLog.w("backdrop \u201c" + p.title + "\u201d: " + size[0] + "×" + size[1] + " → " + Backdrop.W + "×" + Backdrop.H);
             boolean forLight = light;
             int level = blur;
-            Backdrop backdrop = Backdrop.make(b, forLight, level % 3, level >= 3);
+            Backdrop backdrop = Backdrop.make(b, forLight, Look.blur(level), Look.unit(level));
             if (forLight != light || level != blur) return false;   // the design or the blur changed midway: this one is stale
             Poster poster = forLight ? loadPoster(p) : null;
             synchronized (images) {

@@ -54,6 +54,8 @@ final class Scene {
     private Bitmap softA, softB, softFrost;               // reused small bitmaps
     private BitmapShader softShaderA, softShaderB, softShaderFrost;   // remade after each setPixels (a shader keeps the pixels as they were)
     private float glassMix, offX, offY;
+    /** [custom] Accent tint: the home screen's; null elsewhere (the screensaver). */
+    AccentPaint accent;
 
     Scene() {
         this(true);
@@ -260,6 +262,7 @@ final class Scene {
         liquidPaint.setAlpha(Math.round(255 * Math.min(1, alpha)));
         c.drawRect(r.left - 1, r.top - 1, r.right + 1, r.bottom + 1, liquidPaint);
         liquidPaint.setAlpha(255);
+        if (accent != null) accent.glass(c, r, radius, flatFill, 0, alpha, 0, w);   // [custom] over the shader's glass
     }
 
     /** The glass now reads the blurred background image (Backdrop.FW × FH, ARGB). */
@@ -354,8 +357,7 @@ final class Scene {
                 return;
             }
             if (body > 0) {
-                flatFill.setColor(Ui.alpha(tint | 0xFF000000, Math.max(0.35f, tintAlpha)));
-                c.drawRoundRect(r, radius, radius, flatFill);
+                fillGlass(c, r, radius, Ui.alpha(tint | 0xFF000000, Math.max(0.35f, tintAlpha)), 1);   // [custom]
             }
             c.drawRoundRect(r, radius, radius, flatRim);
             return;
@@ -374,6 +376,7 @@ final class Scene {
         glassPaint.setAlpha(Math.round(255 * Math.min(1, alpha)));
         c.drawRect(r.left - 1, r.top - 1, r.right + 1, r.bottom + 1, glassPaint);
         glassPaint.setAlpha(255);
+        if (accent != null && body > 0) accent.glass(c, r, radius, flatFill, 0, alpha * body, 0, w);   // [custom]
     }
 
     /**
@@ -391,8 +394,7 @@ final class Scene {
             // The tint and the lift in one pass (fill rate is what this GPU runs out of): the lift pulls the tint a
             // little toward white instead of a second full-area fill.
             int tinted = lift > 0.001f ? blend(tint | 0xFF000000, 0xFFFFFFFF, Math.min(0.25f, lift * 2)) : tint | 0xFF000000;
-            flatFill.setColor(Ui.alpha(tinted, tintAlpha * alpha * body));
-            c.drawRoundRect(r, radius, radius, flatFill);
+            fillGlass(c, r, radius, Ui.alpha(tinted, tintAlpha), alpha * body);   // [custom]
         }
         flatRim.setAlpha(Math.round(0x33 * alpha));
         c.drawRoundRect(r, radius, radius, flatRim);
@@ -410,11 +412,20 @@ final class Scene {
     /** [custom] Performance mode's glass: one opaque-ish fill and the rim, nothing read from the background. */
     private void flatGlass(Canvas c, RectF r, float radius, int tint, float tintAlpha, float alpha) {
         radius = Math.min(radius, Math.min(r.width(), r.height()) / 2);
-        flatFill.setColor(Ui.alpha(tint | 0xFF000000, Math.max(0.7f, tintAlpha) * alpha));
-        c.drawRoundRect(r, radius, radius, flatFill);
+        fillGlass(c, r, radius, Ui.alpha(tint | 0xFF000000, Math.max(0.7f, tintAlpha)), alpha);
         flatRim.setAlpha(Math.round(0x33 * alpha));
         c.drawRoundRect(r, radius, radius, flatRim);
         flatRim.setAlpha(0x33);
+    }
+
+    /** [custom] The glass's own colour, with the accent's gradient in it (across the screen, so each tile has its place in it). */
+    private void fillGlass(Canvas c, RectF r, float radius, int color, float alpha) {
+        if (accent != null) {
+            accent.glass(c, r, radius, flatFill, color, alpha, 0, w);
+            return;
+        }
+        flatFill.setColor(Ui.alpha(color, alpha));
+        c.drawRoundRect(r, radius, radius, flatFill);
     }
 
     private static int blend(int a, int b, float t) {

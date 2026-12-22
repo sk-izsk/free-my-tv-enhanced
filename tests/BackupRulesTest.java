@@ -31,20 +31,25 @@ public final class BackupRulesTest {
         check(!ok("shelf", new String(new char[2001]).replace((char) 0, 'a')), "a list is cut at 2000 characters");
         check(ok("topContent", "continue") && !ok("topContent", "all") && ok("forecast", "days") && !ok("forecast", "weeks"),
                 "words of top content and forecast");
-        check(ok("recents", "home") && ok("powerOn", "live") && !ok("powerOn", "off"), "words of recents and power-on");
+        check(ok("recents", "home") && ok("powerOn", "live") && !ok("powerOn", "off") && !ok("powerOn", "input"), "words of recents and power-on");
+        check(ok("appOptions", "off") && ok("appOptions", "all") && !ok("appOptions", true) && !ok("appOptions", "shelf"),
+                "App options is off, apps or all");
+        check(BackupRules.ownInput("powerOn", "input") && !BackupRules.ownInput("powerOn", "live") && !BackupRules.ownInput("recents", "input"),
+                "[custom] sync-settings.sh leaves At power-on's HDMI input to each TV");
         for (String secret : new String[] {"tmdbKey", "watchmodeKey", "access", "refresh", "nowPlaying", "homeAssistant",
-                "liveButton", "photoSource", "photoAlbum", "sleepAt", "sleepFrom", "watchHidden", "key"}) {
+                "liveButton", "powerOnInput", "photoSource", "photoAlbum", "sleepAt", "sleepFrom", "watchHidden", "key"}) {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")
-                && BackupRules.managed().size() == 21 + 6 + 16 + 10 + 10 + 3 + 3, "the managed list");   // [custom] contrast, perfMode, bedtime, usualFirst, titlePage, trailerWith
+                && BackupRules.managed().size() == 23 + 6 + 19 + 10 + 10 + 3 + 3, "the managed list");   // [custom] contrast, perfMode, bedtime, usualFirst, titlePage, trailerWith
         check(ok("perfMode", "light") && ok("perfMode", "auto") && !ok("perfMode", "fast") && ok("contrast", true)
                 && !ok("contrast", "on"), "[custom] Performance mode's three words and High contrast");
         check(ok("bedtime", -1) && ok("bedtime", 1335) && !ok("bedtime", 1440) && !ok("bedtime", "22:00"), "[custom] Bedtime's minutes");
         check(ok("theme", "schedule") && ok("darkFrom", 1140) && ok("darkUntil", 0) && !ok("darkUntil", 1440)
                 && !ok("darkFrom", -30) && !ok("darkFrom", "1140"), "the Schedule theme and its two times");
-        check(ok("blur", 0) && ok("blur", 2) && !ok("blur", 3) && !ok("blur", "high"), "background blur is 0, 1 or 2");
-        check(ok("cornerclock", true) && ok("burnin", false) && ok("bluetoothaudio", true) && ok("folderAnimation", false)
+        check(ok("accent", "random") && ok("accent", "off") && !ok("accent", "pink") && ok("accentTint", 3) && !ok("accentTint", 4), "accent colour and tint");   // [custom]
+        check(ok("blur", 0) && ok("blur", 3) && !ok("blur", 4) && !ok("blur", "high"), "background blur is 0 to 3");
+        check(ok("cornerclock", true) && ok("cornerweather", true) && !ok("cornerweather", 1) && ok("thickFocus", true) && !ok("thickFocus", 1) && ok("burnin", false) && ok("bluetoothaudio", true) && ok("folderAnimation", false)
                 && !ok("burnin", "true") && !ok("appFolders", true),
                 "the small clock, burn-in protection and Bluetooth audio are switches");
         check(ok("coinunit0", "USD") && ok("coinunit2", "") && !ok("coinunit3", "USD") && !ok("coinunit1", "EUR")

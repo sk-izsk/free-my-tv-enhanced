@@ -71,8 +71,10 @@ final class RecentApps {
         final Spring gone = new Spring(0.28f, 0.9f, 0);
         boolean closing;
     }
+    private final AccentPaint accent;   // [custom]
 
-    RecentApps(Activity a, Host host, float k) {
+    RecentApps(Activity a, Host host, float k, AccentPaint accent) {   // [custom] accent: Accent color
+        this.accent = accent;
         this.activity = a;
         this.host = host;
         this.k = k;
@@ -368,8 +370,8 @@ final class RecentApps {
             c.drawRoundRect(r, rad, rad, fill);
         }
         if (ad < 0.5f) {
-            rim.setColor(Ui.alpha(0xFFFFFFFF, 0.5f * alpha * (1 - ad * 2)));
-            c.drawRoundRect(r, rad, rad, rim);
+            if (open && focus < cards.size() && cards.get(focus) == card) accent.glow(c, r, rad, 1 + focus);   // [custom]
+            accent.ring(c, r, rad, rim, 0xFFFFFFFF, (accent.on() ? 1 : 0.5f) * alpha * (1 - ad * 2), true);   // [custom]
         }
         label(c, card.item.label, r.left + 12 * k, r.top - 16 * k, Ui.alpha(0xFFFFFFFF, 0.9f * alpha), 22 * k, Paint.Align.LEFT);
     }
