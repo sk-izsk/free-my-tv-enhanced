@@ -239,7 +239,7 @@ public class SettingsActivity extends Activity {
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
         private float touchX, touchY;
         private static final int PICK_CITY = 0, PICK_LANGUAGE = -1, PICK_SLEEP = -2, PICK_PLACE = -3, PICK_PHOTOS = -4,
-                PICK_ALBUM = -5, PICK_FONT = -6, PICK_SOUND = -7;   // [custom] PICK_FONT, PICK_SOUND
+                PICK_ALBUM = -5, PICK_FONT = -6, PICK_SOUND = -7, PICK_VALUE = -8;   // [custom] PICK_FONT, PICK_SOUND, PICK_VALUE
         /**
          * The pickers from PICK_SLEEP down (Sleep Timer's, then My Photos' with Immich): their choices as {value, name},
          * and the value now.
@@ -1611,6 +1611,8 @@ public class SettingsActivity extends Activity {
                                 showSettingsRow(fontRow());
                             } else if (screen == PICKER && pickFor == PICK_SOUND) {   // [custom]
                                 showSettingsRow(SOUNDS_ROW);
+                            } else if (screen == PICKER && pickFor == PICK_VALUE) {   // [custom]
+                                closeValues();
                             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                                 focus = powerFocus(pickFor == PICK_SLEEP ? P_SLEEP : P_WHERE);
                                 pickScroll = 0;   // the picker's scroll isn't this short list's
@@ -2133,7 +2135,10 @@ public class SettingsActivity extends Activity {
         }
 
         private String statusKeyValue() {
-            int key = Prefs.statusKey();
+            return statusKeyName(Prefs.statusKey());
+        }
+
+        private String statusKeyName(int key) {
             String[] names = keyLabels();
             for (int i = 0; i < Prefs.KEYS.length && i < names.length; i++) {
                 if (Prefs.KEYS[i] == key) return Ui.trf("{button} twice", "button", names[i]);
@@ -2420,24 +2425,35 @@ public class SettingsActivity extends Activity {
          * lists (#598), without the one the Live TV button already names there.
          */
         private void stepPowerOn(int dir) {
+            List<String[]> choices = powerOnChoices();
+            String[] next = choices.get((powerOnIndex(choices) + dir + choices.size()) % choices.size());
+            Prefs.setPowerOn(next[0], next[1]);
+        }
+
+        /** [custom] Those choices: {the setting, an input's id, its name}. */
+        private List<String[]> powerOnChoices() {
             Context c = getContext();
             List<String[]> choices = new ArrayList<>();
-            choices.add(new String[] {"tv", ""});
-            choices.add(new String[] {"home", ""});
+            choices.add(new String[] {"tv", "", Ui.tr("TV's choice")});
+            choices.add(new String[] {"home", "", Ui.tr("power|Home screen")});
             String power = Prefs.powerOn();
             boolean live = Capabilities.missing(c, Capabilities.NEED_LIVE_BUTTON) == null || power.equals("live");
-            if (live) choices.add(new String[] {"live", ""});
+            if (live) choices.add(new String[] {"live", "", liveButtonValue()});
             for (HomeApps.Item it : HomeApps.allInputs(c)) {
                 if (it.inputId == null || live && it.inputId.equals(Prefs.liveButton()) && !it.inputId.equals(Prefs.powerOnInput())) continue;
-                choices.add(new String[] {"input", it.inputId});
+                choices.add(new String[] {"input", it.inputId, it.label});
             }
+            return choices;
+        }
+
+        private static int powerOnIndex(List<String[]> choices) {
+            String power = Prefs.powerOn();
             int at = 0;
             for (int i = 0; i < choices.size(); i++) {
                 String[] x = choices.get(i);
                 if (x[0].equals(power) && (!power.equals("input") || x[1].equals(Prefs.powerOnInput()))) at = i;
             }
-            String[] next = choices.get((at + dir + choices.size()) % choices.size());
-            Prefs.setPowerOn(next[0], next[1]);
+            return at;
         }
 
         /** "auto", then English and every language with a catalogue. */
@@ -2666,6 +2682,121 @@ public class SettingsActivity extends Activity {
                 default:
                     adjust(1);
             }
+        }
+
+        // [custom] A row with three values or more opens them as a list on OK. The one picked is that many ◀ ▶ steps away, so
+        // adjust() applies it, with whatever else that row does after a change.
+        private int valuesScreen, valuesScroll, valuesFocus, valueAt;
+        private String valuesTitle = "";
+
+        /** The names of the focused row's values, in the order adjust() takes them, into `names`; returns the one it has now. */
+        private int valueNames(List<String> names) {
+            Context c = getContext();
+            if (screen == PICKS && focus == 0) {
+                for (int n = 3; n <= Recs.MAX_CARDS; n++) names.add(String.valueOf(n));
+                return Prefs.cards() - 3;
+            }
+            if (screen == PICKS && focus == cardFocusRow() + 7) {
+                Collections.addAll(names, Ui.tr("Automatic"), Ui.tr("performance|Full"), Ui.tr("performance|Light"));
+                return java.util.Arrays.asList(Prefs.PERFORMANCE).indexOf(Prefs.performanceMode());
+            }
+            if (screen == QUOTES && focus > 0 && focus <= 3 && HomeData.dollarsApart(c)) {
+                Collections.addAll(names, Ui.tr("Off"), Ui.tr("On"), Ui.tr("On, in dollars"));
+                return !Prefs.coin(focus - 1) ? 0 : HomeData.unitUsd(focus - 1) ? 2 : 1;
+            }
+            if (screen != HOME_SETTINGS) return 0;
+            int row = curRow();
+            switch (row) {
+                case 1:
+                    Collections.addAll(names, Ui.tr("unit|Automatic"), "°C", "°F");
+                    return java.util.Arrays.asList(UNITS).indexOf(Prefs.temperature());
+                case 2:
+                    Collections.addAll(names, Ui.tr("Automatic"), Ui.tr("Light"), Ui.tr("Dark"), Ui.tr("Schedule"));
+                    return java.util.Arrays.asList(THEMES).indexOf(Prefs.theme());
+                case BLUR_ROW:
+                    Collections.addAll(names, Ui.tr("blur|Low"), Ui.tr("blur|Medium"), Ui.tr("blur|High"), Ui.tr("Off"));
+                    return Prefs.blur();
+                case CLOCK_ROW:
+                    Collections.addAll(names, Ui.tr("Automatic"), Ui.tr("24 hours"), Ui.tr("12 hours"));
+                    return java.util.Arrays.asList(CLOCKS).indexOf(Prefs.clockFormat());
+                case VOLUME_ROW:
+                    Collections.addAll(names, Ui.tr("volume|Low"), Ui.tr("volume|Medium"), Ui.tr("volume|High"));
+                    return Prefs.soundVolume();
+                case TOP_ROW:
+                    Collections.addAll(names, Ui.tr("Picks"), Ui.tr("Continue Watching"), Ui.tr("Clock"));
+                    return java.util.Arrays.asList(Prefs.TOP_CONTENT).indexOf(Prefs.topContent());
+                case RECENTS_ROW:   // two on Xiaomi: OK switches them there
+                    Collections.addAll(names, Ui.tr("Off"), Ui.tr("recents|In the drawer"));
+                    if (RECENTS.length > 2) names.add(Ui.tr("recents|Drawer and Home twice"));
+                    return java.util.Arrays.asList(RECENTS).indexOf(Prefs.recents());
+                case ACCENT_ROW:
+                    for (String choice : Gradients.CHOICES) names.add(accentName(choice));
+                    return java.util.Arrays.asList(Gradients.CHOICES).indexOf(Prefs.accent());
+                case TINT_ROW:
+                    Collections.addAll(names, Ui.tr("Off"), Ui.tr("tint|Light"), Ui.tr("tint|Medium"), Ui.tr("tint|Strong"));
+                    return Prefs.accentTint();
+                case APP_OPTIONS_ROW:
+                    Collections.addAll(names, Ui.tr("Off"), Ui.tr("options|In All Apps"), Ui.tr("options|In All Apps and on the shelf"));
+                    return java.util.Arrays.asList(Prefs.APP_OPTIONS).indexOf(Prefs.appOptions());
+                case POWER_ON_ROW: {
+                    List<String[]> all = powerOnChoices();
+                    for (String[] x : all) names.add(x[2]);
+                    return powerOnIndex(all);
+                }
+                case LIVE_BUTTON_ROW: {
+                    int at = 0;
+                    names.add(Ui.tr("Live TV"));
+                    for (HomeApps.Item it : HomeApps.allInputs(c)) {
+                        if (it.inputId == null) continue;
+                        if (it.inputId.equals(Prefs.liveButton())) at = names.size();
+                        names.add(it.label);
+                    }
+                    return at;
+                }
+                default:
+            }
+            if (row == smallClockRow()) {
+                Collections.addAll(names, Ui.tr("Off"), Ui.tr("On"), Ui.tr("On, with the weather"));
+                return !Prefs.cornerClock() ? 0 : Prefs.cornerWeather() ? 2 : 1;
+            }
+            if (row == statusKeyRow()) {
+                int at = 0;
+                for (int key : statusKeyChoices()) {
+                    if (key == Prefs.statusKey()) at = names.size();
+                    names.add(statusKeyName(key));
+                }
+                return at;
+            }
+            return 0;
+        }
+
+        private boolean hasValues() {
+            List<String> names = new ArrayList<>();
+            valueNames(names);
+            return names.size() > 2;
+        }
+
+        /** OK on such a row: its list. False: the row has two values or none, and OK does what it did. */
+        private boolean openValues() {
+            List<String> names = new ArrayList<>();
+            int at = valueNames(names);
+            if (names.size() < 3) return false;
+            valuesTitle = listLabels()[screen == HOME_SETTINGS ? pickScroll + focus : focus];
+            valuesScreen = screen;
+            valuesScroll = pickScroll;
+            valuesFocus = focus;
+            valueAt = at;
+            List<String[]> list = new ArrayList<>();
+            for (int i = 0; i < names.size(); i++) list.add(new String[] {String.valueOf(i), names.get(i)});
+            openChoices(PICK_VALUE, list, String.valueOf(at));
+            return true;
+        }
+
+        /** Back to the row the list came from, where it was. */
+        private void closeValues() {
+            screen = valuesScreen;
+            pickScroll = valuesScroll;
+            focus = valuesFocus;
         }
 
         private void openChoices(int which, List<String[]> list, String now) {
@@ -4078,6 +4209,7 @@ public class SettingsActivity extends Activity {
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
                     : pickFor == PICK_FONT ? Ui.tr("Font")   // [custom]
                     : pickFor == PICK_SOUND ? Ui.tr("Sounds")   // [custom]
+                    : pickFor == PICK_VALUE ? valuesTitle   // [custom]
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
@@ -4226,6 +4358,7 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
                     : screen == HOME_SETTINGS && (rowOf(from + focus) == NOTES_ROW || rowOf(from + focus) == QUOTES_ROW) ? Ui.tr("OK opens it.")
+                    : hasValues() ? Ui.tr("OK opens the list. ← → change the value.")   // [custom]
                     : Ui.tr("OK or the arrows change the value."));
             }
             hintBlock(c, shownHint, LIST_X * k + 30 * k, hy);
@@ -4379,6 +4512,10 @@ public class SettingsActivity extends Activity {
                 Prefs.setSound(choices.get(pickScroll + focus)[0]);
                 hear(Prefs.sound());
                 showSettingsRow(SOUNDS_ROW);
+            } else if (screen == PICKER && pickFor == PICK_VALUE) {   // [custom]
+                int steps = pickScroll + focus - valueAt;
+                closeValues();
+                if (steps != 0) adjust(steps);
             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                 pickPower();
             } else if (screen == PICKER && pickFor == PICK_LANGUAGE) {
@@ -4470,6 +4607,8 @@ public class SettingsActivity extends Activity {
                 screen = QUOTES;
                 pickScroll = 0;   // a short list: it draws from row 0
                 focus = 0;
+            } else if (openValues()) {   // [custom] three values or more: a list
+                // opened
             } else if (screen == QUOTES) {
                 adjust(1);
                 invalidate();

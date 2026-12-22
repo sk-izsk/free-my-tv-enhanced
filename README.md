@@ -65,6 +65,7 @@ uninstalled, and one button brings the factory home screen back.
 - **Accent color:** ten gradients, a random one each time the TV turns on, or the poster's own color, on what is
   selected and (as much as you like) in the glass, with a faint streak of light on each selection
 - **Sounds:** ten sounds for the remote, each with its own for moving, OK and Back, in three volumes
+- **Lists in Settings:** a setting with three choices or more shows them all on OK, with a check on the one in use
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another
 
 ## Screenshots

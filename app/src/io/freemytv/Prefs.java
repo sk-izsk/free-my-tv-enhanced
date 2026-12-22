@@ -1118,11 +1118,12 @@ final class Prefs {
         return sp().getBoolean("performance", false) ? "light" : "auto";   // 1.4 and older: an on/off switch
     }
 
-    /** [custom] The next of Auto, Full and Light (dir 1) or the one before (-1). */
+    /** [custom] Of Auto, Full and Light, the one `dir` steps on (or back). */
+    static final String[] PERFORMANCE = {"auto", "full", "light"};
+
     static void stepPerformanceMode(int dir) {
-        String[] all = {"auto", "full", "light"};
-        int i = java.util.Arrays.asList(all).indexOf(performanceMode());
-        String next = all[(i + (dir < 0 ? 2 : 1)) % 3];
+        int i = java.util.Arrays.asList(PERFORMANCE).indexOf(performanceMode());
+        String next = PERFORMANCE[(i + dir + 3) % 3];
         put("perfMode", next);
         put("performance", next.equals("light"));   // what a backup file from 1.4 and older carries
     }
