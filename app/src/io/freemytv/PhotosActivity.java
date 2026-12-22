@@ -120,6 +120,8 @@ public class PhotosActivity extends Activity {
         private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Paint background = new Paint();
+        private final Paint panelSheen = new Paint(Paint.ANTI_ALIAS_FLAG), panelRim = new Paint(Paint.ANTI_ALIAS_FLAG);   // [custom] panel()
+        private float panelTop = -1, panelBottom = -1;
         private final Paint title, count, optionLabel, optionValue, hint, badge, menuLabel, menuValue, empty, arrivedPaint, urlPaint;
         private final RectF cell = new RectF(), rect = new RectF();
         private final Matrix matrix = new Matrix();
@@ -529,14 +531,29 @@ public class PhotosActivity extends Activity {
             menuBox.set(x, y, x + w, y + MENU * menuRowH + 2 * menuPad);
         }
 
+        /** [custom] TV Status's plain glass: dark, a sheen at the top and a thin rim. */
+        private void panel(Canvas c, RectF b, float r) {
+            if (panelTop != b.top || panelBottom != b.bottom) {
+                panelTop = b.top;
+                panelBottom = b.bottom;
+                panelSheen.setShader(new LinearGradient(0, b.top, 0, b.top + 220 * k, 0x1FFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                panelRim.setShader(new LinearGradient(0, b.top, 0, b.bottom, 0x52FFFFFF, 0x14FFFFFF, Shader.TileMode.CLAMP));
+                panelRim.setStyle(Paint.Style.STROKE);
+                panelRim.setStrokeWidth(1.5f * k);
+            }
+            fill.setColor(0xF21C1C1E);
+            c.drawRoundRect(b, r, r, fill);
+            c.drawRoundRect(b, r, r, panelSheen);
+            c.drawRoundRect(b, r, r, panelRim);
+        }
+
         private void drawMenu(Canvas c) {
             fill.setColor(0x99000000);
             c.drawRect(0, 0, getWidth(), getHeight(), fill);
             String[] t = menuTexts();
             layoutMenu(t);
             float rowH = menuRowH, pad = menuPad, x = menuBox.left, y = menuBox.top, w = menuBox.width();
-            fill.setColor(0xF2262321);
-            c.drawRoundRect(menuBox, 30 * k, 30 * k, fill);
+            panel(c, menuBox, 30 * k);   // [custom]
             float at = y + pad + menuFocus * rowH;   // [custom] one pill that travels from row to row
             rect.set(x + pad, at + 4 * k, x + w - pad, at + rowH - 4 * k);
             if (!menuShown) menuPill.place(rect);
@@ -739,12 +756,11 @@ public class PhotosActivity extends Activity {
                 body = new android.text.TextPaint(Ui.text(Ui.regular, 30 * k, 0xE6FFFFFF));
                 small = new android.text.TextPaint(Ui.text(Ui.regular, 24 * k, 0x99FFFFFF));
             }
-            fill.setColor(0xE6000000);
+            fill.setColor(0xB3000000);   // [custom] as behind an open folder
             c.drawRect(0, 0, getWidth(), getHeight(), fill);
             layoutPhone();
             float x = phoneBox.left, y = phoneBox.top, w = phoneBox.width(), h = phoneBox.height(), pad = 80 * k;
-            fill.setColor(0xFF262321);
-            c.drawRoundRect(phoneBox, 40 * k, 40 * k, fill);
+            panel(c, phoneBox, 44 * k);   // [custom]
             phoneButton[0].setEmpty();
             phoneButton[1].setEmpty();
             if (phone == null) {   // what will happen, or why there's no code
