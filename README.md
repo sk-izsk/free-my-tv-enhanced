@@ -38,7 +38,7 @@ uninstalled, and one button brings the factory home screen back.
 - **Picks that unfold** (Picks → *Card focus* → *Grow*): the poster opens into a wide card with the photo, the title's
   logo, its rating and its story
 - **A page for every title:** OK on a suggestion shows its story, cast, trailer, reviews and similar titles; *Play* opens it
-  in the app you choose (hold OK on the card skips the page)
+  in the app you choose (hold OK on the card skips the page); its buttons take their colour from the photo
 - **Open picks with** any app on the TV that takes Nuvio's or Stremio's title links, such as Stremio Origin
 - **Open trailers with** the YouTube app you like, or any other app
 - **Badges on every card:** runtime or seasons, rating, the year (a show's span, like *2022–26*), the genre and the streaming app's own icon; a long *Because you loved …* title scrolls

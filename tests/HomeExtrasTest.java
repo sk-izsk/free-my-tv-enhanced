@@ -37,6 +37,24 @@ public class HomeExtrasTest {
                 && "stremio:///detail/movie/tt0133093".equals(OpenWith.stremio("nuvio://tmdb/movie/603", "tt0133093")), "open with: Nuvio's link as Stremio's");
         check(OpenWith.stremio("nuvio://tmdb/movie/603", null) == null && OpenWith.stremio("nuvio://tmdb/movie/603", "") == null
                 && OpenWith.stremio("nuvio://tmdb/movie/603", "tt1/../x") == null, "open with: no IMDb id, no link");
+        int[] px = new int[100];
+        java.util.Arrays.fill(px, 0xFF808080);
+        check(Accent.of(px) == 0xFFFFFFFF, "accent: a grey picture keeps white");
+        java.util.Arrays.fill(px, 0, 30, 0xFF102060);   // more blue than red: blue, not the purple between them
+        java.util.Arrays.fill(px, 30, 45, 0xFF802018);
+        int blue = Accent.of(px);
+        check((blue & 255) == 255 && (blue >> 16 & 255) < 80, "accent: the hue that weighs most, not the average");
+        java.util.Arrays.fill(px, 0xFF2C3A30);   // a dim, muted green photo
+        int green = Accent.of(px);
+        check((green >> 8 & 255) == 255 && (green >> 16 & 255) < 150, "accent: a muted photo's hue shows");
+        java.util.Arrays.fill(px, 0xFFD01818);   // red sits on both ends of the hues
+        px[0] = 0xFFD01828;
+        int red = Accent.of(px);
+        check((red >> 16 & 255) == 255 && (red & 255) < 80, "accent: red");
+        for (int c : new int[] {blue, red, 0xFF0000FF, 0xFFFFFF00, 0xFFFFFFFF}) {   // 0x1C1C1E's luminance is 0.012
+            check((Accent.luminance(Accent.strong(c)) + 0.05f) / 0.062f >= 4.5f
+                    && (Accent.luminance(Accent.pale(c)) + 0.05f) / 0.062f >= 7, "accent: dark text reads on the button and on a row");
+        }
         if (failed > 0) System.exit(1);
     }
 }

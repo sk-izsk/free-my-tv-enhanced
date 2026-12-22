@@ -183,6 +183,8 @@ public class TitleActivity extends Activity {
         private final RectF[] buttonBox = new RectF[5];
         private Bitmap background;
         private Pic glass;
+        /** The photo's accent (Accent): strong on the selected button and poster's ring, pale under a row's text. */
+        private int strong = WHITE, pale = WHITE;
 
         private int panel = NONE, panelIndex, panelShown;   // panelShown: what is drawn while it slides out
         private final List<String[]> apps = new ArrayList<>();
@@ -417,6 +419,7 @@ public class TitleActivity extends Activity {
                             .copy(Bitmap.Config.ARGB_8888, true);
                     int[] px = new int[sw * sh];
                     small.getPixels(px, 0, sw, 0, 0, sw, sh);
+                    final int accent = Accent.of(px), bright = Accent.strong(accent), light = Accent.pale(accent);
                     ScreenBlur.blur(px, sw, sh, 3, 3);
                     small.setPixels(px, 0, sw, 0, 0, sw, sh);
                     Canvas dim = new Canvas(small);
@@ -439,6 +442,8 @@ public class TitleActivity extends Activity {
                         if (released || p != page) return;
                         background = ready;
                         glass = new Pic(small);
+                        strong = bright;
+                        pale = light;
                         backIn.target = 1;
                         invalidate();
                     });
@@ -514,18 +519,23 @@ public class TitleActivity extends Activity {
             return picture;
         }
 
+        /** White until the photo is in, then its colour, eased in with it. */
+        private int accent(int shade) {
+            return background == null ? WHITE : Accent.mix(WHITE, shade, Ui.clamp(backIn.value));
+        }
+
         private void drawButtons(Canvas c) {
             float r = BUTTON_H / 2 * k;
             line.setStrokeWidth(1.5f * k);
-            line.setColor(0x38FFFFFF);
-            fill.setColor(0x24FFFFFF);
+            line.setColor(Ui.alpha(accent(pale), 0.22f));
+            fill.setColor(Ui.alpha(accent(pale), 0.14f));
             for (int b : buttons) {
                 c.drawRoundRect(buttonBox[b], r, r, fill);
                 c.drawRoundRect(buttonBox[b], r, r, line);
             }
             boolean on = page.zone == Z_BUTTONS;
             if (on) {
-                fill.setColor(WHITE);
+                fill.setColor(accent(strong));
                 c.drawRoundRect(pill.at, r, r, fill);
             }
             for (int b : buttons) {
@@ -583,7 +593,7 @@ public class TitleActivity extends Activity {
                 box.set(ring.at);
                 box.inset(-9 * k, -9 * k);
                 line.setStrokeWidth(4 * k);
-                line.setColor(WHITE);
+                line.setColor(accent(strong));
                 c.drawRoundRect(box, 21 * k, 21 * k, line);
             }
             c.restore();
@@ -657,12 +667,12 @@ public class TitleActivity extends Activity {
                 panelPlaced = true;
                 c.translate(0, -listAt.value * k);
                 int n = kind == APPS ? apps.size() : page.reviews.size();
-                fill.setColor(0x17FFFFFF);
+                fill.setColor(Ui.alpha(accent(pale), 0.09f));
                 for (int i = 0; i < n; i++) {
                     rowBox(kind, i, box);
                     c.drawRoundRect(box, 26 * k, 26 * k, fill);
                 }
-                fill.setColor(0xFFF5F5F7);
+                fill.setColor(accent(pale));
                 c.drawRoundRect(panelPill.at, 26 * k, 26 * k, fill);
                 for (int i = 0; i < n; i++) {
                     rowBox(kind, i, box);
