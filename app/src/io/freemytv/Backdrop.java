@@ -61,7 +61,8 @@ final class Backdrop {
     /** Prefs.blur()'s fourth value: no blur. */
     static final int SHARP = 3;
     /** How much of white (by day) and of near-black (at night) goes over the photo: behind text, and toward the right over your own. */
-    static final float DAY = 0.82f, NIGHT = 0.76f, OWN_DAY = 0.45f, OWN_NIGHT = 0.5f;
+    // [custom] DAY was 0.82: by day as much of the photo shows as at night. HomeView.L_DIM is darker for it.
+    static final float DAY = 0.74f, NIGHT = 0.76f, OWN_DAY = 0.45f, OWN_NIGHT = 0.5f;
     /** Your photo's veil is even up to the first of these parts of the width, and eases until the second. */
     static final float EASE_FROM = 0.45f, EASE_TO = 0.7f;
 
@@ -138,7 +139,7 @@ final class Backdrop {
             int[] night = darken(frost.clone(), NIGHT);
             // [custom] The glass keeps the photo's colour, a little richer: only these copies, never the background.
             int[] glass = saturate(reduce(out, GW, GH, 2, 2), 1.5f);
-            int[] lightGlass = whiten(glass.clone(), 0.50f);
+            int[] lightGlass = whiten(glass.clone(), 0.42f);
             int[] nightGlass = darken(glass, 0.30f);
             int[] nightFrost = darken(saturate(frost, 1.5f).clone(), 0.62f);
             if (own && blur == SHARP) {
