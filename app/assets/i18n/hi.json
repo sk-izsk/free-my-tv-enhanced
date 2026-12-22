@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} आ गया है: इसे फिर से बनाएँ",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → समय सेट करते हैं। फिर हर दिन उस समय, टीवी एक मिनट बाद बंद होगा।",
- "← → to move · OK to drop · Back to cancel": "← → खिसकाएँ · OK छोड़ें · वापस रद्द करें"
+ "← → to move · OK to drop · Back to cancel": "← → खिसकाएँ · OK छोड़ें · वापस रद्द करें",
+ "Accent color": "एक्सेंट रंग",
+ "Accent tint": "एक्सेंट की झलक",
+ "From the poster": "पोस्टर से",
+ "Pick an accent color first.": "पहले कोई एक्सेंट रंग चुनें।",
+ "accent|Random": "रैंडम",
+ "tint|Light": "हल्की",
+ "tint|Medium": "मध्यम",
+ "tint|Strong": "गहरी"
 }

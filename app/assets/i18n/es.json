@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Salió la {version}: vuelve a compilarla",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → cambian la hora. Cada día a esa hora, la TV se apaga un minuto después.",
- "← → to move · OK to drop · Back to cancel": "← → para mover · OK para soltar · Atrás para cancelar"
+ "← → to move · OK to drop · Back to cancel": "← → para mover · OK para soltar · Atrás para cancelar",
+ "Accent color": "Color de acento",
+ "Accent tint": "Tinte de acento",
+ "From the poster": "Del póster",
+ "Pick an accent color first.": "Elige primero un color de acento.",
+ "accent|Random": "Aleatorio",
+ "tint|Light": "Suave",
+ "tint|Medium": "Medio",
+ "tint|Strong": "Fuerte"
 }

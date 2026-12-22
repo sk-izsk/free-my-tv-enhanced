@@ -55,6 +55,33 @@ public class HomeExtrasTest {
             check((Accent.luminance(Accent.strong(c)) + 0.05f) / 0.062f >= 4.5f
                     && (Accent.luminance(Accent.pale(c)) + 0.05f) / 0.062f >= 7, "accent: dark text reads on the button and on a row");
         }
+        for (String id : Gradients.CHOICES) {
+            int[] s = Gradients.of(id, "magma", 0xFFFFFFFF);
+            check(id.equals(Gradients.OFF) ? s == null : s.length == 3, "accent colour: three colours, none for Off: " + id);
+            if (s == null) continue;
+            for (int i = 0; i <= 20; i++) {   // along the whole pill, not only at its colours
+                int a = Accent.strong(s[i < 10 ? 0 : 1]), b = Accent.strong(s[i < 10 ? 1 : 2]);
+                check((Accent.luminance(Accent.mix(a, b, i % 10 / 10f)) + 0.05f) / 0.062f >= 4.5f, "accent colour: dark text reads on the pill: " + id);
+            }
+            for (int c : s) check(Accent.luminance(Gradients.day(c, Gradients.colour(s))) < 0.21f, "accent colour: the ring stands out by day: " + id);
+        }
+        check(Gradients.of(Gradients.RANDOM, "magma", 0)[1] == 0xFFFF4D4D && Gradients.of(Gradients.RANDOM, "", 0) != null, "accent colour: random is what was dealt");
+        check(Gradients.colour(Gradients.ofPoster(0xFFFFFFFF)) == 0, "accent colour: a poster without colour tints nothing");
+        String dealt = "";
+        java.util.Random random = new java.util.Random(7);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        boolean again = false;
+        for (int i = 0; i < 500; i++) {
+            String next = Gradients.deal(dealt, random);
+            again |= next.equals(dealt);
+            seen.add(dealt = next);
+        }
+        check(!again, "accent colour: random never repeats");
+        check(seen.size() == 10, "accent colour: random deals all ten and nothing else");
+        // Half-clear black glass over white, half of the gradient's red over that: 0x80 grey, then halfway to red.
+        int glass = Gradients.under(0x80000000, 0xFFFF0000, 0.5f), clear = 255 - (glass >>> 24);
+        int shown = clear + Math.round((glass >> 16 & 255) * (glass >>> 24) / 255f);
+        check(Math.abs(shown - 191) <= 2 && Gradients.under(0, 0xFFFF0000, 0) == 0, "accent tint: one fill is the glass and the tint over it");
         java.util.Set<Integer> looks = new java.util.HashSet<>();
         boolean back = true;
         for (int blur = 0; blur <= Backdrop.SHARP; blur++) {

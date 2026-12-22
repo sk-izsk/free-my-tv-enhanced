@@ -814,6 +814,11 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   one app goes to Android's own confirmation (`ACTION_DELETE`, `REQUEST_DELETE_PACKAGES`).
 - *Thick focus frame* (`Prefs.thickFocus`) only makes Enhanced's ring wider (`HomeView.ringW`, `focusRing`): upstream's own
   second frame was left out. The open pick's ring is drawn through four clips: they follow `ringW`.
+- *Accent color* (Enhanced's: `Gradients` has the colors and is tested without a TV, `AccentPaint` draws). Off, each of
+  its methods draws exactly what was there before. *Accent tint* goes into the glass's own fill, never a second one,
+  and only wide panels get the gradient: a button or a tile takes its one color (a gradient on each cost the bedroom
+  TV 4 late frames in 100). The streak's numbers were measured on the video it was asked with (0.2 s wait, 0.3 s, 20%
+  white): brighter was refused as distracting. Settings and TV Status have none.
 - *Background blur: Off* (`Backdrop.SHARP`): `Recs` keys a built backdrop by `Look` (blur and card focus), never by the two
   apart. Performance mode Light shows it as Low (`Prefs.shownBlur`). `powerOn` = `input` names this TV's own port
   (`BackupRules.ownInput`): `sync-settings.sh` never sends it to another TV.

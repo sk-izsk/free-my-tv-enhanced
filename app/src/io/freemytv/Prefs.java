@@ -371,6 +371,35 @@ final class Prefs {
     static boolean thickFocus() { return sp().getBoolean("thickFocus", false); }
     static void setThickFocus(boolean on) { put("thickFocus", on); }
 
+    /** [custom] Home Settings > Accent color: one of Gradients.CHOICES; off is the plain look. */
+    static String accent() {
+        String v = sp().getString("accent", Gradients.OFF);
+        return java.util.Arrays.asList(Gradients.CHOICES).contains(v) ? v : Gradients.OFF;
+    }
+
+    static void setAccent(String choice) {
+        put("accent", choice);
+        dealAccent();
+    }
+
+    /** [custom] Home Settings > Accent tint: 0 off, 1 light, 2 medium, 3 strong. */
+    static int accentTint() { return Math.max(0, Math.min(3, sp().getInt("accentTint", 2))); }
+    static void setAccentTint(int v) { put("accentTint", v); }
+
+    /** [custom] Random's gradient now. Written at once: some TVs end the app as they go to standby. */
+    static String accentDealt() { return sp().getString("accentDealt", ""); }
+
+    static void dealAccent() {
+        if (accent().equals(Gradients.RANDOM)) sp().edit().putString("accentDealt", Gradients.deal(accentDealt(), new java.util.Random())).commit();
+    }
+
+    /** [custom] True the first time it's asked in this start of the TV. */
+    static boolean newBoot(int count) {
+        if (sp().getInt("accentBoot", -1) == count) return false;
+        sp().edit().putInt("accentBoot", count).apply();
+        return true;
+    }
+
     /** The drawer's Bluetooth audio group: paired speakers and headphones, connected or not (off by default). */
     static boolean bluetoothAudio() { return sp().getBoolean("bluetoothaudio", false); }
     static void setBluetoothAudio(boolean on) { put("bluetoothaudio", on); }

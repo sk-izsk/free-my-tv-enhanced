@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} is uit: bouw hem opnieuw",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → stellen de tijd in. Elke dag op dat moment gaat de tv een minuut later uit.",
- "← → to move · OK to drop · Back to cancel": "← → verplaatsen · OK neerzetten · Terug annuleren"
+ "← → to move · OK to drop · Back to cancel": "← → verplaatsen · OK neerzetten · Terug annuleren",
+ "Accent color": "Accentkleur",
+ "Accent tint": "Accenttint",
+ "From the poster": "Van de poster",
+ "Pick an accent color first.": "Kies eerst een accentkleur.",
+ "accent|Random": "Willekeurig",
+ "tint|Light": "Licht",
+ "tint|Medium": "Gemiddeld",
+ "tint|Strong": "Sterk"
 }

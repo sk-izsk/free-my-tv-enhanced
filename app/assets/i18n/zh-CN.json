@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} 已发布：请重新构建",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → 设置时间。之后每天到这个时间，电视会在一分钟后关闭。",
- "← → to move · OK to drop · Back to cancel": "← → 移动 · OK 放置 · 返回 取消"
+ "← → to move · OK to drop · Back to cancel": "← → 移动 · OK 放置 · 返回 取消",
+ "Accent color": "强调色",
+ "Accent tint": "强调色浓度",
+ "From the poster": "取自海报",
+ "Pick an accent color first.": "请先选择强调色。",
+ "accent|Random": "随机",
+ "tint|Light": "淡",
+ "tint|Medium": "中",
+ "tint|Strong": "浓"
 }

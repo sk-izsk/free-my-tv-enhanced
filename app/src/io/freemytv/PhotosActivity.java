@@ -118,6 +118,7 @@ public class PhotosActivity extends Activity {
         private final RectF phoneBox = new RectF();
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final AccentPaint accent = new AccentPaint();   // [custom]
         private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Paint background = new Paint();
         private final Paint panelSheen = new Paint(Paint.ANTI_ALIAS_FLAG), panelRim = new Paint(Paint.ANTI_ALIAS_FLAG);   // [custom] panel()
@@ -158,6 +159,7 @@ public class PhotosActivity extends Activity {
             arrivedPaint = Ui.text(Ui.semibold, 32 * k, 0xFF7EE08A);
             urlPaint = Ui.text(Ui.regular, 24 * k, 0xCCFFFFFF);
             ring.setStyle(Paint.Style.STROKE);
+            accent.read();   // [custom]
             for (int i = 0; i < OPTIONS; i++) optionBox[i] = new RectF();
             reload();
             focus = photos.isEmpty() ? -1 : 0;
@@ -363,8 +365,12 @@ public class PhotosActivity extends Activity {
             if (focus >= first && focus < last) drawPhoto(c, focus, home);
             if (focus >= 0 && !photos.isEmpty() && (!menuOpen || moveFrom != null)) {
                 ring.setStrokeWidth(5 * k);
-                ring.setColor(moveFrom != null ? AMBER : 0xFFFFFFFF);
-                c.drawRoundRect(halo.at, 23 * k, 23 * k, ring);
+                if (moveFrom == null) {
+                    accent.ring(c, halo.at, 23 * k, ring, 0xFFFFFFFF, 1, true);   // [custom] Accent color
+                } else {
+                    ring.setColor(AMBER);
+                    c.drawRoundRect(halo.at, 23 * k, 23 * k, ring);
+                }
             }
             c.restore();
             if (menuOpen) drawMenu(c);
@@ -416,8 +422,7 @@ public class PhotosActivity extends Activity {
             if (focus < 0) {
                 if (onGrid || !placed) pill.place(optionBox[option]);
                 if (pill.step(optionBox[option])) postInvalidateOnAnimation();
-                fill.setColor(0xFFF5F5F7);
-                c.drawRoundRect(pill.at, 22 * k, 22 * k, fill);
+                accent.pill(c, pill.at, 22 * k, fill, 0xFFF5F5F7, 1);   // [custom] Accent color
                 onGrid = false;
                 placed = true;
             }
@@ -559,8 +564,7 @@ public class PhotosActivity extends Activity {
             if (!menuShown) menuPill.place(rect);
             menuShown = true;
             if (menuPill.step(rect)) postInvalidateOnAnimation();
-            fill.setColor(0xFFF5F5F7);
-            c.drawRoundRect(menuPill.at, 20 * k, 20 * k, fill);
+            accent.pill(c, menuPill.at, 20 * k, fill, 0xFFF5F5F7, 1);   // [custom] Accent color
             for (int i = 0; i < MENU; i++) {
                 float top = y + pad + i * rowH;
                 rect.set(x + pad, top + 4 * k, x + w - pad, top + rowH - 4 * k);

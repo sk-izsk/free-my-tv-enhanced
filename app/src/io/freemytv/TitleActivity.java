@@ -201,7 +201,9 @@ public class TitleActivity extends Activity {
         private Bitmap background;
         private Pic glass;
         /** The photo's accent (Accent): strong on the selected button and poster's ring, pale under a row's text. */
-        private int strong = WHITE, pale = WHITE;
+        private int strong = WHITE, pale = WHITE, raw = WHITE;
+        private final AccentPaint look = new AccentPaint();   // Home Settings' Accent color; Off: the photo's, as above
+        private final boolean fromPoster = Prefs.accent().equals(Gradients.POSTER);   // this page's photo
 
         private int panel = NONE, panelIndex, panelShown;   // panelShown: what is drawn while it slides out
         private final List<String[]> apps = new ArrayList<>();
@@ -246,6 +248,7 @@ public class TitleActivity extends Activity {
             subP = new TextPaint(Ui.text(Ui.regular, 24 * k, 0xA6FFFFFF));
             whoP = new TextPaint(Ui.text(Ui.semibold, 26 * k, WHITE));
             line.setStyle(Paint.Style.STROKE);
+            look.read();
             for (int i = 0; i < buttonBox.length; i++) buttonBox[i] = new RectF();
             makeIcons();
             setFocusable(true);
@@ -500,6 +503,7 @@ public class TitleActivity extends Activity {
                         glass = new Pic(small);
                         strong = bright;
                         pale = light;
+                        raw = accent;
                         backIn.target = 1;
                         invalidate();
                     });
@@ -528,6 +532,8 @@ public class TitleActivity extends Activity {
             if (!placed) face.place(box);
             else moving |= face.step(box);
             placed = true;
+            if (fromPoster) look.set(Gradients.ofPoster(accent(raw)), 0);
+            look.sweep.begin();
 
             c.drawColor(0xFF0B0D0C);
             if (background != null && backIn.value > 0.002f) {
@@ -543,6 +549,8 @@ public class TitleActivity extends Activity {
             drawMore(c);
             c.restore();
             if (slide.value > 0.002f) moving |= drawPanel(c, dt);
+            look.sweep.end();
+            moving |= look.sweep.moving;
             lastFrame = moving ? now : 0;
             if (moving) postInvalidateOnAnimation();
         }
@@ -618,13 +626,12 @@ public class TitleActivity extends Activity {
             }
             if (page.only != null) {   // Movies or Shows, while the row shows only those
                 line.setStrokeWidth(3 * k);
-                line.setColor(accent(strong));
-                c.drawRoundRect(buttonBox[page.only.equals("movie") ? MOVIES : SHOWS], r, r, line);
+                look.ring(c, buttonBox[page.only.equals("movie") ? MOVIES : SHOWS], r, line, accent(strong), 1, true);
             }
             boolean on = page.zone == Z_BUTTONS && !buttons.isEmpty();
             if (on) {
-                fill.setColor(accent(strong));
-                c.drawRoundRect(pill.at, r, r, fill);
+                look.pill(c, pill.at, r, fill, accent(strong), 1);
+                glow(c, pill.at, r, page.button);
             }
             for (int b : buttons) {
                 RectF box = buttonBox[b];
@@ -640,6 +647,11 @@ public class TitleActivity extends Activity {
                 buttonP.setColor(ink);
                 c.drawText(label(b), box.left + (b < READ ? 72 : 36) * k, box.centerY() + Ui.halfCap(buttonP), buttonP);
             }
+        }
+
+        /** The streak over what's selected on the page: again on a page opened from this one. */
+        private void glow(Canvas c, RectF r, float radius, int index) {
+            if (panel == NONE) look.glow(c, r, radius, 10_000 * (1 + stack.size()) + 1000 * page.zone + index);
         }
 
         private void drawCast(Canvas c) {
@@ -661,8 +673,10 @@ public class TitleActivity extends Activity {
             }
             if (page.zone == Z_CAST) {
                 line.setStrokeWidth(4 * k);
-                line.setColor(accent(strong));
-                c.drawCircle(face.at.centerX(), face.at.centerY(), r + 8 * k, line);
+                glow(c, face.at, r, page.face);
+                box.set(face.at);
+                box.inset(-8 * k, -8 * k);
+                look.ring(c, box, r + 8 * k, line, accent(strong), 1, true);
             }
         }
 
@@ -691,11 +705,11 @@ public class TitleActivity extends Activity {
                 }
             }
             if (page.zone == Z_MORE) {
+                glow(c, ring.at, 14 * k, page.item);
                 box.set(ring.at);
                 box.inset(-9 * k, -9 * k);
                 line.setStrokeWidth(4 * k);
-                line.setColor(accent(strong));
-                c.drawRoundRect(box, 21 * k, 21 * k, line);
+                look.ring(c, box, 21 * k, line, accent(strong), 1, true);
             }
             c.restore();
         }
@@ -780,8 +794,8 @@ public class TitleActivity extends Activity {
                     rowBox(kind, i, box);
                     c.drawRoundRect(box, 26 * k, 26 * k, fill);
                 }
-                fill.setColor(accent(pale));
-                c.drawRoundRect(panelPill.at, 26 * k, 26 * k, fill);
+                look.pill(c, panelPill.at, 26 * k, fill, accent(pale), 1);
+                if (panel != NONE) look.glow(c, panelPill.at, 26 * k, 1 + panelIndex);
                 for (int i = 0; i < n; i++) {
                     rowBox(kind, i, box);
                     if (box.bottom < (184 + listAt.value) * k || box.top > (1028 + listAt.value) * k) continue;

@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Vyšla verzia {version}: zostavte ju znova",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → nastavia čas. Každý deň v tom čase sa televízor o minútu neskôr vypne.",
- "← → to move · OK to drop · Back to cancel": "← → presunúť · OK umiestniť · Späť zrušiť"
+ "← → to move · OK to drop · Back to cancel": "← → presunúť · OK umiestniť · Späť zrušiť",
+ "Accent color": "Farba zvýraznenia",
+ "Accent tint": "Zafarbenie skla",
+ "From the poster": "Podľa plagátu",
+ "Pick an accent color first.": "Najprv vyberte farbu zvýraznenia.",
+ "accent|Random": "Náhodná",
+ "tint|Light": "Slabé",
+ "tint|Medium": "Stredné",
+ "tint|Strong": "Silné"
 }

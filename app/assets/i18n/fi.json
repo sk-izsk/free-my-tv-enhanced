@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} on julkaistu: rakenna se uudelleen",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → asettavat ajan. Joka päivä silloin televisio sammuu minuuttia myöhemmin.",
- "← → to move · OK to drop · Back to cancel": "← → siirrä · OK pudota · Takaisin peruuta"
+ "← → to move · OK to drop · Back to cancel": "← → siirrä · OK pudota · Takaisin peruuta",
+ "Accent color": "Korostusväri",
+ "Accent tint": "Korostussävy",
+ "From the poster": "Julisteesta",
+ "Pick an accent color first.": "Valitse ensin korostusväri.",
+ "accent|Random": "Satunnainen",
+ "tint|Light": "Kevyt",
+ "tint|Medium": "Keskitaso",
+ "tint|Strong": "Vahva"
 }

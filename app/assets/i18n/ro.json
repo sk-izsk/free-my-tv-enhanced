@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "A apărut {version}: compilează din nou",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → setează ora. În fiecare zi atunci, televizorul se oprește un minut mai târziu.",
- "← → to move · OK to drop · Back to cancel": "← → mută · OK plasează · Înapoi anulează"
+ "← → to move · OK to drop · Back to cancel": "← → mută · OK plasează · Înapoi anulează",
+ "Accent color": "Culoare de accent",
+ "Accent tint": "Nuanță de accent",
+ "From the poster": "Din afiș",
+ "Pick an accent color first.": "Alege mai întâi o culoare de accent.",
+ "accent|Random": "Aleatorie",
+ "tint|Light": "Ușoară",
+ "tint|Medium": "Medie",
+ "tint|Strong": "Puternică"
 }

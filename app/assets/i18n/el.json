@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Βγήκε η {version}: φτιάξτε το ξανά",
  "← → set the time. Each day then, the TV turns off a minute later.": "Τα ← → ορίζουν την ώρα. Κάθε μέρα τότε, η τηλεόραση σβήνει ένα λεπτό αργότερα.",
- "← → to move · OK to drop · Back to cancel": "← → μετακίνηση, OK τοποθέτηση, Πίσω ακύρωση"
+ "← → to move · OK to drop · Back to cancel": "← → μετακίνηση, OK τοποθέτηση, Πίσω ακύρωση",
+ "Accent color": "Χρώμα έμφασης",
+ "Accent tint": "Απόχρωση έμφασης",
+ "From the poster": "Από την αφίσα",
+ "Pick an accent color first.": "Διάλεξε πρώτα ένα χρώμα έμφασης.",
+ "accent|Random": "Τυχαίο",
+ "tint|Light": "Ελαφριά",
+ "tint|Medium": "Μεσαία",
+ "tint|Strong": "Έντονη"
 }

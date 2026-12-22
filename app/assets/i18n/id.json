@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} sudah rilis: build ulang",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → mengatur waktunya. Setiap hari pada jam itu, TV mati semenit kemudian.",
- "← → to move · OK to drop · Back to cancel": "← → pindahkan · OK letakkan · Kembali batalkan"
+ "← → to move · OK to drop · Back to cancel": "← → pindahkan · OK letakkan · Kembali batalkan",
+ "Accent color": "Warna aksen",
+ "Accent tint": "Rona aksen",
+ "From the poster": "Dari poster",
+ "Pick an accent color first.": "Pilih warna aksen dulu.",
+ "accent|Random": "Acak",
+ "tint|Light": "Tipis",
+ "tint|Medium": "Sedang",
+ "tint|Strong": "Kuat"
 }

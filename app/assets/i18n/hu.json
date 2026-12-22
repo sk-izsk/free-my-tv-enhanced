@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Megjelent a(z) {version}: építsd újra",
  "← → set the time. Each day then, the TV turns off a minute later.": "A ← → beállítja az időt. Ezután minden nap ekkor a tévé egy perccel később kikapcsol.",
- "← → to move · OK to drop · Back to cancel": "← → mozgatás · OK a lerakáshoz · Vissza a megszakításhoz"
+ "← → to move · OK to drop · Back to cancel": "← → mozgatás · OK a lerakáshoz · Vissza a megszakításhoz",
+ "Accent color": "Kiemelőszín",
+ "Accent tint": "Kiemelő árnyalat",
+ "From the poster": "A plakátról",
+ "Pick an accent color first.": "Előbb válassz kiemelőszínt.",
+ "accent|Random": "Véletlenszerű",
+ "tint|Light": "Enyhe",
+ "tint|Medium": "Közepes",
+ "tint|Strong": "Erős"
 }

@@ -625,6 +625,7 @@ public class TvStatusActivity extends Activity {
         private final RectF r = new RectF();
         private final Glide pill = new Glide();   // the white row under the focus, travelling from row to row
         private int pillPage = -1;
+        private final AccentPaint accent = new AccentPaint();   // [custom]
         private BitmapShader frostShader;
         private Bitmap frostShaderOf;
         private final Paint frostPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -643,7 +644,7 @@ public class TvStatusActivity extends Activity {
             rowValue = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             rowValue.setTextAlign(Paint.Align.RIGHT);
             small = Ui.text(Ui.regular, 20 * k, 0x8CFFFFFF);
-            white.setColor(0xFFF5F5F7);
+            accent.read();
             border.setStyle(Paint.Style.STROKE);
             border.setStrokeWidth(1.5f * k);
             setFocusable(true);
@@ -682,7 +683,7 @@ public class TvStatusActivity extends Activity {
             } else {
                 fill.setColor(night ? 0xF21C1C1E : 0xF25A5A62);   // over another app: plain glass
             }
-            c.drawRoundRect(r, rad, rad, fill);
+            accent.glass(c, r, rad, fill, fill.getColor(), 1, r.left, r.right);   // [custom] Accent tint
             c.drawRoundRect(r, rad, rad, sheen);
             r.inset(k, k);
             c.drawRoundRect(r, rad, rad, border);
@@ -749,7 +750,7 @@ public class TvStatusActivity extends Activity {
             r.offset(0, 10 * k);
             shadow.setColor(0x66000000);
             shadows.draw(c, r, rr, 22 * k, shadow);
-            c.drawRoundRect(pill.at, rr, rr, white);
+            accent.pill(c, pill.at, rr, white, 0xFFF5F5F7, 1);   // [custom] Accent color
         }
 
         /** One row: its symbol, the label and, on the right, its value; dark once the pill is under it. */

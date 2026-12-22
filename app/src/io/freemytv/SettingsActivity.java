@@ -606,7 +606,7 @@ public class SettingsActivity extends Activity {
             spinner.setStrokeCap(Paint.Cap.ROUND);
             spinner.setStrokeWidth(3.5f * k);
             white = new Paint(Paint.ANTI_ALIAS_FLAG);
-            white.setColor(0xFFF5F5F7);
+            accent.read();   // [custom]
             shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
             shadow.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
             heading = Ui.text(Ui.displaySemibold, 40 * k, 0xFFFFFFFF);
@@ -914,8 +914,7 @@ public class SettingsActivity extends Activity {
             shadow.setColor(Ui.alpha(0xFF000000, 0.4f * enter));
             shadows.draw(c, tmp, r, 22 * k, shadow);
             tmp.offset(0, -10 * k);
-            white.setAlpha(Math.round(255 * enter));
-            c.drawRoundRect(tmp, r, r, white);
+            accent.pill(c, tmp, r, white, 0xFFF5F5F7, enter);   // [custom] Accent color
         }
 
         /** How much of this row the highlight covers (0 to 1): its text turns dark as the highlight reaches it. */
@@ -956,7 +955,7 @@ public class SettingsActivity extends Activity {
                 return;
             }
             if (glassLayer == null || glassW != w || glassH != h || glassShot != frost || glassDark != dark
-                    || glassLite != Ui.lite || glassBurnX != burnX || glassBurnY != burnY) {
+                    || glassLite != Ui.lite || glassAccent != accent.version || glassBurnX != burnX || glassBurnY != burnY) {
                 if (glassLayer == null) {
                     glassLayer = Recording.create("settings-glass");
                     glassLayer.setUseCompositingLayer(true, null);
@@ -966,6 +965,7 @@ public class SettingsActivity extends Activity {
                 glassShot = frost;
                 glassDark = dark;
                 glassLite = Ui.lite;
+                glassAccent = accent.version;
                 glassBurnX = burnX;
                 glassBurnY = burnY;
                 glassLayer.setPosition(0, 0, w, h);
@@ -1006,8 +1006,7 @@ public class SettingsActivity extends Activity {
             } else {
                 glass.setColor(dark ? 0xF21C1C1E : 0xF25A5A62);   // no copy of the screen: plain glass
             }
-            glass.setColor(glass.getColor());
-            c.drawRoundRect(panel, r, r, glass);
+            accent.glass(c, panel, r, glass, glass.getColor(), 1, panel.left, panel.right);   // [custom] Accent tint
             c.drawRoundRect(panel, r, r, sheenPaint);
             c.drawRoundRect(panel, r, r, rim);
         }
@@ -1157,6 +1156,8 @@ public class SettingsActivity extends Activity {
                 case NOTES_ROW: return "sparkles";
                 case APP_OPTIONS_ROW: return "apps";
                 case FOCUS_ROW: return "lightbulb";
+                case ACCENT_ROW: return "sparkles";   // [custom]
+                case TINT_ROW: return "foggy";
                 default: return "settings";
             }
         }
@@ -1666,14 +1667,15 @@ public class SettingsActivity extends Activity {
          *  background blur, clock, my photos, sounds, top of the screen, picks, Continue Watching's apps, watch from the
          *  screensaver, Android apps, folder animation, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV
          *  button, burn-in protection, weather, city, forecast, now playing, Home Assistant (only on builds with its
-         *  address), quotes (its coins are on their own screen, QUOTES), What's new, App options, Thick focus frame, then the rows counted from the end (fontRow, smallClockRow, exportRow,
+         *  address), quotes (its coins are on their own screen, QUOTES), What's new, App options, Thick focus frame, Accent color, Accent tint, then the rows counted from the end (fontRow, smallClockRow, exportRow,
          *  keyRow, updatesRow...). Which of them a page shows, and in what order, is buildRows. */
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDER_ANIM_ROW = 14, STATUS_ICONS_ROW = 15, BLUETOOTH_ROW = 16, RECENTS_ROW = 17, POWER_ON_ROW = 18,
                 LIVE_BUTTON_ROW = 19, BURN_IN_ROW = 20, WEATHER_ROW = 21, CITY_ROW = 22, FORECAST_ROW = 23, PLAYING_ROW = 24,
                 HOME_ROW = Config.HOME_ASSISTANT ? 25 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 26 : 25, NOTES_ROW = QUOTES_ROW + 1,
-                APP_OPTIONS_ROW = NOTES_ROW + 1, FOCUS_ROW = NOTES_ROW + 2;
+                APP_OPTIONS_ROW = NOTES_ROW + 1, FOCUS_ROW = NOTES_ROW + 2,
+                ACCENT_ROW = NOTES_ROW + 3, TINT_ROW = NOTES_ROW + 4;   // [custom]
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1741,6 +1743,8 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("What's new"));       // NOTES_ROW: always numbered, shown once there are notes
             l.add(Ui.tr("App options"));      // APP_OPTIONS_ROW
             l.add(Ui.tr("Thick focus frame"));   // FOCUS_ROW
+            l.add(Ui.tr("Accent color"));       // [custom] ACCENT_ROW
+            l.add(Ui.tr("Accent tint"));        // [custom] TINT_ROW
             l.add(Ui.tr("High contrast"));      // [custom] contrastRow()
             l.add(Ui.tr("Guest Wi-Fi"));        // [custom] guestRow()
             l.add(Ui.tr("Usual app first"));    // [custom] usualRow()
@@ -1811,6 +1815,17 @@ public class SettingsActivity extends Activity {
             }
         }
 
+        private final AccentPaint accent = new AccentPaint();   // [custom] Accent color
+        private int glassAccent;
+
+        /** [custom] The gradients keep their names in every language, as the fonts do. */
+        private String accentName(String choice) {
+            if (choice.equals(Gradients.OFF)) return Ui.tr("Off");
+            if (choice.equals(Gradients.RANDOM)) return Ui.tr("accent|Random");
+            if (choice.equals(Gradients.POSTER)) return Ui.tr("From the poster");
+            return Character.toUpperCase(choice.charAt(0)) + choice.substring(1);
+        }
+
         private int[] buildRows(int g) {
             if (g == SEARCH) return searchRows;   // [custom]
             java.util.ArrayList<Integer> r = new java.util.ArrayList<>();
@@ -1818,6 +1833,7 @@ public class SettingsActivity extends Activity {
                 case 0:
                     r.add(2);
                     if (schedule()) { r.add(DARK_FROM_ROW); r.add(DARK_UNTIL_ROW); }
+                    r.add(ACCENT_ROW); r.add(TINT_ROW);   // [custom]
                     r.add(BLUR_ROW); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(smallClockRow()); r.add(1); r.add(SOUNDS_ROW);
                     r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     r.add(FOCUS_ROW);
@@ -2303,6 +2319,9 @@ public class SettingsActivity extends Activity {
             v[QUOTES_ROW] = quotesValue();   // OK opens its screen
             v[NOTES_ROW] = notesVersion;
             v[FOCUS_ROW] = onOff(Prefs.thickFocus());
+            v[ACCENT_ROW] = accentName(Prefs.accent());   // [custom]
+            int tint = Prefs.accentTint();
+            v[TINT_ROW] = tint == 0 ? Ui.tr("Off") : tint == 1 ? Ui.tr("tint|Light") : tint == 3 ? Ui.tr("tint|Strong") : Ui.tr("tint|Medium");
             String options = Prefs.appOptions();
             v[APP_OPTIONS_ROW] = options.equals("all") ? Ui.tr("options|In All Apps and on the shelf")
                     : options.equals("apps") ? Ui.tr("options|In All Apps") : Ui.tr("Off");
@@ -2441,7 +2460,9 @@ public class SettingsActivity extends Activity {
                 for (int r = scrolling() ? -1 : 0; r < (scrolling() ? n + 1 : n); r++) {
                     if (scrolling() && (pickScroll + r < 0 || pickScroll + r >= listSize())) continue;
                     String need = need(r);
-                    whyRows[r + 1] = screen == QUOTES && r > 0 && !Prefs.quotes()
+                    whyRows[r + 1] = screen == HOME_SETTINGS && rowOf(pickScroll + r) == TINT_ROW && !accent.on()   // [custom]
+                            ? Ui.tr("Pick an accent color first.")
+                            : screen == QUOTES && r > 0 && !Prefs.quotes()
                             ? Ui.tr("Turn on the Quotes widget to pick its coins.")
                             : need == null ? null : Capabilities.missing(getContext(), need);
                 }
@@ -2910,6 +2931,18 @@ public class SettingsActivity extends Activity {
                 case FOCUS_ROW:
                     Prefs.setThickFocus(!Prefs.thickFocus());
                     return;   // nothing the weather or the prices depend on
+                case ACCENT_ROW: {   // [custom] this screen shows it at once
+                    int at = java.util.Arrays.asList(Gradients.CHOICES).indexOf(Prefs.accent()), n = Gradients.CHOICES.length;
+                    Prefs.setAccent(Gradients.CHOICES[(at + dir + n) % n]);
+                    accent.read();
+                    whyRows = null;   // Accent tint comes or goes
+                    return;
+                }
+                case TINT_ROW:   // [custom]
+                    if (!accent.on()) return;
+                    Prefs.setAccentTint((Prefs.accentTint() + dir + Gradients.TINT.length) % Gradients.TINT.length);
+                    accent.read();
+                    return;
                 case APP_OPTIONS_ROW: {
                     int at = java.util.Arrays.asList(Prefs.APP_OPTIONS).indexOf(Prefs.appOptions());
                     Prefs.setAppOptions(Prefs.APP_OPTIONS[(at + dir + Prefs.APP_OPTIONS.length) % Prefs.APP_OPTIONS.length]);

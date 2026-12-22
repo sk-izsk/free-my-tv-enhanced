@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} är ute: bygg den igen",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → ställer in tiden. Varje dag då stängs tv:n av en minut senare.",
- "← → to move · OK to drop · Back to cancel": "← → flytta · OK släpp · Tillbaka avbryt"
+ "← → to move · OK to drop · Back to cancel": "← → flytta · OK släpp · Tillbaka avbryt",
+ "Accent color": "Accentfärg",
+ "Accent tint": "Accentton",
+ "From the poster": "Från affischen",
+ "Pick an accent color first.": "Välj en accentfärg först.",
+ "accent|Random": "Slumpvis",
+ "tint|Light": "Lätt",
+ "tint|Medium": "Medel",
+ "tint|Strong": "Stark"
 }

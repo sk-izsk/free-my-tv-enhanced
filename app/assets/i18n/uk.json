@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Вийшла {version}: зберіть знову",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → задають час. Щодня в цей час телевізор вимкнеться на хвилину пізніше.",
- "← → to move · OK to drop · Back to cancel": "← → перемістити · OK розмістити · Назад скасувати"
+ "← → to move · OK to drop · Back to cancel": "← → перемістити · OK розмістити · Назад скасувати",
+ "Accent color": "Акцентний колір",
+ "Accent tint": "Відтінок акценту",
+ "From the poster": "З постера",
+ "Pick an accent color first.": "Спочатку виберіть акцентний колір.",
+ "accent|Random": "Випадковий",
+ "tint|Light": "Легкий",
+ "tint|Medium": "Середній",
+ "tint|Strong": "Сильний"
 }

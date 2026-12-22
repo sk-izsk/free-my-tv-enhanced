@@ -62,6 +62,8 @@ uninstalled, and one button brings the factory home screen back.
 - **And in 2.1:** the photo behind the home screen without blur, release notes on the TV, the weather beside the small
   clock, an HDMI input at power-on, and **App options** (force stop, clear cache, clear data) and a **Thick focus
   frame**, both in Enhanced's own look
+- **Accent color:** ten gradients, a random one each time the TV turns on, or the poster's own color, on what is
+  selected and (as much as you like) in the glass, with a faint streak of light on each selection
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another
 
 ## Screenshots

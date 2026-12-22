@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Вышла {version}: соберите заново",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → задают время. Каждый день в это время телевизор выключится минутой позже.",
- "← → to move · OK to drop · Back to cancel": "← → — переместить · OK — оставить · Назад — отмена"
+ "← → to move · OK to drop · Back to cancel": "← → — переместить · OK — оставить · Назад — отмена",
+ "Accent color": "Акцентный цвет",
+ "Accent tint": "Оттенок акцента",
+ "From the poster": "Из постера",
+ "Pick an accent color first.": "Сначала выберите акцентный цвет.",
+ "accent|Random": "Случайный",
+ "tint|Light": "Лёгкий",
+ "tint|Medium": "Средний",
+ "tint|Strong": "Сильный"
 }

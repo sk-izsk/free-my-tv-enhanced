@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "صدر الإصدار {version}: أعد بناء التطبيق",
  "← → set the time. Each day then, the TV turns off a minute later.": "يضبط ← → الوقت. كل يوم في هذا الوقت، يُطفأ التلفاز بعد دقيقة.",
- "← → to move · OK to drop · Back to cancel": "← → للنقل · OK للإفلات · الرجوع للإلغاء"
+ "← → to move · OK to drop · Back to cancel": "← → للنقل · OK للإفلات · الرجوع للإلغاء",
+ "Accent color": "لون التمييز",
+ "Accent tint": "صبغة لون التمييز",
+ "From the poster": "من الملصق",
+ "Pick an accent color first.": "اختر لون التمييز أولاً.",
+ "accent|Random": "عشوائي",
+ "tint|Light": "خفيفة",
+ "tint|Medium": "متوسطة",
+ "tint|Strong": "قوية"
 }

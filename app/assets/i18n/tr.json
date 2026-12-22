@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} çıktı: yeniden derleyin",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → saati ayarlar. Her gün o saatte TV bir dakika sonra kapanır.",
- "← → to move · OK to drop · Back to cancel": "← → taşı · OK bırak · Geri iptal"
+ "← → to move · OK to drop · Back to cancel": "← → taşı · OK bırak · Geri iptal",
+ "Accent color": "Vurgu rengi",
+ "Accent tint": "Vurgu tonu",
+ "From the poster": "Afişten",
+ "Pick an accent color first.": "Önce bir vurgu rengi seçin.",
+ "accent|Random": "Rastgele",
+ "tint|Light": "Hafif",
+ "tint|Medium": "Orta",
+ "tint|Strong": "Güçlü"
 }

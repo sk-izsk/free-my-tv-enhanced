@@ -792,5 +792,13 @@
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Đã có {version}: hãy build lại",
  "← → set the time. Each day then, the TV turns off a minute later.": "← → đặt giờ. Mỗi ngày vào giờ đó, TV sẽ tắt sau một phút.",
- "← → to move · OK to drop · Back to cancel": "← → di chuyển · OK đặt · Quay lại hủy"
+ "← → to move · OK to drop · Back to cancel": "← → di chuyển · OK đặt · Quay lại hủy",
+ "Accent color": "Màu nhấn",
+ "Accent tint": "Sắc độ màu nhấn",
+ "From the poster": "Theo áp phích",
+ "Pick an accent color first.": "Hãy chọn màu nhấn trước.",
+ "accent|Random": "Ngẫu nhiên",
+ "tint|Light": "Nhẹ",
+ "tint|Medium": "Vừa",
+ "tint|Strong": "Đậm"
 }
