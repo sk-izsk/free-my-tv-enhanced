@@ -38,7 +38,8 @@ import java.security.MessageDigest;
  * only told that a new version is out (the Settings button's orange dot).
  *
  * Checks and installs run in the main process (ModeJob, HomeReceiver), one at a time under this class's lock, and only
- * they write update.json; Settings, in :home, reads it, and the home screen keeps what it told in update-told.
+ * they write update.json and update-notes.json (the release's notes, for Settings > What's new); Settings, in :home, reads
+ * them, and the home screen keeps what it told in update-told.
  */
 final class Updates {
     private Updates() {}
@@ -48,7 +49,7 @@ final class Updates {
     // The only place the APK may come from: this repository's releases (github.com redirects to its download host).
     private static final String RELEASES = "https://github.com/sk-izsk/free-my-tv-enhanced/releases/download/";
     /** [custom] The Free My TV release last merged (never shown: only to tell when upstream has a newer one). */
-    static final String BASED_ON = "2.0.0";   // the tag of the last release merged
+    static final String BASED_ON = "2.1.0";   // the tag of the last release merged
     private static final String UPSTREAM_LATEST = "https://api.github.com/repos/simbasjungles/free-my-tv/releases/latest";
     // The release key's certificate, as `apksigner verify --print-certs` shows it: only APKs signed with it come in.
     private static final String RELEASE_CERT = "b85d4ff69cb42bfb1837ee0279506363954470b16402a4165f2f095886d19204";
@@ -239,6 +240,7 @@ final class Updates {
             if (version.isEmpty()) throw new IOException("the latest release has no tag");
             String installed = installedVersion(c);
             AppLog.w("update: latest release " + version + ", installed " + installed);
+            if (compare(version, installed) >= 0) saveNotes(c, version, release.optString("body"));
             if (compare(version, installed) <= 0) {
                 set(c, CURRENT, version, "", "upstream", upstream);
                 return false;
@@ -300,6 +302,54 @@ final class Updates {
         } catch (Exception e) {
             AppLog.w("update: upstream: " + e.getMessage());
             return "";
+        }
+    }
+
+    // MARK: - What's new (the release's notes, #631)
+
+    /** The latest release's notes, from the same answer the check already read: no other request (main process). */
+    private static void saveNotes(Context c, String version, String body) {
+        File f = notesFile(c), tmp = new File(f.getPath() + ".tmp");
+        String notes;
+        try {
+            notes = new JSONObject().put("version", version)
+                    .put("body", body.length() > ReleaseNotes.MAX ? body.substring(0, ReleaseNotes.MAX) : body).toString();
+        } catch (org.json.JSONException e) {
+            return;
+        }
+        if (notes.equals(text(f))) return;
+        try (OutputStream out = new FileOutputStream(tmp)) {
+            out.write(notes.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            return;
+        }
+        //noinspection ResultOfMethodCallIgnored
+        tmp.renameTo(f);
+    }
+
+    static File notesFile(Context c) {
+        return new File(c.getFilesDir(), "update-notes.json");
+    }
+
+    /** {version, body}, or an empty object before the first check. */
+    static JSONObject notes(Context c) {
+        try {
+            return new JSONObject(text(notesFile(c)));
+        } catch (org.json.JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    /** Notes of a version newer than this app that nobody has opened yet: Settings puts a small dot on them. */
+    static boolean notesUnread(Context c, String version, String installed) {
+        return !version.isEmpty() && compare(version, installed) > 0 && !version.equals(text(new File(c.getFilesDir(), "update-notes-read")));
+    }
+
+    /** What's new was opened (Settings, in :home: the only one that writes this file). */
+    static void notesRead(Context c, String version) {
+        try (OutputStream out = new FileOutputStream(new File(c.getFilesDir(), "update-notes-read"))) {
+            out.write(version.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
         }
     }
 

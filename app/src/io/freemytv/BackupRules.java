@@ -17,14 +17,14 @@ final class BackupRules {
 
     static final List<String> BOOLEANS = Collections.unmodifiableList(Arrays.asList("hideAnimation", "statusicons",
             "sounds", "saverWatch", "weather", "quotes", "photos", "androidapps", "shelfRecent", "sleepShown",
-            "cornerclock", "burnin", "bluetoothaudio",
+            "cornerclock", "cornerweather", "burnin", "bluetoothaudio", "thickFocus",
             "folderAnimation", "titleClock", "titlePage", "cardHighlight", "performance", "cwRow", "autoUpdates", "contrast", "usualFirst"));   // [custom] the last nine
     /** Comma lists (shelf, top buttons, inputs, services): not set in Home Settings until the person changes them. */
     static final List<String> LISTS = Collections.unmodifiableList(Arrays.asList("servicesOff", "servicesOn", "shelf",
             "topButtons", "inputsOrder", "inputsHidden"));
     static final List<String> CHOICES = Collections.unmodifiableList(Arrays.asList("language", "temperature", "theme",
             "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace", "darkFrom", "darkUntil",
-            "blur",
+            "blur", "appOptions",
             "font", "picksSource", "perfMode", "bedtime"));   // [custom] the last four
     /** [custom] Enhanced's own lists and folders (ENHANCED.md): long ones, and some hold names with spaces. */
     static final List<String> OWN = Collections.unmodifiableList(Arrays.asList("allAppsOrder", "openWith", "trailerWith",
@@ -59,6 +59,11 @@ final class BackupRules {
         return Arrays.asList("city", "latitude", "longitude");
     }
 
+    /** [custom] At power-on set to an HDMI input: a port of one TV, so SyncSettings neither sends, takes nor replaces it. */
+    static boolean ownInput(String key, Object value) {
+        return key.equals("powerOn") && "input".equals(value);
+    }
+
     /** Whether `value` is a good value for the setting `key`; false for any key the file may not carry. */
     static boolean ok(String key, Object value, List<String> languages, int maxCards, int places) {
         if (BOOLEANS.contains(key) || COIN.matcher(key).matches()) return value instanceof Boolean;
@@ -77,12 +82,13 @@ final class BackupRules {
             case "language": return value instanceof String && (value.equals("auto") || languages.contains(value));
             case "temperature": return one(value, "auto", "C", "F");
             case "theme": return one(value, "auto", "light", "dark", "schedule");
-            case "blur": return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 2;   // Background blur
+            case "blur": return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 3;   // Background blur
             case "darkFrom": case "darkUntil":   // Theme > Schedule's two times, in minutes of the day
                 return value instanceof Integer && (Integer) value >= 0 && (Integer) value < 1440;
             case "clock": return one(value, "auto", "24", "12");
             case "topContent": return one(value, "picks", "continue", "none");
             case "recents": return one(value, "off", "drawer", "home");
+            case "appOptions": return one(value, "off", "apps", "all");
             case "powerOn": return one(value, "tv", "home", "live");
             case "forecast": return one(value, "hours", "days");
             case "cards": return value instanceof Integer && (Integer) value >= 3 && (Integer) value <= maxCards;

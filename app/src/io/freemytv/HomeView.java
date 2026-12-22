@@ -188,7 +188,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         @Override public void click(int id) { if (recentsOpen()) recents.openFocused(); else activate(); }
         @Override public boolean clickable(int id) { int g = (id - 1) / 1000; return g != WIDGETS && g != WATCH_NOTE; }
         @Override public boolean holdable(int id) { return a11yHolds(id); }
-        @Override public void hold(int id) { if (recentsOpen()) recents.closeFocused(); else if (sheetOpen) a11yHold(); else if (canReorder()) startReorder(); else showMenu(); }
+        @Override public void hold(int id) {
+            if (recentsOpen()) recents.closeFocused();
+            else if (sheetOpen) a11yHold();
+            else if (canReorder()) startReorder();
+            else showMenu();
+        }
     });
     private final RectF a11yRect = new RectF();
     private final Layer sky, heroLayer, status, platter, tiles, drawerLayer, sheetLayer, toastLayer, menuLayer, recentLayer;
@@ -503,6 +508,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** "Off in 42 min" next to the round buttons while the sleep timer runs (Settings > Sleep Timer); "" otherwise. */
     private String sleepText = "";
     private float smallClockW, smallClockCap;   // the small clock's width as the top buttons were laid out; 0 while it doesn't show
+    // The weather beside the small clock ("☾ 19°  23:55"): measured with it, drawn without measuring. "" without weather.
+    private String smallTemp = "", smallSymbol = "";
+    private float smallSymbolW, smallTempW;
     private long weatherLineAt = -1;
     private int weatherLinePrefs = -1;
     private String weatherLineLanguage = "";
@@ -1009,7 +1017,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         });
         setLightButtons(HomeApps.topButtons(null));
         recs.setLight(true);
-        recs.setBlur(Prefs.blur(), !Prefs.cardHighlight());   // before anything asks for a backdrop
+        recs.setBlur(Prefs.shownBlur(), !Prefs.cardHighlight());   // before anything asks for a backdrop
         checkNight(false);
         sheetLayer.setVisibility(INVISIBLE);
         scene.setMotion(0.6f, 0f);
@@ -1049,7 +1057,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         data.addListener(this);
         recs.addListener(this);
         Plex.setListener(plexChanged);
-        recs.setBlur(Prefs.blur(), !Prefs.cardHighlight());   // Home Settings may have changed it: the backdrops are built again
+        recs.setBlur(Prefs.shownBlur(), !Prefs.cardHighlight());   // Home Settings may have changed it: the backdrops are built again
         data.refreshIfStale();
         recs.refreshIfStale();
         genreRows.refreshIfStale();   // [custom]
@@ -1732,10 +1740,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         pickIndex = next;
         heroSlide = dir;
         refreshHero(true);
-        Backdrop b = recs.backdrop(currentPick());
+        Backdrop b = pickBackdrop(currentPick());
         if (b != null) showBackdrop(b);
         spoken.focusMoved();
         return true;
+    }
+
+    /** The pick's backdrop, ready to go behind the screen; null while it's being made (onRecs comes back then). */
+    private Backdrop pickBackdrop(Recs.Pick p) {
+        Backdrop b = recs.backdrop(p);
+        return b == null || !recs.sharpReady(p, b) ? null : b;
     }
 
     /** Swaps the background with a cross-fade (from one image to another, from the gradient to an image, or back). */
@@ -3834,7 +3848,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 // The remote's Settings button opens TV Settings; ours stay on the gear on screen. TCL's and Hisense's
                 // gear (NOTIFICATION) is a Remote Buttons choice (RemoteKeys, first): with Nothing, the key is left alone.
                 // Where the system takes the key first, it never gets here.
-                if (RemoteKeys.HISENSE || RemoteKeys.TCL) return false;
+                if (RemoteKeys.HISENSE || RemoteKeys.TCL || RemoteKeys.HAIER) return false;
                 if (down && e.getRepeatCount() == 0) HomeApps.open(activity, HomeApps.tvSettings(), this, w / 2, h / 2, 1, 1);
                 return true;
             case KeyEvent.KEYCODE_MENU:
@@ -5685,7 +5699,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         @Override public void run() {
             if (!running || !picksMode() || cards.isEmpty()) return;
             warmUnits();   // [custom]
-            Backdrop b = recs.backdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
+            Backdrop b = pickBackdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));   // [custom] warmUnits first
             // Not built yet (updateCards shows it when it is), or already there: nothing to fade, no frame to draw
             if (b == null || b == bgTo) return;
             showBackdrop(b);
@@ -5922,7 +5936,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Picks bring their own background; without them (no TMDB key), your photo if there is one.
         boolean own = !picksOn() && Photos.homeOn(getContext());
         Backdrop b = own ? Photos.backdrop(getContext(), ownReady)
-                : cards.isEmpty() ? null : recs.backdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
+                : cards.isEmpty() ? null : pickBackdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
         if (b != null || (cards.isEmpty() && !own)) showBackdrop(b);
         heroDirty = true;
         spoken.focusMoved();    // new picks under the focused card
@@ -5953,7 +5967,39 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Its width now; 0 while it doesn't show. Measured at layout and on the minute, never while drawing. */
     private float smallClockWidth() {
-        return smallClockShowing() ? lSmallClock.measureText(clockText) : 0;
+        if (!smallClockShowing()) return 0;
+        float w = lSmallClock.measureText(clockText);
+        HomeData.Weather wx = data.weather;
+        if (!Prefs.cornerWeather() || !Prefs.weather() || Double.isNaN(wx.temp)) {
+            smallTemp = "";
+            return w;
+        }
+        float size = smallSymbolSize();
+        smallSymbol = Symbols.weather(wx.code, wx.isDay);
+        smallTemp = HomeData.degrees(wx.temp);
+        Symbols.warm(getContext(), smallSymbol, size);
+        smallSymbolW = Symbols.width(getContext(), smallSymbol, size);
+        smallTempW = lSmallClock.measureText(smallTemp);
+        return w + smallSymbolW + SMALL_WX_GAP * k + smallTempW + SMALL_WX_SEP * k;
+    }
+
+    /** Between the weather symbol and its degrees, and between the degrees and the time. */
+    private static final float SMALL_WX_GAP = 8, SMALL_WX_SEP = 22;
+
+    private float smallSymbolSize() {
+        return lSmallClock.getTextSize() * 0.95f;
+    }
+
+    /** The small clock, with the weather before it when there is some ("☾ 19°  23:55"). */
+    private void drawSmallClock(Canvas c, float cy) {
+        float x = CONTENT_R * k - smallClockW, base = cy + smallClockCap / 2;
+        if (!smallTemp.isEmpty()) {
+            Symbols.draw(getContext(), c, smallSymbol, x + smallSymbolW / 2, cy, smallSymbolSize(), lSmallClock.getColor());
+            x += smallSymbolW + SMALL_WX_GAP * k;
+            c.drawText(smallTemp, x, base, lSmallClock);
+            x += smallTempW + SMALL_WX_SEP * k;
+        }
+        c.drawText(clockText, x, base, lSmallClock);
     }
 
     private boolean continueMode() {
@@ -7023,7 +7069,49 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         glassEasing = true;
     }
 
+    private final Paint sharpVeil = new Paint(Paint.DITHER_FLAG);
+    private Shader ownDay, ownNight;   // your photo's veils: less toward the right (built with the size)
+
+    /**
+     * Background blur off: the photo itself, then white (by day) or near-black (at night) over it, as much as the soft
+     * background has mixed in, so the text over it keeps its contrast. The drawer's filter applies to both alike.
+     */
+    private void drawSharp(Canvas c, Bitmap sharp, boolean own, float alpha) {
+        drawImage(c, sharp, alpha);
+        sharpVeil.setColorFilter(imagePaint.getColorFilter());
+        if (own && ownDay == null) {
+            ownDay = ownVeil(0xFFFFFF, Backdrop.DAY, Backdrop.OWN_DAY);
+            ownNight = ownVeil(0x0B0B0D, Backdrop.NIGHT, Backdrop.OWN_NIGHT);
+        }
+        if (night < 0.999f) drawVeil(c, own ? ownDay : null, 0xFFFFFF, own ? 1 : Backdrop.DAY, alpha * (1 - night));
+        if (night > 0.001f) drawVeil(c, own ? ownNight : null, 0x0B0B0D, own ? 1 : Backdrop.NIGHT, alpha * night);
+        sharpVeil.setColorFilter(null);
+        sharpVeil.setShader(null);
+    }
+
+    private void drawVeil(Canvas c, Shader shader, int rgb, float amount, float alpha) {
+        sharpVeil.setShader(shader);
+        sharpVeil.setColor(rgb | Math.round(255 * Ui.clamp(amount * alpha)) << 24);
+        c.drawRect(screen, sharpVeil);
+    }
+
+    private Shader ownVeil(int rgb, float left, float right) {
+        int n = 9;
+        int[] colors = new int[n];
+        float[] at = new float[n];
+        for (int i = 0; i < n; i++) {
+            at[i] = Backdrop.EASE_FROM + (Backdrop.EASE_TO - Backdrop.EASE_FROM) * i / (n - 1);
+            colors[i] = rgb | Math.round(255 * Backdrop.ease(at[i], left, right)) << 24;
+        }
+        return new LinearGradient(0, 0, w, 0, colors, at, Shader.TileMode.CLAMP);
+    }
+
     private void drawLightImage(Canvas c, Backdrop b, float alpha) {
+        Bitmap sharp = b.sharp;
+        if (sharp != null) {
+            drawSharp(c, sharp, b.own, alpha);
+            return;
+        }
         if (night < 0.999f || b.nightImage == null) drawImage(c, b.lightImage, alpha);
         if (night > 0.001f) drawImage(c, b.nightImage, alpha * night);
     }
@@ -7722,7 +7810,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (transform) c.restore();
         }
         float cy = L_BUTTON_CY * k;
-        if (smallClockW > 0) c.drawText(clockText, CONTENT_R * k - smallClockW, cy + smallClockCap / 2, lSmallClock);
+        if (smallClockW > 0) drawSmallClock(c, cy);
         if (sleepText.isEmpty()) return;
         // No buttons: the countdown keeps left of the small clock.
         float right = (lightButtons.isEmpty() ? CONTENT_R * k - smallClockW : topRects[3].left) - 28 * k;

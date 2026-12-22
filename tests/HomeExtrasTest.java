@@ -55,6 +55,16 @@ public class HomeExtrasTest {
             check((Accent.luminance(Accent.strong(c)) + 0.05f) / 0.062f >= 4.5f
                     && (Accent.luminance(Accent.pale(c)) + 0.05f) / 0.062f >= 7, "accent: dark text reads on the button and on a row");
         }
+        java.util.Set<Integer> looks = new java.util.HashSet<>();
+        boolean back = true;
+        for (int blur = 0; blur <= Backdrop.SHARP; blur++) {
+            for (boolean unit : new boolean[] {false, true}) {
+                int look = Look.of(blur, unit);
+                looks.add(look);
+                back &= Look.blur(look) == blur && Look.unit(look) == unit;
+            }
+        }
+        check(back && looks.size() == 2 * (Backdrop.SHARP + 1), "look: every blur with Highlight and with Grow is its own number");
         if (failed > 0) System.exit(1);
     }
 }
