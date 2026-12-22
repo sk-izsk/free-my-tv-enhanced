@@ -265,7 +265,7 @@ final class Prefs {
     /** Picks per tab on the home screen: 3 (as it always was) up to Recs.MAX_CARDS. */
     static int cards() {
         // [custom] With highlighted cards, five fit across: the most picks by default (the person can still lower it).
-        return Math.max(3, Math.min(Recs.MAX_CARDS, sp().getInt("cards", cardHighlight() ? Recs.MAX_CARDS : 3)));
+        return Math.max(3, Math.min(Recs.MAX_CARDS, sp().getInt("cards", Recs.MAX_CARDS)));
     }
 
     static void setCards(int n) { put("cards", n); }
@@ -926,12 +926,30 @@ final class Prefs {
         put("openWith", String.join(",", pkgs));
     }
 
+    /** [custom] Picks: the apps trailers open in, in order; none: every app that plays YouTube links (OpenWith). */
+    static List<String> trailerWith() {
+        List<String> out = new ArrayList<>();
+        for (String p : sp().getString("trailerWith", "").split(",")) if (!p.isEmpty()) out.add(p);
+        return out;
+    }
+
+    static void setTrailerWith(List<String> pkgs) {
+        put("trailerWith", String.join(",", pkgs));
+    }
+
     /** "For You" is followed by the time, with the weather now below it. */
     static boolean titleClock() {
         return sp().getBoolean("titleClock", true);
     }
 
     static void setTitleClock(boolean on) { put("titleClock", on); }
+
+    /** [custom] OK on a pick opens its page (TitleActivity) and hold OK plays it; off: OK plays it, hold OK rates it. */
+    static boolean titlePage() {
+        return sp().getBoolean("titlePage", true);
+    }
+
+    static void setTitlePage(boolean on) { put("titlePage", on); }
 
     /** Continue Watching as its own row under the shelf, with the picks at the top (HomeView, phase 3). */
     static boolean cwRow() {

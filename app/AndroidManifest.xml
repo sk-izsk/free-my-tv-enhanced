@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.freemytv"
-    android:versionCode="121"
-    android:versionName="1.7.0">
+    android:versionCode="122"
+    android:versionName="1.8.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -117,7 +117,11 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" android:host="android.media.tv" />
         </intent>
-        <!-- [custom] Apps that open Nuvio's title links (OpenWith). -->
+        <!-- [custom] Apps that open Stremio's title links, then Nuvio's (OpenWith). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="stremio" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="nuvio" />
@@ -126,6 +130,12 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
+        </intent>
+        <!-- [custom] the apps that play a title's trailer (YouTube, SmartTube…) -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="www.youtube.com" />
         </intent>
     </queries>
 
@@ -242,6 +252,17 @@
         </activity>
 
         <!-- My Photos (Home Settings): each photo, its place, in the screensaver or not, the home screen's. -->
+        <activity
+            android:name=".TitleActivity"
+            android:process=":home"
+            android:exported="false"
+            android:label="Free My TV"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
+            android:theme="@style/FreeMyTV.Home" />
+
         <activity
             android:name=".PhotosActivity"
             android:process=":home"

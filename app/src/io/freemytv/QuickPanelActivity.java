@@ -169,8 +169,9 @@ public class QuickPanelActivity extends Activity {
 
         // Motion: the panel coming in, the focus lens (position and size), a press, the grid / Inputs list swap.
         private final Spring show = new Spring(0.5f, 0.78f, 0);
-        private final Spring lensX = new Spring(0.36f, 0.72f, 0), lensY = new Spring(0.36f, 0.72f, 0);
-        private final Spring lensW = new Spring(0.36f, 0.8f, 0), lensH = new Spring(0.36f, 0.8f, 0);
+        private final Spring lensX = new Spring(0.26f, 0.95f, 0), lensY = new Spring(0.26f, 0.95f, 0);   // [custom] quicker, without the bounce
+        private final Spring lensW = new Spring(0.26f, 0.95f, 0), lensH = new Spring(0.26f, 0.95f, 0);
+        private final Glide.Pace pace = new Glide.Pace();
         private final Spring press = new Spring(0.22f, 0.6f, 0);
         private final Spring page = new Spring(0.4f, 0.9f, 0);
         private long lastFrame;
@@ -595,7 +596,7 @@ public class QuickPanelActivity extends Activity {
                 case KeyEvent.KEYCODE_DPAD_DOWN:
                 case KeyEvent.KEYCODE_DPAD_LEFT:
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if (down) move(code);
+                    if (down && !pace.tooSoon(e)) move(code);
                     return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:

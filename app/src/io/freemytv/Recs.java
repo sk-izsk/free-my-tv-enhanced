@@ -63,6 +63,7 @@ final class Recs {
         String length, year;    // [custom] badges too: "1h 46m" / "3 seasons" (top left), "2022" (bottom left), or null
         String genreFit;        // [custom] the genre as the card shows it beside the year (made once per card width); null: not made yet
         int genreFitW = -1;
+        String overview, titleLogo;   // [custom] the opened card's text and TMDB's picture of the title ("/x.png"), or null
         boolean span;           // [custom] year made with a show's last year ("2022–26"); saved lists from before lack it
     }
 
@@ -208,9 +209,13 @@ final class Recs {
     static final class Poster {
         final Bitmap bitmap;
         final BitmapShader shader;
+        final Bitmap soft;               // [custom] tiny and blurred: what the opened card shows until its photo is in
+        final BitmapShader softShader;
 
-        Poster(Bitmap bitmap) {
+        Poster(Bitmap bitmap, Bitmap soft) {
             this.bitmap = bitmap;
+            this.soft = soft;
+            softShader = Frost.filter(new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), BitmapShader.FILTER_MODE_LINEAR);
             shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         }
     }
@@ -632,7 +637,9 @@ final class Recs {
     }
 
     /** Background blur (Prefs.blur()): the ready images are rebuilt with it. */
-    void setBlur(int value) {
+    /** `unit`: the cards open wide (Card focus: Grow), so each photo is built as the opened card too. */
+    void setBlur(int level, boolean unit) {
+        int value = level + (unit ? 3 : 0);   // [custom] one number for the look the pictures were built for
         synchronized (images) {   // with loadImage's check: nothing built for the old one gets in afterwards
             if (value == blur) return;
             blur = value;
@@ -985,11 +992,12 @@ final class Recs {
                 + "&with_genres=" + URLEncoder.encode(ids, "UTF-8") + common).getJSONArray("results");
         Set<String> notForMe = new HashSet<>(Prefs.tasteNo());
         List<Pick> all = new ArrayList<>();
-        Map<Integer, String> metas = new HashMap<>(), ratings = new HashMap<>();   // the year, the rating
+        Map<Integer, String> metas = new HashMap<>(), ratings = new HashMap<>(), stories = new HashMap<>();   // the year, the rating, the story
         for (int i = 0; i < found.length(); i++) {
             JSONObject o = found.getJSONObject(i);
             add(all, o, kind);
             String date = o.optString(kind.equals("movie") ? "release_date" : "first_air_date", "");
+            stories.put(o.optInt("id"), o.isNull("overview") ? "" : o.optString("overview"));
             ratings.put(o.optInt("id"), ratingText(o.optDouble("vote_average", 0)));   // badges on the card
             metas.put(o.optInt("id"), date.length() >= 4 ? date.substring(0, 4) : "");   // the year
         }
@@ -1003,10 +1011,12 @@ final class Recs {
             p.meta = "";   // only the title under a row's card: the rest are badges
             p.year = metas.containsKey(p.id) && !metas.get(p.id).isEmpty() ? metas.get(p.id) : null;
             p.rating = ratings.get(p.id);
+            p.overview = stories.get(p.id);   // the opened card's text
             p.length = kind.equals("movie") ? null : Ui.tr("Series");
             if (kind.equals("movie")) {   // the runtime badge: one small request per movie
                 try {
-                    JSONObject d = get("/movie/" + p.id + "?language=" + lang() + "&append_to_response=watch/providers");   // [custom] the same request brings the providers
+                    JSONObject d = get("/movie/" + p.id + rowQuery());   // [custom] the same request brings the providers, the logo and the ids
+                    rowDetails(p, d);
                     p.length = runtime(d.optInt("runtime"));
                     p.logo = ownerIcon(d);
                 } catch (Exception e) {
@@ -1014,7 +1024,8 @@ final class Recs {
                 }
             } else {   // [custom] a show's seasons and its years ("2022–26"): one small request per show too
                 try {
-                    JSONObject d = get("/tv/" + p.id + "?language=" + lang() + "&append_to_response=watch/providers");   // [custom]
+                    JSONObject d = get("/tv/" + p.id + rowQuery());   // [custom]
+                    rowDetails(p, d);
                     p.logo = ownerIcon(d);
                     String n = seasons(d.optInt("number_of_seasons"));
                     if (n != null) p.length = n;
@@ -1028,6 +1039,78 @@ final class Recs {
             out.add(p);
         }
         return out;
+    }
+
+    private static String rowQuery() {
+        return "?language=" + lang() + "&append_to_response=watch/providers,images,external_ids&include_image_language=null," + Ui.language.replaceAll("-.*", "") + ",en";
+    }
+
+    /** What the opened card shows besides the badges, and the IMDb id for the apps that take Stremio's links. */
+    private void rowDetails(Pick p, JSONObject d) {
+        p.titleLogo = bestLogo(d.optJSONObject("images"));
+        JSONArray genres = d.optJSONArray("genres");
+        if (genres != null && genres.length() > 0) p.genre = genre(genres.optJSONObject(0).optString("name"));
+        JSONObject ext = d.optJSONObject("external_ids");
+        String imdb = ext == null ? "" : ext.optString("imdb_id", "");
+        if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);
+    }
+
+    /** The title's page (TitleActivity) in one request, two where its reviews aren't in the TV's language. Not on the main thread. */
+    TitleActivity.Page loadPage(Pick p) throws IOException, org.json.JSONException {
+        boolean movie = p.kind.equals("movie");
+        String own = Ui.language.replaceAll("-.*", ""), path = "/" + p.kind + "/" + p.id;
+        JSONObject o = get(path + "?language=" + lang() + "&append_to_response=images,credits,videos,reviews,recommendations,external_ids"
+                + "&include_image_language=null," + own + ",en&include_video_language=" + own + ",en");
+        TitleActivity.Page t = new TitleActivity.Page(p);
+        t.title = title(p, o);
+        t.logo = bestLogo(o.optJSONObject("images"));
+        t.rating = ratingText(o.optDouble("vote_average", 0));
+        t.story = o.isNull("overview") ? "" : o.optString("overview");
+        if (!o.isNull("backdrop_path")) t.backdrop = o.optString("backdrop_path");
+        String date = o.optString(movie ? "release_date" : "first_air_date", ""), year = date.length() >= 4 && !"null".equals(date) ? date.substring(0, 4) : null;
+        if (year != null && !movie) year = yearSpan(year, o.optString("last_air_date", ""));
+        List<String> genres = new ArrayList<>();
+        JSONArray a = o.optJSONArray("genres");
+        for (int i = 0; a != null && i < Math.min(3, a.length()); i++) genres.add(genre(a.getJSONObject(i).optString("name")));
+        t.meta = TitleActivity.join(year, movie ? runtime(o.optInt("runtime")) : seasons(o.optInt("number_of_seasons")), String.join(", ", genres));
+        a = array(o, "credits", "cast");
+        for (int i = 0; i < Math.min(8, a.length()); i++) {
+            JSONObject c = a.getJSONObject(i);
+            t.cast.add(new String[] {c.optString("name"), c.optString("character"), c.isNull("profile_path") ? null : c.optString("profile_path")});
+        }
+        a = array(o, "videos", "results");
+        for (int i = 0, best = 0; i < a.length(); i++) {   // a trailer before a teaser, the TV's language before English
+            JSONObject v = a.getJSONObject(i);
+            int rank = (v.optString("type").equals("Trailer") ? 4 : v.optString("type").equals("Teaser") ? 2 : 0) + (v.optString("iso_639_1").equals(own) ? 1 : 0);
+            if (rank < 2 || rank <= best || !v.optString("site").equals("YouTube") || !v.optString("key").matches("[A-Za-z0-9_-]{6,20}")) continue;
+            best = rank;
+            t.trailer = v.optString("key");
+        }
+        a = array(o, "reviews", "results");
+        if (a.length() == 0 && !own.equals("en")) {
+            JSONArray english = get(path + "/reviews?language=en-US").optJSONArray("results");
+            if (english != null) a = english;
+        }
+        for (int i = 0; i < Math.min(12, a.length()); i++) {
+            JSONObject r = a.getJSONObject(i), by = r.optJSONObject("author_details");
+            String text = r.optString("content").replaceAll("<[^>]{0,200}>|\\*\\*|(?<!\\w)_+|_+(?!\\w)|\r", "").trim();
+            int stars = by == null ? 0 : (int) by.optDouble("rating", 0);
+            if (!text.isEmpty()) t.reviews.add(new String[] {r.optString("author"), stars > 0 ? "★ " + stars : null, text});
+        }
+        a = array(o, "recommendations", "results");
+        List<String> no = Prefs.tasteNo();
+        for (int i = 0; i < a.length() && t.more.size() < 14; i++) add(t.more, a.getJSONObject(i), p.kind);
+        t.more.removeIf(m -> m.poster.isEmpty() || no.contains(key(m)));
+        JSONObject ext = o.optJSONObject("external_ids");
+        String imdb = ext == null ? "" : ext.optString("imdb_id", "");
+        if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);
+        return t;
+    }
+
+    private static JSONArray array(JSONObject o, String part, String list) {
+        JSONObject in = o.optJSONObject(part);
+        JSONArray a = in == null ? null : in.optJSONArray(list);
+        return a == null ? new JSONArray() : a;
     }
 
     /** A Trakt title ("movie:603") with its details, added to `out` when it's on one of the TV's services. */
@@ -1053,6 +1136,7 @@ final class Recs {
         Pick k = known.get(key(p));
         if (k == null) return false;
         if (k.length == null && k.year == null && k.id > 0) return false;   // [custom] saved before the badges: fetch them
+        if (k.overview == null && k.id > 0) return false;   // [custom] saved before the opened card had a text: fetch it
         if ("tv".equals(k.kind) && !k.span && k.id > 0) return false;   // [custom] saved before the year span: fetch it
         p.title = k.title;
         p.rating = k.rating;   // [custom]
@@ -1061,6 +1145,8 @@ final class Recs {
         p.genre = k.genre;   // [custom]
         p.logo = k.logo;
         p.span = k.span;   // [custom]
+        p.overview = k.overview;
+        p.titleLogo = k.titleLogo;
         p.backdrop = k.backdrop;
         p.poster = k.poster;
         p.app = k.app;
@@ -1206,11 +1292,13 @@ final class Recs {
     /** Genre, runtime (or seasons) and the service it's on, among the ones the TV has. */
     private void fetchDetails(Pick p) throws Exception {
         JSONObject o = get("/" + p.kind + "/" + p.id
-                + "?language=" + lang() + "&append_to_response=watch/providers,images" + (Config.OPEN_IN_STREMIO ? ",external_ids" : "") + "&include_image_language=null," + Ui.language.replaceAll("-.*", "") + ",en");
+                + "?language=" + lang() + "&append_to_response=watch/providers,images,external_ids&include_image_language=null," + Ui.language.replaceAll("-.*", "") + ",en");
         p.title = title(p, o);
         p.rating = ratingText(o.optDouble("vote_average", 0));   // [custom] the card's badge
         String poster = o.optString("poster_path", "");
         if (!poster.isEmpty() && !"null".equals(poster)) p.poster = poster;
+        p.overview = o.isNull("overview") ? "" : o.optString("overview");   // [custom]
+        p.titleLogo = bestLogo(o.optJSONObject("images"));
         String best = bestBackdrop(o.optJSONObject("images"));
         if (best != null) p.backdrop = best;
         else if (p.backdrop == null && !o.isNull("backdrop_path")) p.backdrop = o.optString("backdrop_path");   // a watchlist title
@@ -1246,6 +1334,7 @@ final class Recs {
         if (p.tag != null) parts.add(0, p.tag);
         JSONObject ext = o.optJSONObject("external_ids");
         String imdb = ext == null ? "" : ext.optString("imdb_id", "");
+        if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);   // [custom] for the apps that take Stremio's links
         String nuvio = p.app == null ? null : nuvio();
         if (nuvio != null) {     // the meta still names the TV's app it's on
             p.servicePkg = p.pkg;   // its switch in Picks from (and the app itself) still decide whether it shows
@@ -1383,9 +1472,9 @@ final class Recs {
 
     /** Nuvio's package when open_in_nuvio is on and the app is on the TV: the release APK first, else Google Play's. */
     private String nuvio() {
-        if (!Config.OPEN_IN_NUVIO) return null;
-        String chosen = OpenWith.first(context);   // [custom] the apps chosen in Open picks with (the Nuvio forks) first
+        String chosen = OpenWith.first(context);   // [custom] the apps chosen in Open picks with first
         if (chosen != null) return chosen;
+        if (!Config.OPEN_IN_NUVIO) return null;
         for (String pkg : NUVIO) if (HomeApps.launchIntent(context.getPackageManager(), pkg) != null) return pkg;
         return null;
     }
@@ -1490,6 +1579,13 @@ final class Recs {
         }
     }
 
+    /** [custom] The IMDb id of a title given as in Nuvio's links ("movie/603", "series/1399"); empty when TMDB has none. */
+    static String imdb(String title) throws IOException, org.json.JSONException {
+        String key = key();
+        if (key.isEmpty()) throw new IOException("no TMDB key");
+        return request("/" + title.replace("series/", "tv/") + "/external_ids", key).optString("imdb_id", "").replace("null", "");
+    }
+
     private JSONObject get(String path) throws IOException, org.json.JSONException {
         String key = key();
         if (key.isEmpty()) throw new IOException("no TMDB key");
@@ -1540,6 +1636,23 @@ final class Recs {
     }
 
     private static final String REJECTED = "TMDB rejected the key";
+
+    /** [custom] TMDB's picture of the title in the TV's language, else in English, else without words; null for none. */
+    private static String bestLogo(JSONObject images) {
+        JSONArray logos = images == null ? null : images.optJSONArray("logos");
+        String best = null;
+        int bestRank = 0;
+        for (int i = 0; logos != null && i < logos.length(); i++) {
+            JSONObject l = logos.optJSONObject(i);
+            String path = l == null ? "" : l.optString("file_path"), language = l == null || l.isNull("iso_639_1") ? "" : l.optString("iso_639_1");
+            if (!path.endsWith(".png")) continue;   // an SVG can't be read here
+            int rank = language.equals(Ui.language.replaceAll("-.*", "")) ? 3 : language.equals("en") ? 2 : 1;
+            if (rank <= bestRank) continue;   // TMDB lists the most voted first
+            best = path;
+            bestRank = rank;
+        }
+        return best;
+    }
 
     private static JSONObject request(String path, String key) throws IOException, org.json.JSONException {
         boolean bearer = key.startsWith("eyJ");   // read access token (v4) or API key (v3)
@@ -1702,7 +1815,7 @@ final class Recs {
             AppLog.w("backdrop \u201c" + p.title + "\u201d: " + bounds.outWidth + "×" + bounds.outHeight + " → " + Backdrop.W + "×" + Backdrop.H);
             boolean forLight = light;
             int level = blur;
-            Backdrop backdrop = Backdrop.make(b, forLight, level);
+            Backdrop backdrop = Backdrop.make(b, forLight, level % 3, level >= 3);
             if (forLight != light || level != blur) return false;   // the design or the blur changed midway: this one is stale
             Poster poster = forLight ? loadPoster(p) : null;
             synchronized (images) {
@@ -1721,6 +1834,21 @@ final class Recs {
         return true;
     }
 
+    /** [custom] A poster file as the card shows it. */
+    static Poster posterOf(Bitmap full) {
+        // A poster is 2:3 and the narrow card a little wider: the strip comes off the bottom (the credits' end), not
+        // half off the top, where the title often is.
+        Bitmap soft = Bitmap.createScaledBitmap(full, 24, 36, true).copy(Bitmap.Config.ARGB_8888, true);   // [custom]
+        int[] px = new int[24 * 36];
+        soft.getPixels(px, 0, 24, 0, 0, 24, 36);
+        ScreenBlur.blur(px, 24, 36, 2, 3);
+        soft.setPixels(px, 0, 24, 0, 0, 24, 36);
+        new android.graphics.Canvas(soft).drawColor(0x73000000);   // white text goes over it
+        Bitmap card = Backdrop.card(full, Backdrop.TALL_W, Backdrop.TALL_H, 0);
+        if (card != full && !full.isRecycled()) full.recycle();   // the decoded 500 × 750 poster is 1.5 MB
+        return new Poster(card, soft);
+    }
+
     /** The poster at the narrow card's size, or null (not downloaded yet or unreadable). */
     private Poster loadPoster(Pick p) {
         File f = posterFile(p);
@@ -1731,11 +1859,7 @@ final class Recs {
             f.delete();
             return null;
         }
-        // A poster is 2:3 and the narrow card a little wider: the strip comes off the bottom (the credits' end), not
-        // half off the top, where the title often is.
-        Bitmap card = Backdrop.card(full, Backdrop.TALL_W, Backdrop.TALL_H, 0);
-        if (card != full && !full.isRecycled()) full.recycle();   // the decoded 500 × 750 poster is 1.5 MB
-        return new Poster(card);
+        return posterOf(full);
     }
 
     Poster poster(Pick p) {
@@ -1754,7 +1878,7 @@ final class Recs {
         }
     }
 
-    private static void prune(File dir) {
+    static void prune(File dir) {
         // A download cut off when the system stopped the app leaves its .part behind.
         long stale = System.currentTimeMillis() - 10 * 60_000L;
         File[] parts = dir.listFiles((d, name) -> name.endsWith(".part"));
@@ -1784,6 +1908,7 @@ final class Recs {
                         .put("tag", p.tag == null ? "" : p.tag).put("loved", p.loved == null ? "" : p.loved).put("logo", p.logo == null ? "" : p.logo).put("mine", p.mine).put("detailed", p.detailed)
                         .put("rating", p.rating == null ? "" : p.rating)   // [custom]
                         .put("length", p.length == null ? "" : p.length).put("year", p.year == null ? "" : p.year).put("span", p.span)
+                        .put("overview", p.overview).put("titleLogo", p.titleLogo)   // [custom] null: left out
                         .put("genre", p.genre == null ? "" : p.genre));   // [custom]
             }
             SharedPreferences.Editor e = cache.edit().putString("picks", a.toString()).putInt("period", period).putLong("listAt", listAt)
@@ -1819,7 +1944,9 @@ final class Recs {
         p.loved = o.optString("loved").isEmpty() ? null : o.optString("loved");
         p.logo = o.optString("logo").isEmpty() ? null : o.optString("logo");
             p.mine = o.optInt("mine");
-            p.detailed = o.optBoolean("detailed");
+            p.overview = o.has("overview") ? o.optString("overview") : null;   // [custom]
+            p.titleLogo = o.has("titleLogo") ? o.optString("titleLogo") : null;
+            p.detailed = o.optBoolean("detailed") && (p.overview != null || p.id < 0);   // saved before the texts: fetched again
             p.rating = o.optString("rating").isEmpty() ? null : o.optString("rating");   // [custom]
             p.length = o.optString("length").isEmpty() ? null : o.optString("length");
             p.year = o.optString("year").isEmpty() ? null : o.optString("year");

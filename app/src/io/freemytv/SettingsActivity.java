@@ -31,6 +31,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeProvider;
+import android.view.animation.AnimationUtils;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.Toast;
@@ -214,7 +215,6 @@ public class SettingsActivity extends Activity {
         private final SettingsActivity activity;
         private final Scene scene = new Scene();
         private final Handler handler = new Handler(Looper.getMainLooper());
-        private final Spring[] pop = new Spring[12];
         private final List<String> appPkgs = new ArrayList<>(), appLabels = new ArrayList<>();
         // The list picker (the app of a remote button): what it shows, which one is in use, where we are.
         private final List<String> pickLabels = new ArrayList<>();
@@ -227,6 +227,7 @@ public class SettingsActivity extends Activity {
         private boolean editingTop;
         private boolean editingInputs;   // the editor edits the drawer's inputs instead of the shelf or top buttons
         private boolean editingOpenWith;   // [custom] the editor edits the apps picks open in (OpenWith)
+        private boolean trailerMode;       // [custom] … or, with it, the apps trailers open in
         private boolean editingGenres;     // [custom] the editor edits Your taste's genres (Taste)
         private boolean editingShortcuts;  // [custom] the editor edits the drawer's shortcuts (Home Settings > Shortcuts)
         private boolean genreRowsMode;     // [custom] … or, with it, the genre rows under the shelf (GenreRows, at most 3)
@@ -282,7 +283,7 @@ public class SettingsActivity extends Activity {
         private int whyState = -1;
         private String errorShown;
         private final Spoken spoken;
-        private long startedAt, lastNanos, pendingAt, lastSky;
+        private long startedAt, lastFrame, pendingAt, lastSky;
         // The aurora's own clock, which runs only in the frames drawn: it rests with the screen, and the next key or the
         // minute's redraw doesn't jump it ahead (at this speed, a minute moves it a whole noise cell).
         private float skySeconds;
@@ -357,7 +358,6 @@ public class SettingsActivity extends Activity {
         SettingsView(SettingsActivity a) {
             super(a);
             activity = a;
-            for (int i = 0; i < pop.length; i++) pop[i] = new Spring(0.28f, 0.85f, 0);
             Shaders.settings(scene.palette);
             scene.setMotion(0.5f, 0.2f);
             phone = HomeMode.phone(a);
@@ -373,6 +373,7 @@ public class SettingsActivity extends Activity {
                 @Override public boolean bounds(int id, Rect out) {
                     if (id < 1 || id > rowCount()) return false;
                     rowBox(id - 1).round(out);
+                    out.offset(burnX, Math.round(OFF * k) + burnY);   // [custom] where it is drawn
                     return true;
                 }
                 @Override public int focused() { return focus + 1; }
@@ -501,7 +502,7 @@ public class SettingsActivity extends Activity {
             clampHomeScroll();
             liveButtonText = null;   // the device on the port may have another name by now
             startedAt = SystemClock.uptimeMillis();
-            lastNanos = 0;
+            lastFrame = 0;
             handler.post(poll);
             if (watchGrantPending) handler.postDelayed(askWatch, WATCH_GRANT_MS);
             invalidate();
@@ -531,7 +532,34 @@ public class SettingsActivity extends Activity {
         @Override public void doFrame(long frameTimeNanos) {
             framePending = false;
             if (!running) return;
-            invalidate();
+            super.invalidate();   // [custom] the next frame of a movement: the texts stay as they are
+        }
+
+        // [custom] Whatever changes what the screen says calls invalidate(), so the texts are made again only then, and the
+        // frames of a movement (doFrame) reuse them.
+        private boolean stale = true, fresh;   // stale: something changed; fresh: this frame makes the texts again
+        private int lastRow = -1;              // updatesRow, -1: count again
+        private String[] shownLabels, shownValues;
+        private String shownHint;
+        private final java.util.HashMap<String, StaticLayout> hints = new java.util.HashMap<>();
+        private final java.util.HashMap<String, String> fitted = new java.util.HashMap<>();   // the text -> cut to fit
+        private final java.util.HashMap<String, Float> fittedTo = new java.util.HashMap<>();
+        private TextPaint hint, headingFit, rowLabelFit;
+
+        @Override public void invalidate() {
+            stale = true;
+            lastRow = -1;
+            super.invalidate();
+        }
+
+        /** `text` cut to `width`, kept until the screen's texts change (paints whose measure never changes with color). */
+        private String fit(String text, TextPaint paint, float width) {
+            Float was = fittedTo.get(text);
+            if (was == null || was != width) {
+                fittedTo.put(text, width);
+                fitted.put(text, TextUtils.ellipsize(text, paint, width, TextUtils.TruncateAt.END).toString());
+            }
+            return fitted.get(text);
         }
 
         @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
@@ -570,6 +598,11 @@ public class SettingsActivity extends Activity {
             shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
             shadow.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
             heading = Ui.text(Ui.displaySemibold, 40 * k, 0xFFFFFFFF);
+            headingFit = new TextPaint(heading);   // [custom]
+            rowLabelFit = new TextPaint(rowLabel);
+            hint = new TextPaint(Ui.text(Ui.regular, 19 * k, 0x8CFFFFFF));
+            hints.clear();
+            stale = true;
             // [custom] The panel's glass, as Weatherglass TV's (and TV Status's): night glass, the light on its top edge, a rim.
             glass = new Paint(Paint.ANTI_ALIAS_FLAG);
             glass.setColor(0x9E0B0B0D);
@@ -640,12 +673,12 @@ public class SettingsActivity extends Activity {
                 case MAIN: return 10;
                 case ABOUT: return 0;
                 case HOME_CHOICE: return 2;
-                case HOME_SETTINGS: return Math.min(SETTINGS_VISIBLE, settingLabels().length);
+                case HOME_SETTINGS: return Math.min(SETTINGS_VISIBLE, gRows.length);
                 case PICKER: return Math.min(PICK_VISIBLE, pickLabels.size());
                 case SHELF_EDIT: return Math.min(PICK_VISIBLE, shelfRows.size());
                 case POWER: return powerRows().length;
                 case TMDB_KEY: return keyRowIds.length;
-                case PICKS: return picksLabels().length;
+                case PICKS: return cardFocusRow() + 10;   // [custom] picksLabels, without making them
                 case PICK_FROM: return Math.min(PICK_VISIBLE, services.size());
                 case WATCH_APPS: return Math.min(PICK_VISIBLE, listSize());
                 default: return Prefs.KEYS.length;
@@ -654,14 +687,24 @@ public class SettingsActivity extends Activity {
 
         @Override protected void onDraw(Canvas c) {
             if (w == 0) return;
-            long now = System.nanoTime();
-            float dt = lastNanos == 0 ? 1 / 60f : Math.min(0.05f, (now - lastNanos) / 1e9f);
-            lastNanos = now;
-            boolean moving = screen == MAIN && busy(); // Only the main list draws the switch spinner.
-            for (int i = 0; i < pop.length; i++) {
-                pop[i].target = i == focus && i < rowCount() ? 1 : 0;
-                moving |= pop[i].step(dt);
+            fresh = stale;
+            stale = false;
+            if (fresh) {
+                fitted.clear();
+                fittedTo.clear();
             }
+            long now = AnimationUtils.currentAnimationTimeMillis();   // [custom] the frame's own time, even from one to the next
+            float dt = lastFrame == 0 ? 1 / 60f : Math.min(0.05f, (now - lastFrame) / 1000f);
+            boolean moving = screen == MAIN && busy(); // Only the main list draws the switch spinner.
+            clampHomeScroll();
+            followPicks();
+            boolean lit = rowCount() > 0;   // About has no rows
+            boolean samePage = page() == hlPage;
+            moving |= stepPage(now, samePage);
+            moving |= stepScroll(now, samePage) | stepNudge(now);
+            if (lit) moving |= stepHighlight(now, page());
+            else hlPage = page();
+            lastFrame = moving ? now : 0;   // [custom] a movement after a rest starts with one normal frame
             // Frames only while something moves; whatever changes the screen calls invalidate(), which starts them again.
             if (running && moving && !framePending) {
                 framePending = true;
@@ -680,6 +723,23 @@ public class SettingsActivity extends Activity {
             c.save();
             c.translate(burnX, OFF * k + burnY);   // [custom]   // the panel sits in the middle of the screen's height
             drawPanel(c);
+            // A new page arrives: the panel stays, its content slides in and fades as one recording, not as an extra layer.
+            boolean arriving = enter < 1 && c.isHardwareAccelerated();
+            Canvas screenCanvas = c;
+            c.save();
+            if (arriving) {
+                c.clipRect(DX * k, 0, DR * k, h);
+                c.translate(pageDir * 40 * k * (1 - enter), 0);
+                if (lit) drawHighlight(c);
+                if (pageLayer == null) pageLayer = Recording.create("settings-page");
+                pageLayer.setPosition(0, 0, w, h);
+                pageLayer.setAlpha(enter);
+                pageLayer.setHasOverlappingRendering(false);
+                c = pageLayer.beginRecording(w, h);
+            }
+            c.save();
+            c.translate(0, nudge);
+            if (lit && !arriving) drawHighlight(c);
             if (screen == MAIN) drawHeading(c, null);
 
             if (screen == MAIN) drawMain(c, seconds); else if (screen == HOME_CHOICE) drawChoice(c); else if (screen == PICKER) drawPicker(c); else if (screen == SHELF_EDIT) drawShelfEditor(c);
@@ -688,8 +748,161 @@ public class SettingsActivity extends Activity {
             else if (screen == WATCH_APPS) drawWatchApps(c);
             else if (screen == ABOUT) drawAbout(c);
             else drawList(c);
-            drawScrollbar(c);
             c.restore();
+            drawScrollbar(c);
+            if (arriving) {
+                pageLayer.endRecording();
+                pageLayer.draw(screenCanvas);
+            }
+            screenCanvas.restore();
+            screenCanvas.restore();
+        }
+
+        // MARK: - [custom] The highlight: one white pill that travels from row to row (Stremio Origin's motion: 0.2 s, most of
+        // it in the first frames). A new press starts from where it is now, so fast presses make one movement.
+
+        private float hlTop, hlBottom, hlFromTop, hlFromBottom, hlToTop, hlToBottom;   // px, in the panel's coordinates
+        private long hlAt;
+        private int hlPage = -1;
+
+        /** Which page is on screen: a group of Home Settings and each picker count as their own. */
+        private int page() {
+            return screen * 100 + (screen == HOME_SETTINGS ? group + 1 : screen == PICKER ? pickFor + 50 : 0);
+        }
+
+        /** Picks has more rows than the panel holds: a window that follows the focus. */
+        private void followPicks() {
+            if (screen != PICKS) return;
+            int rows = rowCount();
+            picksTop = Math.max(0, Math.min(picksTop, focus));
+            if (focus >= picksTop + SETTINGS_VISIBLE) picksTop = focus - SETTINGS_VISIBLE + 1;
+            picksTop = Math.max(0, Math.min(picksTop, rows - Math.min(SETTINGS_VISIBLE, rows)));
+        }
+
+        /** Moves the highlight toward the focused row; true while it is on its way. On a new page it appears in place. */
+        private boolean stepHighlight(long now, int page) {
+            RectF box = rowBox(focus);
+            if (page != hlPage) {
+                hlPage = page;
+                hlFromTop = hlToTop = hlTop = box.top;
+                hlFromBottom = hlToBottom = hlBottom = box.bottom;
+                hlAt = 0;
+                return false;
+            }
+            if (box.top != hlToTop || box.bottom != hlToBottom) {
+                hlFromTop = hlTop;
+                hlFromBottom = hlBottom;
+                hlToTop = box.top;
+                hlToBottom = box.bottom;
+                hlAt = now - 16;   // it leaves on this very frame
+            }
+            float t = Math.min(1, (now - hlAt) / Glide.MS), e = Glide.SNAP.getInterpolation(t);
+            hlTop = hlFromTop + (hlToTop - hlFromTop) * e;
+            hlBottom = hlFromBottom + (hlToBottom - hlFromBottom) * e;
+            return t < 1;
+        }
+
+        // A page comes in from the right on the way in and from the left on the way back. Keys work meanwhile.
+        private static final float PAGE_MS = 240;
+        private long pageAt;
+        private int pageDir, pageDepth;
+        private float enter = 1;
+        private Recording pageLayer;
+
+        /** How deep the page is under the main menu: which way a new one comes in. */
+        private int depth() {
+            switch (screen) {
+                case MAIN: return 0;
+                case HOME_SETTINGS: return group < 0 ? 1 : 2;
+                case PICKS: case WATCH_APPS: case TMDB_KEY: return 3;
+                case SHELF_EDIT: return editingShortcuts ? 3 : editingOpenWith || editingGenres ? 4 : 1;
+                case PICK_FROM: return 4;
+                case PICKER: return pickFor == PICK_ALBUM ? 6 : 5;
+                default: return 1;
+            }
+        }
+
+        private boolean stepPage(long now, boolean samePage) {
+            if (!samePage) {
+                boolean first = hlPage == -1;   // Settings just opened: the window's own animation is enough
+                int depth = depth();
+                pageDir = depth < pageDepth ? -1 : 1;
+                pageDepth = depth;
+                pageAt = first ? 0 : now - 16;
+            }
+            enter = Glide.SNAP.getInterpolation(Math.min(1, (now - pageAt) / PAGE_MS));
+            return enter < 1;
+        }
+
+        // A list that scrolls glides under the still highlight: `slide` is how far its rows are from their places, in rows
+        // (above 0: still coming up from below), and the row that leaves is drawn until it is out.
+        private static final float SCROLL_MS = 180;
+        private int listTop;
+        private long slideAt;
+        private float slide, slideFrom;
+
+        private boolean stepScroll(long now, boolean samePage) {
+            int top = screen == PICKS ? picksTop : scrolling() ? pickScroll : 0;
+            if (!samePage) {
+                slideFrom = 0;
+            } else if (top != listTop) {
+                slideFrom = Math.max(-1, Math.min(1, slide + top - listTop));   // never more than one row behind
+                slideAt = now - 16;
+            }
+            listTop = top;
+            float t = Math.min(1, (now - slideAt) / SCROLL_MS);
+            slide = slideFrom * (1 - Glide.SNAP.getInterpolation(t));
+            if (t >= 1) slide = slideFrom = 0;
+            return slide != 0;
+        }
+
+        /** The rows to draw, counted from the first visible one: with a list on the move, the one leaving too. */
+        private int firstRow(int from) {
+            return slide > 0 && from > 0 ? -1 : 0;
+        }
+
+        private int endRow(int rows, int from, int size) {
+            return slide < 0 && from + rows < size ? rows + 1 : rows;
+        }
+
+        /** Rows on the move stay inside the list. Restore after the rows. */
+        private void clipRows(Canvas c, int rows) {
+            c.save();
+            if (slide != 0) c.clipRect(DX * k, (LIST_TOP + 20) * k, DR * k, (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) - LIST_ROW_GAP) * k);
+        }
+
+        // The end of a list: a small push that springs back says there is no more.
+        private static final float NUDGE_MS = 240;
+        private long nudgeAt;
+        private int nudgeDir;
+        private float nudge;
+
+        private void nudge(int dir) {
+            nudgeDir = dir;
+            nudgeAt = AnimationUtils.currentAnimationTimeMillis();
+        }
+
+        private boolean stepNudge(long now) {
+            float t = nudgeAt == 0 ? 1 : Math.min(1, Math.max(0, now - nudgeAt) / NUDGE_MS);
+            nudge = t >= 1 ? 0 : -nudgeDir * 8 * k * (float) Math.sin(Math.PI * t) * (1 - t);
+            if (t >= 1) nudgeAt = 0;
+            return nudgeAt != 0;
+        }
+
+        /** Under the rows' texts, so nothing it passes is hidden. */
+        private void drawHighlight(Canvas c) {
+            float r = 18 * k;
+            tmp.set(LIST_X * k, hlTop + 10 * k, LIST_R * k, hlBottom + 10 * k);
+            shadow.setColor(Ui.alpha(0xFF000000, 0.4f * enter));
+            shadows.draw(c, tmp, r, 22 * k, shadow);
+            tmp.offset(0, -10 * k);
+            white.setAlpha(Math.round(255 * enter));
+            c.drawRoundRect(tmp, r, r, white);
+        }
+
+        /** How much of this row the highlight covers (0 to 1): its text turns dark as the highlight reaches it. */
+        private float covered(RectF row) {
+            return Ui.clamp((Math.min(row.bottom, hlBottom) - Math.max(row.top, hlTop)) / row.height());
         }
 
         // MARK: - [custom] The glass panel (Weatherglass TV's settings look)
@@ -799,7 +1012,7 @@ public class SettingsActivity extends Activity {
             c.scale(-1, 1, bx, cy);
             Symbols.draw(getContext(), c, "chevron_right", bx, cy, 22 * k, 0xFFFFFFFF);
             c.restore();
-            c.drawText(TextUtils.ellipsize(text, new TextPaint(heading), (LIST_R - LIST_X - 100) * k, TextUtils.TruncateAt.END).toString(),
+            c.drawText(fit(text, headingFit, (LIST_R - LIST_X - 100) * k),
                     (LIST_X + 76) * k, cy + Ui.halfCap(heading), heading);
         }
 
@@ -813,7 +1026,7 @@ public class SettingsActivity extends Activity {
                 trackTop = ABOUT_VIEW_T;
                 trackH = visible;
             } else {
-                int n = screen == PICKS ? picksLabels().length : scrolling() ? listSize() : 0;
+                int n = screen == PICKS ? rowCount() : scrolling() ? listSize() : 0;
                 int rows = screen == PICKS ? Math.min(SETTINGS_VISIBLE, n) : rowCount();
                 total = n;
                 visible = rows;
@@ -936,10 +1149,13 @@ public class SettingsActivity extends Activity {
             boolean working = busy();
             String busyText = busyText();
             String mode = freeActive() ? "Free My TV Enhanced" : Ui.tr("Original");
-            String[] labels = {Ui.tr("Home Screen"), Ui.tr("Screensaver"),
+            if (fresh || shownLabels == null) {   // [custom] kept while something moves
+                shownLabels = new String[] {Ui.tr("Home Screen"), Ui.tr("Screensaver"),
                     Ui.tr("Home Settings"), Ui.tr("Shelf"), Ui.tr("Top Buttons"), Ui.tr("Inputs"),
                     Ui.tr("Remote Buttons"), Ui.tr("Sleep Timer"), Ui.tr("TV Settings"), Ui.tr("About")};
-            String[] values = {working ? "" : mode, Ui.tr("Preview"), "", "", "", "", "", "", "", ""};
+                shownValues = new String[] {working ? "" : mode, Ui.tr("Preview"), "", "", "", "", "", "", "", ""};
+            }
+            String[] labels = shownLabels, values = shownValues;
             for (int i = 0; i < labels.length; i++) {
                 float y = (MAIN_TOP + i * (ROW_H + MAIN_GAP) + (i == labels.length - 1 ? 12 : 0)) * k;
                 if (i == labels.length - 1) {   // a hairline sets About apart at the bottom
@@ -948,7 +1164,7 @@ public class SettingsActivity extends Activity {
                     glass.setColor(0x9E0B0B0D);
                 }
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 boolean off = unavailable(i) != null;
                 int ink = off ? blend(0x73FFFFFF, 0x731C1C1E, f) : blend(0xF2FFFFFF, INK, f);
                 float cy = rowRect.centerY(), ix = rowRect.left + 39 * k;
@@ -969,14 +1185,14 @@ public class SettingsActivity extends Activity {
                     // Switching: the current step in place of the value, with the spinning arc.
                     String text = busyText.isEmpty() ? Ui.tr("Starting…") : busyText;
                     rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
-                    String shown = TextUtils.ellipsize(text, new TextPaint(rowValue), 300 * k, TextUtils.TruncateAt.END).toString();
+                    String shown = fit(text, rowValueFit, 300 * k);
                     c.drawText(shown, right, base, rowValue);
                     float sx = right - rowValue.measureText(shown) - 26 * k;
                     spinner.setColor(blend(0xFFFFFFFF, INK, f));
                     Ui.spinner(c, sx, cy, 12 * k, seconds * 1.3f, spinner);
                 } else {
                     rowValue.setColor(blend(0x8CFFFFFF, 0x8C1C1C1E, f));
-                    c.drawText(TextUtils.ellipsize(values[i], new TextPaint(rowValue), 300 * k, TextUtils.TruncateAt.END).toString(), right, base, rowValue);
+                    c.drawText(fit(values[i], rowValueFit, 300 * k), right, base, rowValue);
                 }
             }
 
@@ -1004,11 +1220,14 @@ public class SettingsActivity extends Activity {
         }
 
         /** A hint under a list: wrapped inside the panel, on up to two lines, a little smaller. */
-        private void hintBlock(Canvas c, String text, float x, float y, Paint p) {
-            TextPaint tp = new TextPaint(p);
-            tp.setTextSize(19 * k);
-            StaticLayout l = StaticLayout.Builder.obtain(text, 0, text.length(), tp, Math.round((LIST_R - LIST_X - 60) * k))
-                    .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build();
+        private void hintBlock(Canvas c, String text, float x, float y) {
+            StaticLayout l = hints.get(text);
+            if (l == null) {
+                if (hints.size() > 40) hints.clear();   // "3 / 20" makes one per row
+                l = StaticLayout.Builder.obtain(text, 0, text.length(), hint, Math.round((LIST_R - LIST_X - 60) * k))
+                        .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build();
+                hints.put(text, l);
+            }
             c.save();
             c.translate(x, y - l.getLineBaseline(0));
             l.draw(c);
@@ -1051,29 +1270,10 @@ public class SettingsActivity extends Activity {
             return y + (Recs.watchmodeKey().isEmpty() ? 78 : 108) * k;
         }
 
-        /** List row: no background; focused, white with a shadow (the Apple TV focus). Returns how focused it is. */
         /** [custom] The orange dot after a row's label: something new behind it. */
         private void drawNews(Canvas c, float x, String label) {
             newsDot.setColor(0xFFFF9F0A);
             c.drawCircle(x + rowLabel.measureText(label) + 16 * k, rowRect.centerY(), 6 * k, newsDot);
-        }
-
-        private float drawRowBackground(Canvas c, int i) {
-            float f = Ui.clamp(pop[i].value);
-            if (f > 0.01f) {
-                float s = 1 + 0.02f * f;
-                float cx = rowRect.centerX(), cy = rowRect.centerY();
-                tmp.set(cx - rowRect.width() * s / 2, cy - rowRect.height() * s / 2, cx + rowRect.width() * s / 2, cy + rowRect.height() * s / 2);
-                float r = 18 * k * s;
-                tmp.offset(0, 10 * k * f);
-                shadow.setColor(Ui.alpha(0xFF000000, 0.4f * f));
-                c.drawRoundRect(tmp, r, r, shadow);
-                tmp.offset(0, -10 * k * f);
-                white.setAlpha(Math.round(255 * f));
-                c.drawRoundRect(tmp, r, r, white);
-                rowRect.set(tmp);
-            }
-            return f;
         }
 
         private float drawComparison(Canvas c, float y) {
@@ -1133,7 +1333,7 @@ public class SettingsActivity extends Activity {
             for (int i = 0; i < 2; i++) {
                 float y = (LIST_TOP + 20 + i * (CHOICE_H + ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + CHOICE_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 rowSub.setColor(blend(0x8CFFFFFF, 0x991C1C1E, f));
                 c.drawText(options[i][0], rowRect.left + 30 * k, rowRect.top + 44 * k, rowLabel);
@@ -1145,8 +1345,7 @@ public class SettingsActivity extends Activity {
             }
             float hy = (LIST_TOP + 20 + 2 * (CHOICE_H + ROW_GAP) + 40) * k;
             if (!HomeMode.AMAZON) {
-                Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
-                hintBlock(c, Ui.tr("Switching takes a few seconds; the screen blinks while it measures."), LIST_X * k + 30 * k, hy, hint);
+                hintBlock(c, Ui.tr("Switching takes a few seconds; the screen blinks while it measures."), LIST_X * k + 30 * k, hy);
             } else if (freeActive() && !fireService) {
                 // Fire TV: Free My TV mode is only complete with the accessibility service, turned on by hand where the
                 // switch has no ADB. Said here, where the choice is made, not only in the notice after the switch.
@@ -1253,7 +1452,7 @@ public class SettingsActivity extends Activity {
         /** The row under the pointer, counted from the list's first row (pickScroll's offset included). */
         private int rowAt(float x, float y) {
             x -= burnX;   // the rows are drawn that far from their resting places (BurnIn)
-            y -= burnY;
+            y -= OFF * k + burnY;   // [custom] and the panel sits OFF lower
             if (x < LIST_X * k || x > LIST_R * k) return -1;
             for (int i = 0; i < rowCount(); i++) {
                 if (screen == PICKS && (i < picksTop || i >= picksTop + SETTINGS_VISIBLE)) continue;   // off the window
@@ -1301,9 +1500,12 @@ public class SettingsActivity extends Activity {
             invalidate();
         }
 
+        private final Glide.Pace pace = new Glide.Pace();   // [custom]
+
         boolean onKey(KeyEvent e) {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             if (screen == ABOUT && down && e.getRepeatCount() == 0) learn(e);   // [custom] then the key goes on as before
+            if (down && pace.tooSoon(e)) return true;   // [custom]
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
                     if (screen == ABOUT) {
@@ -1313,6 +1515,7 @@ public class SettingsActivity extends Activity {
                     if (down && screen == HOME_SETTINGS && curRow() == TOP_ROW) commitWatch();
                     if (down && focus > 0) focus--;
                     else if (down && scrolling() && pickScroll > 0) pickScroll--;
+                    else if (down && e.getRepeatCount() == 0) nudge(-1);   // [custom]
                     invalidate();
                     spoken.focusMoved();
                     return true;
@@ -1324,6 +1527,7 @@ public class SettingsActivity extends Activity {
                     if (down && screen == HOME_SETTINGS && curRow() == TOP_ROW) commitWatch();
                     if (down && focus < rowCount() - 1) focus++;
                     else if (down && scrolling() && pickScroll + rowCount() < listSize()) pickScroll++;
+                    else if (down && e.getRepeatCount() == 0) nudge(1);   // [custom]
                     invalidate();
                     spoken.focusMoved();
                     return true;
@@ -1379,7 +1583,7 @@ public class SettingsActivity extends Activity {
                                 editingShortcuts = false;
                                 showSettingsRow(shortcutsRow());
                             } else if (screen == SHELF_EDIT && (editingOpenWith || editingGenres)) {   // [custom] back to its row
-                                focus = cardFocusRow() + (editingGenres ? (genreRowsMode ? 6 : 5) : 2);
+                                focus = cardFocusRow() + (editingGenres ? (genreRowsMode ? 6 : 5) : trailerMode ? 9 : 2);
                                 editingOpenWith = editingGenres = false;
                                 pickScroll = 0;
                                 screen = PICKS;
@@ -1444,7 +1648,7 @@ public class SettingsActivity extends Activity {
         /** Home Settings got shorter under the focus (the Dollar row went): the scroll and the focus stay inside the list. */
         private void clampHomeScroll() {
             if (screen != HOME_SETTINGS) return;
-            int rows = settingLabels().length;
+            int rows = gRows.length;
             int maxScroll = Math.max(0, rows - SETTINGS_VISIBLE);
             if (pickScroll > maxScroll) pickScroll = maxScroll;
             int visible = Math.min(SETTINGS_VISIBLE, rows);
@@ -1516,7 +1720,8 @@ public class SettingsActivity extends Activity {
 
         /** The Updates row: the last one, after the coins and the keys. */
         private int updatesRow() {
-            return allLabels().length - 1;
+            if (lastRow < 0) lastRow = allLabels().length - 1;
+            return lastRow;
         }
 
         private int keyRow() {
@@ -1575,7 +1780,8 @@ public class SettingsActivity extends Activity {
                     r.add(BLUR_ROW); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(smallClockRow()); r.add(1); r.add(SOUNDS_ROW);
                     r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     break;
-                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow()); r.add(usualRow()); r.add(lockRow());   // [custom] r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
+                case 1: r.add(TOP_ROW); r.add(shortcutsRow()); r.add(guestRow()); r.add(usualRow()); r.add(lockRow());   // [custom]
+                    r.add(ANDROID_APPS_ROW); r.add(BLUETOOTH_ROW); r.add(RECENTS_ROW); r.add(PLAYING_ROW); break;
                 case 2: r.add(PHOTOS_ROW); r.add(SAVER_ROW); break;
                 case 3: r.add(PICKS_ROW); r.add(WATCH_ROW); break;
                 case 4:
@@ -1599,6 +1805,7 @@ public class SettingsActivity extends Activity {
         }
 
         private void setGroup(int g) {
+            lastRow = -1;
             group = g;
             gRows = buildRows(g);
         }
@@ -1851,7 +2058,7 @@ public class SettingsActivity extends Activity {
             String[] base = Trakt.available() ? new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime"), "Trakt"}
                     : new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime")};
             return withCustom(base, Ui.tr("Card focus"), Ui.tr("Time and weather"), Ui.tr("Open picks with"),   // [custom]
-                    Ui.tr("Continue Watching row"), Ui.tr("Suggestions"), Ui.tr("Your taste"), Ui.tr("Genre rows"), Ui.tr("Performance mode"));
+                    Ui.tr("Continue Watching row"), Ui.tr("Suggestions"), Ui.tr("Your taste"), Ui.tr("Genre rows"), Ui.tr("Performance mode"), Ui.tr("Title page"), Ui.tr("Open trailers with"));
         }
 
         private String[] picksValues() {
@@ -1860,8 +2067,9 @@ public class SettingsActivity extends Activity {
             String[] base = Trakt.available() ? new String[] {String.valueOf(Prefs.cards()), from, animation, traktValue()}
                     : new String[] {String.valueOf(Prefs.cards()), from, animation};
             return withCustom(base, Prefs.cardHighlight() ? Ui.tr("Highlight") : Ui.tr("Grow"),   // [custom]
-                    onOff(Prefs.titleClock()), openWithValue(), onOff(Prefs.cwRow()),
-                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), performanceValue());
+                    onOff(Prefs.titleClock()), openWithValue(OpenWith.chosen(getContext())), onOff(Prefs.cwRow()),
+                    Taste.on() ? Ui.tr("Your taste") : Ui.tr("Trending"), tasteValue(), genreRowsValue(), performanceValue(), onOff(Prefs.titlePage()),
+                    Prefs.trailerWith().isEmpty() ? Ui.tr("Automatic") : openWithValue(OpenWith.trailerChoice(getContext())));
         }
 
         // [custom] The owner's rows at the end of the Picks screen (ENHANCED.md): Card focus, Time and weather, Open
@@ -1912,21 +2120,23 @@ public class SettingsActivity extends Activity {
             screen = SHELF_EDIT;
         }
 
-        private String openWithValue() {
-            List<String[]> apps = OpenWith.chosen(getContext());
+        private String openWithValue(List<String[]> apps) {
             if (apps.isEmpty()) return Ui.tr("services|None");
             return apps.size() == 1 ? apps.get(0)[1] : Ui.trf("{n} apps", "n", apps.size());
         }
 
-        private void openOpenWithEditor() {
+        /** The apps picks open in, or (forTrailers) the title page's trailers. */
+        private void openOpenWithEditor(boolean forTrailers) {
             editingTop = false;
             editingInputs = false;
             editingGenres = false;
             editingShortcuts = false;
             editingOpenWith = true;
-            List<String[]> candidates = OpenWith.candidates(getContext());
+            trailerMode = forTrailers;
+            Context c = getContext();
+            List<String[]> candidates = OpenWith.all(c, forTrailers ? OpenWith.trailerApps(c) : OpenWith.candidates(c));
             shelfOrder.clear();
-            for (String pkg : Prefs.openWith()) {
+            for (String pkg : forTrailers ? Prefs.trailerWith() : Prefs.openWith()) {
                 for (String[] app : candidates) if (app[0].equals(pkg) && !shelfOrder.contains(pkg)) shelfOrder.add(pkg);
             }
             rebuildShelfRows(candidates);
@@ -2109,21 +2319,23 @@ public class SettingsActivity extends Activity {
         /** Why row `i` can't be used here, for the person to read; null where it works. */
         private String unavailable(int i) {
             int n = rowCount();
-            if (i < 0 || i >= n) return null;
+            // [custom] One row more at each end: a list on the move also draws the row that leaves (whyRows starts at row -1).
+            if (i < -1 || i > n) return null;
             boolean d = screen == HOME_SETTINGS && dollar();
-            if (whyRows == null || whyRows.length != n || whyScreen != screen || whyScroll != pickScroll || whyDollar != d) {
-                whyRows = new String[n];
+            if (whyRows == null || whyRows.length != n + 2 || whyScreen != screen || whyScroll != pickScroll || whyDollar != d) {
+                whyRows = new String[n + 2];
                 whyScreen = screen;
                 whyScroll = pickScroll;
                 whyDollar = d;
-                for (int r = 0; r < n; r++) {
+                for (int r = scrolling() ? -1 : 0; r < (scrolling() ? n + 1 : n); r++) {
+                    if (scrolling() && (pickScroll + r < 0 || pickScroll + r >= listSize())) continue;
                     String need = need(r);
-                    whyRows[r] = screen == HOME_SETTINGS && rowOf(pickScroll + r) >= COIN_ROWS && rowOf(pickScroll + r) < contrastRow() && !Prefs.quotes()
+                    whyRows[r + 1] = screen == HOME_SETTINGS && rowOf(pickScroll + r) >= COIN_ROWS && rowOf(pickScroll + r) < contrastRow() && !Prefs.quotes()
                             ? Ui.tr("Turn on the Quotes widget to pick its coins.")
                             : need == null ? null : Capabilities.missing(getContext(), need);
                 }
             }
-            return whyRows[i];
+            return whyRows[i + 1];
         }
 
         /** OK on Export settings: writes the file and says where it is. */
@@ -2429,6 +2641,8 @@ public class SettingsActivity extends Activity {
                     Prefs.setCardHighlight(!Prefs.cardHighlight());
                 } else if (focus == cardFocusRow() + 1) {        // [custom]
                     Prefs.setTitleClock(!Prefs.titleClock());
+                } else if (focus == cardFocusRow() + 8) {        // [custom]
+                    Prefs.setTitlePage(!Prefs.titlePage());
                 } else if (focus == cardFocusRow() + 7) {        // [custom] Performance mode: Auto, Full, Light
                     Prefs.stepPerformanceMode(dir);
                 } else if (focus == cardFocusRow() + 4) {        // [custom] Suggestions
@@ -2937,7 +3151,7 @@ public class SettingsActivity extends Activity {
             for (int i = 0; i < rows; i++) {
                 float y = (LIST_TOP + 20 + i * pitch) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 c.drawText(keyLabel(keyRowIds[i]), rowRect.left + 30 * k, rowRect.centerY() + Ui.halfCap(rowLabel), rowLabel);
             }
@@ -3084,7 +3298,7 @@ public class SettingsActivity extends Activity {
 
         private int listSize() {
             if (screen == WATCH_APPS) return watchApps == null ? 0 : watchApps.size() + (watchHiddenCount > 0 ? 1 : 0);
-            return screen == SHELF_EDIT ? shelfRows.size() : screen == HOME_SETTINGS ? settingLabels().length : screen == PICK_FROM ? services.size() : pickLabels.size();
+            return screen == SHELF_EDIT ? shelfRows.size() : screen == HOME_SETTINGS ? gRows.length : screen == PICK_FROM ? services.size() : pickLabels.size();
         }
 
         // MARK: - Continue Watching apps
@@ -3242,35 +3456,36 @@ public class SettingsActivity extends Activity {
 
         private void drawWatchApps(Canvas c) {
             drawHeading(c, Ui.tr("Continue Watching apps"));
-            Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             if (watchApps == null || watchApps.isEmpty() && watchHiddenCount == 0) {
                 hintBlock(c, watchApps == null ? Ui.tr("Looking for the apps…")
-                        : Ui.tr("No app on this TV shares what you watch."), LIST_X * k + 30 * k, (LIST_TOP + 56) * k, hint);
+                        : Ui.tr("No app on this TV shares what you watch."), LIST_X * k + 30 * k, (LIST_TOP + 56) * k);
                 return;
             }
             Set<String> off = Prefs.watchOff();
             int rows = rowCount();
-            for (int i = 0; i < rows; i++) {
+            clipRows(c, rows);
+            for (int i = firstRow(pickScroll), end = endRow(rows, pickScroll, listSize()); i < end; i++) {
                 int at = pickScroll + i;
                 boolean hiddenRow = at == watchApps.size();
                 boolean on = hiddenRow || !off.contains(watchApps.get(at)[0]);
-                float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
+                float y = (LIST_TOP + 20 + (i + slide) * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(on ? 0xF2FFFFFF : 0x80FFFFFF, on ? INK : 0x801C1C1E, f));
                 rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
                 float base = rowRect.centerY() + Ui.halfCap(rowLabel);
                 boolean plex = !hiddenRow && isPlex(watchApps.get(at)[0]);
                 String label = hiddenRow ? hiddenLabel() : watchApps.get(at)[1];
-                c.drawText(TextUtils.ellipsize(label, new TextPaint(rowLabel), plex ? 220 * k : 440 * k, TextUtils.TruncateAt.END).toString(), rowRect.left + 30 * k, base, rowLabel);
+                c.drawText(fit(label, rowLabelFit, plex ? 220 * k : 440 * k), rowRect.left + 30 * k, base, rowLabel);
                 if (!hiddenRow) {
                     String value = watchValue(watchApps.get(at)[0]);
-                    c.drawText(TextUtils.ellipsize(value, new TextPaint(rowValue), plex ? 380 * k : 200 * k, TextUtils.TruncateAt.END).toString(),
+                    c.drawText(fit(value, rowValueFit, plex ? 380 * k : 200 * k),
                             rowRect.right - 30 * k, base, rowValue);
                 }
             }
+            c.restore();
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
-            hintBlock(c, Ui.tr("OK turns an app on or off in Continue Watching."), LIST_X * k + 30 * k, hy, hint);
+            hintBlock(c, Ui.tr("OK turns an app on or off in Continue Watching."), LIST_X * k + 30 * k, hy);
         }
 
         // MARK: - Shelf editor
@@ -3388,6 +3603,7 @@ public class SettingsActivity extends Activity {
             if (editingTop) Prefs.setTopButtons(shelfOrder);
             else if (editingInputs) saveInputsOrder();
             else if (editingShortcuts) saveShortcuts();   // [custom]
+            else if (editingOpenWith && trailerMode) Prefs.setTrailerWith(shelfOrder);   // [custom]
             else if (editingOpenWith) Prefs.setOpenWith(shelfOrder);   // [custom]
             else if (editingGenres && genreRowsMode) Prefs.setGenreRows(shelfOrder);   // [custom]
             else if (editingGenres) Prefs.setTasteGenres(shelfOrder);   // [custom]
@@ -3448,16 +3664,17 @@ public class SettingsActivity extends Activity {
         }
 
         private void drawShelfEditor(Canvas c) {
-            drawHeading(c, editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : editingShortcuts ? Ui.tr("Shortcuts") : editingOpenWith ? Ui.tr("Open picks with")
+            drawHeading(c, editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : editingShortcuts ? Ui.tr("Shortcuts") : editingOpenWith ? (trailerMode ? Ui.tr("Open trailers with") : Ui.tr("Open picks with"))
                     : editingGenres ? (genreRowsMode ? Ui.tr("Genre rows") : Ui.tr("Your taste")) : Ui.tr("Shelf"));   // [custom] Open picks with, Your taste, Genre rows
             int rows = rowCount();
             boolean locked = shelfOrderLocked();
-            for (int i = 0; i < rows; i++) {
+            clipRows(c, rows);
+            for (int i = firstRow(pickScroll), end = endRow(rows, pickScroll, shelfRows.size()); i < end; i++) {
                 String[] app = shelfRows.get(pickScroll + i);
                 int place = shelfOrder.indexOf(app[0]);
-                float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
+                float y = (LIST_TOP + 20 + (i + slide) * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 if (app[0].equals(ORDER_ROW)) {
                     rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                     rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
@@ -3473,7 +3690,7 @@ public class SettingsActivity extends Activity {
                 rowValue.setColor(off ? blend(0x59FFFFFF, 0x591C1C1E, f)
                         : locked && place >= 0 ? blend(0x4DFFFFFF, 0x4D1C1C1E, f) : blend(0xB3FFFFFF, 0xB31C1C1E, f));
                 float base = rowRect.centerY() + Ui.halfCap(rowLabel);
-                c.drawText(TextUtils.ellipsize(app[1], new TextPaint(rowLabel), 440 * k, TextUtils.TruncateAt.END).toString(), rowRect.left + 30 * k, base, rowLabel);
+                c.drawText(fit(app[1], rowLabelFit, 440 * k), rowRect.left + 30 * k, base, rowLabel);
                 float right = rowRect.right - 30 * k;
                 if (place >= 0 && !off) {
                     // On the shelf: a check, as in the pickers, after its place.
@@ -3483,10 +3700,10 @@ public class SettingsActivity extends Activity {
                 }
                 c.drawText(off ? Ui.tr("Unavailable") : place >= 0 ? "#" + (place + 1) : Ui.tr("shelf|Off"), right, base, rowValue);
             }
-            Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
+            c.restore();
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
             if (!editingTop && !editingInputs && !editingOpenWith && !editingGenres && !editingShortcuts && HomeApps.lowRam(getContext())) {   // [custom]
-                hintBlock(c, Ui.tr("This TV has little memory, so the shelf holds fewer apps."), LIST_X * k + 30 * k, hy + 46 * k, hint);
+                hintBlock(c, Ui.tr("This TV has little memory, so the shelf holds fewer apps."), LIST_X * k + 30 * k, hy + 46 * k);
             }
             int max = HomeApps.maxShelf(getContext());
             hintBlock(c, editingTop ? Ui.tr("OK adds or removes a button. ← → change the order.")
@@ -3494,12 +3711,12 @@ public class SettingsActivity extends Activity {
                     : editingShortcuts ? Ui.tr("OK shows or hides a shortcut. ← → change the order.")   // [custom]
                     : editingOpenWith ? Ui.tr("OK adds or removes an app. ← → change the order.")   // [custom]
                     : editingGenres && genreRowsMode ? Ui.tr("OK adds a row under the shelf (up to 3). ← → change the order.")   // [custom]
-                    : editingGenres ? Ui.tr("OK picks the genres you like. Hold OK on a pick: Love it or Not for me.")   // [custom]
+                    : editingGenres ? Ui.tr("OK picks the genres you like. OK on a pick: Love it or Not for me.")   // [custom]
                     : locked && max == Integer.MAX_VALUE ? Ui.tr("OK adds or removes an app. The last one opened comes first.")
                     : locked ? Ui.trf("OK adds or removes (up to {n}). The last one opened comes first.", "n", max)
                     : max == Integer.MAX_VALUE ? Ui.tr("OK adds or removes an app. ← → change the order.")
                     : Ui.trf("OK adds or removes (up to {n}). ← → change the order.", "n", max),
-                    LIST_X * k + 30 * k, hy, hint);
+                    LIST_X * k + 30 * k, hy);
         }
 
         private void openPicker(int which) {
@@ -3544,16 +3761,16 @@ public class SettingsActivity extends Activity {
                     : keyLabels()[pickFor - 1];
             drawHeading(c, title);
             int rows = rowCount();
-            for (int i = 0; i < rows; i++) {
+            clipRows(c, rows);
+            for (int i = firstRow(pickScroll), end = endRow(rows, pickScroll, pickLabels.size()); i < end; i++) {
                 int at = pickScroll + i;
-                float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
+                float y = (LIST_TOP + 20 + (i + slide) * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 boolean off = unavailable(i) != null;
                 rowLabel.setColor(off ? blend(0x73FFFFFF, 0x731C1C1E, f) : blend(0xF2FFFFFF, INK, f));
                 // A long name (an Immich album) stops short of the check mark.
-                c.drawText(TextUtils.ellipsize(pickLabels.get(at), new TextPaint(rowLabel), rowRect.width() - 130 * k,
-                        TextUtils.TruncateAt.END).toString(), rowRect.left + 30 * k, rowRect.centerY() + Ui.halfCap(rowLabel), rowLabel);
+                c.drawText(fit(pickLabels.get(at), rowLabelFit, (LIST_R - LIST_X - 130) * k), rowRect.left + 30 * k, rowRect.centerY() + Ui.halfCap(rowLabel), rowLabel);
                 if (off) {
                     rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
                     c.drawText(Ui.tr("Unavailable"), rowRect.right - 30 * k, rowRect.centerY() + Ui.halfCap(rowLabel), rowValue);
@@ -3562,10 +3779,10 @@ public class SettingsActivity extends Activity {
                     Symbols.draw(getContext(), c, "check", rowRect.right - 30 * k - cw / 2, rowRect.centerY(), 26 * k, blend(0xFFFFFFFF, INK, f));
                 }
             }
-            Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
+            c.restore();
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
             hintBlock(c, (pickScroll + focus + 1) + " / " + pickLabels.size() + "  ·  " + Ui.tr("OK picks, Back cancels."),
-                    LIST_X * k + 30 * k, hy, hint);
+                    LIST_X * k + 30 * k, hy);
         }
 
         /** "Some" only when one of the services the TV has is off (one it doesn't have, a typo in hide_services, or one found by name that starts off, doesn't count). */
@@ -3585,10 +3802,11 @@ public class SettingsActivity extends Activity {
         private void drawServices(Canvas c) {
             drawHeading(c, Ui.tr("Picks from"));
             int rows = Math.min(PICK_VISIBLE, services.size());
-            for (int i = 0; i < rows; i++) {
-                float y = (LIST_TOP + 20 + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
+            clipRows(c, rows);
+            for (int i = firstRow(pickScroll), end = endRow(rows, pickScroll, services.size()); i < end; i++) {
+                float y = (LIST_TOP + 20 + (i + slide) * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 rowValue.setColor(blend(0xB3FFFFFF, 0xB31C1C1E, f));
                 float base = rowRect.centerY() + Ui.halfCap(rowLabel);
@@ -3596,32 +3814,31 @@ public class SettingsActivity extends Activity {
                 c.drawText(service[1], rowRect.left + 30 * k, base, rowLabel);
                 c.drawText(onOff(!Prefs.serviceOff(service[0])), rowRect.right - 30 * k, base, rowValue);
             }
-            Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
+            c.restore();
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
             hintBlock(c, services.isEmpty() ? Ui.tr("No streaming apps on this TV.")
                     : Ui.tr("Titles from a service that is off are left out of the picks."),
-                    LIST_X * k + 30 * k, hy, hint);
+                    LIST_X * k + 30 * k, hy);
         }
 
         private void drawList(Canvas c) {
-            clampHomeScroll();
             boolean keys = screen == REMOTE_KEYS;
-            String[] labels = listLabels();
-            String[] values = listValues();
+            if (fresh || shownLabels == null) {   // [custom] kept while something moves
+                shownLabels = listLabels();
+                shownValues = listValues();
+                shownHint = null;
+            }
+            String[] labels = shownLabels, values = shownValues;
             drawHeading(c, keys ? Ui.tr("Remote Buttons") : screen == POWER ? Ui.tr("Sleep Timer") : screen == PICKS ? Ui.tr("Picks") : group >= 0 ? groupName(group) : Ui.tr("Home Settings"));
             float pitch = LIST_ROW_H + LIST_ROW_GAP;
-            if (screen == PICKS) {   // [custom] more rows than the panel holds: a window that follows the focus
-                picksTop = Math.max(0, Math.min(picksTop, focus));
-                if (focus >= picksTop + SETTINGS_VISIBLE) picksTop = focus - SETTINGS_VISIBLE + 1;
-                picksTop = Math.max(0, Math.min(picksTop, labels.length - Math.min(SETTINGS_VISIBLE, labels.length)));
-            }
             boolean picks = screen == PICKS;
             int rows = keys ? labels.length : picks ? Math.min(SETTINGS_VISIBLE, labels.length) : rowCount(), from = keys ? 0 : picks ? picksTop : pickScroll;
             rows = Math.min(rows, keys ? values.length : Math.min(labels.length, values.length) - from);   // a list that just got shorter
-            for (int i = 0; i < rows; i++) {
-                float y = (LIST_TOP + 20 + i * pitch) * k;
+            clipRows(c, rows);
+            for (int i = firstRow(from), end = endRow(rows, from, Math.min(labels.length, values.length)); i < end; i++) {
+                float y = (LIST_TOP + 20 + (i + slide) * (LIST_ROW_H + LIST_ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = drawRowBackground(c, picks ? from + i : i);
+                float f = covered(rowRect);
                 rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
                 boolean watchRow = screen == HOME_SETTINGS && rowOf(from + i) == WATCH_ROW;   // [custom] was only `rowOf(from + i) == WATCH_ROW`: the Picks screen has a 9th row now
                 boolean locked = unavailable(picks ? from + i : i) != null, watchOff = !keys && watchRow && watchLocked();
@@ -3645,15 +3862,16 @@ public class SettingsActivity extends Activity {
                 }
                 // A long value (an update that failed, a city) stops short of its label.
                 float room = right - lx - 40 * k - rowLabel.measureText(labels[from + i]);
-                c.drawText(TextUtils.ellipsize(values[from + i], rowValueFit, room, TextUtils.TruncateAt.END).toString(),
+                c.drawText(fit(values[from + i], rowValueFit, room),
                         right, base, rowValue);
             }
-            Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
+            c.restore();
             float hy = (LIST_TOP + 20 + rows * pitch + 36) * k;
             // A list longer than the screen says where we are in it, as the app picker does. Photos say where they come
             // from; on the Sleep Timer screen, the timer and Position open a list on OK.
-            String where = rows < labels.length ? (picks ? focus + 1 : from + focus + 1) + " / " + labels.length + "  ·  " : "";
-            hintBlock(c, where + (screen == HOME_SETTINGS && rowOf(from + focus) == PHOTOS_ROW ? (ImmichPhotos.configured(getContext())
+            if (shownHint == null) {
+                String where = rows < labels.length ? (picks ? focus + 1 : from + focus + 1) + " / " + labels.length + "  ·  " : "";
+                shownHint = where + (screen == HOME_SETTINGS && rowOf(from + focus) == PHOTOS_ROW ? (ImmichPhotos.configured(getContext())
                     ? Ui.tr("OK chooses where they come from: default, Immich or an album.")
                     : Photos.files(getContext()).isEmpty()
                     ? Ui.tr("Send them from a computer: see “Your own photos” in the README.")
@@ -3677,7 +3895,9 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) == autoRow() ? Ui.tr("An orange dot on Settings says something new is out.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
-                    : Ui.tr("OK or the arrows change the value.")), LIST_X * k + 30 * k, hy, hint);
+                    : Ui.tr("OK or the arrows change the value."));
+            }
+            hintBlock(c, shownHint, LIST_X * k + 30 * k, hy);
             if (keys) {
                 hintBlock(c, RemoteKeys.KTC ? Ui.tr("Netflix, YouTube and Prime Video: the TV itself controls those buttons.")
                         : RemoteKeys.SONY ? Ui.tr("Sony default: the button opens what it always did.")
@@ -3690,10 +3910,10 @@ public class SettingsActivity extends Activity {
                         : RemoteKeys.GOOGLE_STREAMER ? Ui.tr("The other buttons: the TV itself controls them.")
                         : RemoteKeys.ONN ? Ui.tr("onn default: the button opens what it always did.")
                         : RemoteKeys.supported() ? Ui.tr("Disney and Globoplay: the TV itself controls those buttons.")
-                        : Ui.tr("TCL remote buttons: on this TV they work as always."), LIST_X * k + 30 * k, hy + 46 * k, hint);
+                        : Ui.tr("TCL remote buttons: on this TV they work as always."), LIST_X * k + 30 * k, hy + 46 * k);
                 // No key service on this TV (RemoteKeys.FILTER_SAFE): inside other apps the buttons do nothing.
                 if (!RemoteKeys.FILTER_SAFE) hintBlock(c, Ui.tr("On this TV they work on Free My TV Enhanced's home screen only."),
-                        LIST_X * k + 30 * k, hy + 92 * k, hint);
+                        LIST_X * k + 30 * k, hy + 92 * k);
             }
         }
 
@@ -3733,7 +3953,6 @@ public class SettingsActivity extends Activity {
             stalled = false;
             screen = MAIN;
             focus = 0;
-            for (Spring s : pop) s.snap(0);
             invalidate();
             spoken.focusMoved();
         }
@@ -3876,7 +4095,9 @@ public class SettingsActivity extends Activity {
                 pickScroll = 0;   // this list is short: it draws from row 0
                 focus = 0;
             } else if (screen == PICKS && focus == cardFocusRow() + 2) {   // [custom] Open picks with
-                openOpenWithEditor();
+                openOpenWithEditor(false);
+            } else if (screen == PICKS && focus == cardFocusRow() + 9) {   // [custom] Open trailers with
+                openOpenWithEditor(true);
             } else if (screen == PICKS && focus == cardFocusRow() + 5) {   // [custom] Your taste
                 openGenresEditor(false);
             } else if (screen == PICKS && focus == cardFocusRow() + 6) {   // [custom] Genre rows
@@ -3944,7 +4165,6 @@ public class SettingsActivity extends Activity {
                 // mode, #379), Android TV's own settings, and never a crash.
                 HomeApps.open(activity, HomeApps.tvSettings(), null);
             }
-            for (Spring s : pop) s.snap(0);
             invalidate();
             spoken.focusMoved();
         }
