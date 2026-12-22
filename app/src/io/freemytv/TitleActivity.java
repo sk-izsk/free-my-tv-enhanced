@@ -855,6 +855,7 @@ public class TitleActivity extends Activity {
         // MARK: - Keys, pointer, TalkBack
 
         boolean onKey(KeyEvent e) {
+            click.key(e);
             int code = e.getKeyCode();
             boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
             boolean arrow = code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT;
@@ -933,10 +934,11 @@ public class TitleActivity extends Activity {
                 stack.remove(stack.size() - 1);
                 show(stack.get(stack.size() - 1), false);
             } else {
+                click.back();
                 activity.finish();
                 return;
             }
-            click.move();
+            click.back();
             spoken.focusMoved();
             invalidate();
         }

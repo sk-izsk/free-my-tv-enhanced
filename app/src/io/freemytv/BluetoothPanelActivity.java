@@ -645,11 +645,15 @@ public class BluetoothPanelActivity extends Activity {
 
         boolean onKey(KeyEvent e) {
             if (closing) return true;
+            click.key(e);   // [custom]
             int code = e.getKeyCode();
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             switch (code) {
                 case KeyEvent.KEYCODE_BACK:
-                    if (!down) close();
+                    if (!down) {
+                        click.back();   // [custom]
+                        close();
+                    }
                     return true;
                 case KeyEvent.KEYCODE_DPAD_UP:
                 case KeyEvent.KEYCODE_DPAD_DOWN:

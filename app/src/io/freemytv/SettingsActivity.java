@@ -145,6 +145,7 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (view != null) view.stopKeyPage();
+        if (view != null && view.click != null) view.click.release();   // [custom]
         super.onDestroy();
     }
 
@@ -238,7 +239,7 @@ public class SettingsActivity extends Activity {
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
         private float touchX, touchY;
         private static final int PICK_CITY = 0, PICK_LANGUAGE = -1, PICK_SLEEP = -2, PICK_PLACE = -3, PICK_PHOTOS = -4,
-                PICK_ALBUM = -5, PICK_FONT = -6;   // [custom] PICK_FONT
+                PICK_ALBUM = -5, PICK_FONT = -6, PICK_SOUND = -7;   // [custom] PICK_FONT, PICK_SOUND
         /**
          * The pickers from PICK_SLEEP down (Sleep Timer's, then My Photos' with Immich): their choices as {value, name},
          * and the value now.
@@ -1134,7 +1135,7 @@ public class SettingsActivity extends Activity {
                 case 2: return "sparkles";
                 case CLOCK_ROW: return "sunrise";
                 case PHOTOS_ROW: return "partly_cloudy_day";
-                case SOUNDS_ROW: return "speaker";
+                case SOUNDS_ROW: case VOLUME_ROW: return "speaker";
                 case DARK_FROM_ROW: return "sunset";
                 case DARK_UNTIL_ROW: return "sunrise";
                 case BLUR_ROW: return "foggy";
@@ -1542,6 +1543,7 @@ public class SettingsActivity extends Activity {
                 if (down) scrollNotes(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1);
                 return true;
             }
+            int was = pickScroll + focus;   // [custom]
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
                     if (screen == ABOUT) {
@@ -1552,6 +1554,7 @@ public class SettingsActivity extends Activity {
                     if (down && focus > 0) focus--;
                     else if (down && scrolling() && pickScroll > 0) pickScroll--;
                     else if (down && e.getRepeatCount() == 0) nudge(-1);   // [custom]
+                    hearFocused(was);   // [custom]
                     invalidate();
                     spoken.focusMoved();
                     return true;
@@ -1564,6 +1567,7 @@ public class SettingsActivity extends Activity {
                     if (down && focus < rowCount() - 1) focus++;
                     else if (down && scrolling() && pickScroll + rowCount() < listSize()) pickScroll++;
                     else if (down && e.getRepeatCount() == 0) nudge(1);   // [custom]
+                    hearFocused(was);   // [custom]
                     invalidate();
                     spoken.focusMoved();
                     return true;
@@ -1605,6 +1609,8 @@ public class SettingsActivity extends Activity {
                                 showSettingsRow(PHOTOS_ROW);
                             } else if (screen == PICKER && pickFor == PICK_FONT) {   // [custom]
                                 showSettingsRow(fontRow());
+                            } else if (screen == PICKER && pickFor == PICK_SOUND) {   // [custom]
+                                showSettingsRow(SOUNDS_ROW);
                             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                                 focus = powerFocus(pickFor == PICK_SLEEP ? P_SLEEP : P_WHERE);
                                 pickScroll = 0;   // the picker's scroll isn't this short list's
@@ -1667,7 +1673,7 @@ public class SettingsActivity extends Activity {
          *  background blur, clock, my photos, sounds, top of the screen, picks, Continue Watching's apps, watch from the
          *  screensaver, Android apps, folder animation, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV
          *  button, burn-in protection, weather, city, forecast, now playing, Home Assistant (only on builds with its
-         *  address), quotes (its coins are on their own screen, QUOTES), What's new, App options, Thick focus frame, Accent color, Accent tint, then the rows counted from the end (fontRow, smallClockRow, exportRow,
+         *  address), quotes (its coins are on their own screen, QUOTES), What's new, App options, Thick focus frame, Accent color, Accent tint, Sound volume, then the rows counted from the end (fontRow, smallClockRow, exportRow,
          *  keyRow, updatesRow...). Which of them a page shows, and in what order, is buildRows. */
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
@@ -1675,7 +1681,7 @@ public class SettingsActivity extends Activity {
                 LIVE_BUTTON_ROW = 19, BURN_IN_ROW = 20, WEATHER_ROW = 21, CITY_ROW = 22, FORECAST_ROW = 23, PLAYING_ROW = 24,
                 HOME_ROW = Config.HOME_ASSISTANT ? 25 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 26 : 25, NOTES_ROW = QUOTES_ROW + 1,
                 APP_OPTIONS_ROW = NOTES_ROW + 1, FOCUS_ROW = NOTES_ROW + 2,
-                ACCENT_ROW = NOTES_ROW + 3, TINT_ROW = NOTES_ROW + 4;   // [custom]
+                ACCENT_ROW = NOTES_ROW + 3, TINT_ROW = NOTES_ROW + 4, VOLUME_ROW = NOTES_ROW + 5;   // [custom]
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1721,7 +1727,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Background blur"));
             l.add(Ui.tr("Clock"));
             l.add(Ui.tr("My Photos"));
-            l.add(Ui.tr("Navigation sounds"));
+            l.add(Ui.tr("Sounds"));
             l.add(Ui.tr("Top of the screen"));
             l.add(Ui.tr("Picks"));
             l.add(Ui.tr("Continue Watching apps"));
@@ -1745,6 +1751,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Thick focus frame"));   // FOCUS_ROW
             l.add(Ui.tr("Accent color"));       // [custom] ACCENT_ROW
             l.add(Ui.tr("Accent tint"));        // [custom] TINT_ROW
+            l.add(Ui.tr("Sound volume"));       // [custom] VOLUME_ROW
             l.add(Ui.tr("High contrast"));      // [custom] contrastRow()
             l.add(Ui.tr("Guest Wi-Fi"));        // [custom] guestRow()
             l.add(Ui.tr("Usual app first"));    // [custom] usualRow()
@@ -1826,6 +1833,43 @@ public class SettingsActivity extends Activity {
             return Character.toUpperCase(choice.charAt(0)) + choice.substring(1);
         }
 
+        /** [custom] The sounds in the TV's language. */
+        private static String soundName(String sound) {
+            switch (sound) {
+                case Sounds.OFF: return Ui.tr("Off");
+                case "chime": return Ui.tr("sound|Chime");
+                case "crystal": return Ui.tr("sound|Crystal");
+                case "glass": return Ui.tr("sound|Glass");
+                case "bubble": return Ui.tr("sound|Bubble");
+                case "wood": return Ui.tr("sound|Wood");
+                case "harp": return Ui.tr("sound|Harp");
+                case "felt": return Ui.tr("sound|Felt");
+                case "keys": return Ui.tr("sound|Keys");
+                case "retro": return Ui.tr("sound|Retro");
+                default: return Ui.tr("sound|Tock");
+            }
+        }
+
+        private static List<String[]> soundChoices() {
+            List<String[]> list = new ArrayList<>();
+            list.add(new String[] {Sounds.OFF, soundName(Sounds.OFF)});
+            for (String s : Sounds.NAMES) list.add(new String[] {s, soundName(s)});
+            return list;
+        }
+
+        private Click click;   // [custom] only to hear the sounds: made at the first one
+
+        private void hear(String sound) {
+            if (click == null) click = new Click(getContext());
+            click.sample(sound);
+        }
+
+        /** The Sounds list plays each one as the focus lands on it (`was`: where it was); OK is what saves it. */
+        private void hearFocused(int was) {
+            int at = pickScroll + focus;
+            if (screen == PICKER && pickFor == PICK_SOUND && at != was) hear(choices.get(at)[0]);
+        }
+
         private int[] buildRows(int g) {
             if (g == SEARCH) return searchRows;   // [custom]
             java.util.ArrayList<Integer> r = new java.util.ArrayList<>();
@@ -1835,6 +1879,7 @@ public class SettingsActivity extends Activity {
                     if (schedule()) { r.add(DARK_FROM_ROW); r.add(DARK_UNTIL_ROW); }
                     r.add(ACCENT_ROW); r.add(TINT_ROW);   // [custom]
                     r.add(BLUR_ROW); r.add(fontRow()); r.add(0); r.add(CLOCK_ROW); r.add(smallClockRow()); r.add(1); r.add(SOUNDS_ROW);
+                    if (!Prefs.sound().equals(Sounds.OFF)) r.add(VOLUME_ROW);   // [custom]
                     r.add(STATUS_ICONS_ROW); r.add(BURN_IN_ROW); r.add(FOLDER_ANIM_ROW); r.add(contrastRow());   // [custom] contrastRow
                     r.add(FOCUS_ROW);
                     break;
@@ -2291,7 +2336,9 @@ public class SettingsActivity extends Activity {
             if (ImmichPhotos.configured(getContext())) v[PHOTOS_ROW] = immichPhotosValue(photos);
             String clock = Prefs.clockFormat();
             v[CLOCK_ROW] = clock.equals("24") ? Ui.tr("24 hours") : clock.equals("12") ? Ui.tr("12 hours") : Ui.tr("Automatic");
-            v[SOUNDS_ROW] = onOff(Prefs.sounds());
+            v[SOUNDS_ROW] = soundName(Prefs.sound());   // [custom]
+            int volume = Prefs.soundVolume();
+            v[VOLUME_ROW] = volume == 0 ? Ui.tr("volume|Low") : volume == 2 ? Ui.tr("volume|High") : Ui.tr("volume|Medium");
             v[PICKS_ROW] = "›";   // opens its own screen: Picks per tab and Picks from
             v[SAVER_ROW] = onOff(Prefs.saverWatch());
             String top = Prefs.topContent();
@@ -2892,7 +2939,26 @@ public class SettingsActivity extends Activity {
                     Prefs.setClockFormat(CLOCKS[(at + dir + CLOCKS.length) % CLOCKS.length]);
                     break;
                 }
-                case SOUNDS_ROW: Prefs.setSounds(!Prefs.sounds()); break;
+                case SOUNDS_ROW: {   // [custom]
+                    List<String[]> list = soundChoices();
+                    int at = 0, n = list.size();
+                    while (!list.get(at)[0].equals(Prefs.sound())) at++;
+                    Prefs.setSound(list.get((at + dir + n) % n)[0]);
+                    hear(Prefs.sound());
+                    setGroup(group);   // Sound volume comes or goes under it
+                    int past = pickScroll - Math.max(0, gRows.length - SETTINGS_VISIBLE);
+                    if (past > 0) {   // a row less at the end of the list: the focus stays on this one
+                        pickScroll -= past;
+                        focus += past;
+                    }
+                    whyRows = null;
+                    return;   // nothing the weather or the prices depend on
+                }
+                case VOLUME_ROW:   // [custom]
+                    if (Prefs.sound().equals(Sounds.OFF)) return;   // still on Search's page
+                    Prefs.setSoundVolume((Prefs.soundVolume() + dir + Sounds.LEVELS) % Sounds.LEVELS);
+                    hear(Prefs.sound());
+                    return;
                 case PICKS_ROW: return;
                 case SAVER_ROW: Prefs.setSaverWatch(!Prefs.saverWatch()); break;
                 case TOP_ROW: {
@@ -4011,6 +4077,7 @@ public class SettingsActivity extends Activity {
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
                     : pickFor == PICK_FONT ? Ui.tr("Font")   // [custom]
+                    : pickFor == PICK_SOUND ? Ui.tr("Sounds")   // [custom]
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
@@ -4153,6 +4220,7 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) == SEARCH_MARK ? Ui.tr("OK: type a word from the setting's name.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) <= GROUP_MARK ? Ui.tr("OK opens the group.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == SOUNDS_ROW ? Ui.tr("OK opens the list. ← → change the value.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == autoRow() ? Ui.tr("An orange dot on Settings says something new is out.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == updatesRow() ? (Updates.ready(updates, installed)
@@ -4307,6 +4375,10 @@ public class SettingsActivity extends Activity {
                 Prefs.setFont(FONTS[pickScroll + focus]);
                 onSizeChanged(w, h, w, h);   // [custom] the text paints again, in the new font, at once
                 showSettingsRow(fontRow());
+            } else if (screen == PICKER && pickFor == PICK_SOUND) {   // [custom]
+                Prefs.setSound(choices.get(pickScroll + focus)[0]);
+                hear(Prefs.sound());
+                showSettingsRow(SOUNDS_ROW);
             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                 pickPower();
             } else if (screen == PICKER && pickFor == PICK_LANGUAGE) {
@@ -4349,6 +4421,8 @@ public class SettingsActivity extends Activity {
                 openPicker(PICK_LANGUAGE);
             } else if (screen == HOME_SETTINGS && curRow() == fontRow()) {   // [custom]
                 openPicker(PICK_FONT);
+            } else if (screen == HOME_SETTINGS && curRow() == SOUNDS_ROW) {   // [custom]
+                openChoices(PICK_SOUND, soundChoices(), Prefs.sound());
             } else if (screen == HOME_SETTINGS && curRow() == CITY_ROW) {
                 askCity();
                 return;

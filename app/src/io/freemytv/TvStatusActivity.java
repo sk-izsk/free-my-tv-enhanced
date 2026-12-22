@@ -549,6 +549,7 @@ public class TvStatusActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        click.key(e);
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP:
@@ -588,7 +589,7 @@ public class TvStatusActivity extends Activity {
                 return true;
             case KeyEvent.KEYCODE_BACK:
                 if (!down) {
-                    click.move();
+                    click.back();
                     if (details) {
                         details = false;
                         view.invalidate();

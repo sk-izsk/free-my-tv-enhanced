@@ -64,6 +64,7 @@ uninstalled, and one button brings the factory home screen back.
   frame**, both in Enhanced's own look
 - **Accent color:** ten gradients, a random one each time the TV turns on, or the poster's own color, on what is
   selected and (as much as you like) in the glass, with a faint streak of light on each selection
+- **Sounds:** ten sounds for the remote, each with its own for moving, OK and Back, in three volumes
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another
 
 ## Screenshots
@@ -161,6 +162,8 @@ To remove it, switch to *Original* first, then uninstall it (Settings → Apps).
 - [Free My TV](https://github.com/simbasjungles/free-my-tv) by simbasjungles: everything this builds on.
 - [Weatherglass TV](https://github.com/faizaldjoo/weatherglass-tv) by faizaldjoo: the TV Status idea (no code from
   it).
+- *Glass*, one of the remote's sounds: Kenney's [Interface Sounds](https://kenney.nl/assets/interface-sounds) (CC0),
+  by way of Stremio Origin. The other sounds were made for iZsk's own apps.
 - Data from [TMDB](https://www.themoviedb.org) (this product uses the TMDB API but is not endorsed or certified by
   TMDB) and [Open-Meteo](https://open-meteo.com).
 - Video music: *Happy Beats / Business Moves Vol. 12* by Sascha Ende, [ende.app](https://ende.app/en)

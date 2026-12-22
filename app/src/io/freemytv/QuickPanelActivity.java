@@ -569,11 +569,13 @@ public class QuickPanelActivity extends Activity {
 
         boolean onKey(KeyEvent e) {
             if (closing) return true;
+            click.key(e);   // [custom]
             int code = e.getKeyCode();
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             switch (code) {
                 case KeyEvent.KEYCODE_BACK:
                     if (!down) {
+                        click.back();   // [custom]
                         if (inputsOpen) {
                             inputsOpen = false;
                             page.target = 0;
