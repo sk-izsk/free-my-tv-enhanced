@@ -3,7 +3,7 @@ package io.freemytv;
 import java.util.HashMap;
 import java.util.Map;
 
-/** [custom] Usual app first's choice, App lock's PIN rules and a folder's order, on a computer. */
+/** [custom] Usual app first's choice, App lock's PIN rules, a folder's order and the cast page's sums, on a computer. */
 public class HomeExtrasTest {
     private static int failed;
 
@@ -65,6 +65,14 @@ public class HomeExtrasTest {
             }
         }
         check(back && looks.size() == 2 * (Backdrop.SHARP + 1), "look: every blur with Highlight and with Grow is its own number");
+        check(CastRules.age("1970-12-22", "2026-12-22") == 56 && CastRules.age("1970-12-23", "2026-12-22") == 55
+                && CastRules.age("2000-02-29", "2026-02-28") == 25, "age: counts on the birthday, not before");
+        check(CastRules.age("", "2026-12-22") == -1 && CastRules.age(null, "2026-12-22") == -1 && CastRules.age("1970", "2026-12-22") == -1
+                && CastRules.age("2030-01-01", "2026-12-22") == -1, "age: none without a whole date, or born later");
+        check(CastRules.fame(1000, 0, 0, true) > CastRules.fame(3000, 20, 0, true), "known for: a lead before a small part in a bigger film");
+        check(CastRules.fame(2000, 0, 60, false) > CastRules.fame(9000, 0, 1, false), "known for: a show's regular before a guest in a bigger one");
+        check(CastRules.asSelf("Self - Guest") && CastRules.asSelf("Himself") && !CastRules.asSelf("Selfridge")
+                && !CastRules.asSelf("") && !CastRules.asSelf(null), "known for: as themselves isn't a part");
         if (failed > 0) System.exit(1);
     }
 }

@@ -1168,7 +1168,7 @@ final class Recs {
         a = array(o, "credits", "cast");
         for (int i = 0; i < Math.min(8, a.length()); i++) {
             JSONObject c = a.getJSONObject(i);
-            t.cast.add(new String[] {c.optString("name"), c.optString("character"), c.isNull("profile_path") ? null : c.optString("profile_path")});
+            t.cast.add(new String[] {c.optString("name"), c.optString("character"), c.isNull("profile_path") ? null : c.optString("profile_path"), String.valueOf(c.optInt("id"))});
         }
         a = array(o, "videos", "results");
         for (int i = 0, best = 0; i < a.length(); i++) {   // a trailer before a teaser, the TV's language before English
@@ -1196,6 +1196,42 @@ final class Recs {
         JSONObject ext = o.optJSONObject("external_ids");
         String imdb = ext == null ? "" : ext.optString("imdb_id", "");
         if (imdb.startsWith("tt")) OpenWith.remember(context, nuvioLink(p.kind, p.id), imdb);
+        return t;
+    }
+
+    /** [custom] A cast member's page (TitleActivity): their story, and the titles they're known for, best known first. */
+    TitleActivity.Page loadPerson(String[] person) throws IOException, org.json.JSONException {
+        String path = "/person/" + Integer.parseInt(person[3]);
+        JSONObject o = get(path + "?language=" + lang() + "&append_to_response=combined_credits");
+        TitleActivity.Page t = new TitleActivity.Page(person, null);
+        t.story = o.isNull("biography") ? "" : o.optString("biography").trim();
+        if (t.story.isEmpty() && !Ui.language.startsWith("en")) {   // many have a story only in English
+            JSONObject english = get(path + "?language=en-US");
+            t.story = english.isNull("biography") ? "" : english.optString("biography").trim();
+        }
+        String born = o.isNull("birthday") ? "" : o.optString("birthday"), died = o.isNull("deathday") ? "" : o.optString("deathday");
+        int age = CastRules.age(born, new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()));
+        String life = age < 0 ? null : !died.isEmpty() ? born.substring(0, 4) + "\u2013" + died.substring(0, Math.min(4, died.length()))
+                : Ui.trf("Born {year} ({age})", "year", born.substring(0, 4), "age", age);
+        t.meta = TitleActivity.join(life, o.isNull("place_of_birth") ? null : o.optString("place_of_birth"));
+        JSONArray a = array(o, "combined_credits", "cast");
+        final Map<Pick, Double> fame = new HashMap<>();
+        List<String> no = Prefs.tasteNo();
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject c = a.getJSONObject(i);
+            String kind = c.optString("media_type"), genres = String.valueOf(c.optJSONArray("genre_ids"));
+            if (!kind.equals("movie") && !kind.equals("tv")) continue;
+            if (CastRules.asSelf(c.optString("character")) || genres.contains("10767") || genres.contains("10763")) continue;   // talk shows, news
+            int had = t.known.size();
+            add(t.known, c, kind);
+            if (t.known.size() == had) continue;
+            Pick p = t.known.get(had);
+            if (p.poster.isEmpty() || no.contains(key(p)) || !seen.add(key(p))) t.known.remove(had);
+            else fame.put(p, CastRules.fame(c.optInt("vote_count"), c.optInt("order"), c.optInt("episode_count"), kind.equals("movie")));
+        }
+        t.known.sort((x, y) -> Double.compare(fame.get(y), fame.get(x)));
+        while (t.known.size() > 40) t.known.remove(t.known.size() - 1);
         return t;
     }
 
