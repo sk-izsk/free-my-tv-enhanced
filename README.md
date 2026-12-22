@@ -58,6 +58,9 @@ uninstalled, and one button brings the factory home screen back.
   open most at this time of day)
 - **Everything in Free My TV 2.0:** Fire TV, Plex sign-in, My Photos, inputs on the shelf, Bluetooth audio, a small
   clock, burn-in protection, export and import settings; plus a **Folder animation** switch
+- **And in 2.1:** the photo behind the home screen without blur, release notes on the TV, the weather beside the small
+  clock, an HDMI input at power-on, and **App options** (force stop, clear cache, clear data) and a **Thick focus
+  frame**, both in Enhanced's own look
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another
 
 ## Screenshots

@@ -73,6 +73,7 @@ before you do it, and let them do the taps on the TV.
   *Original* can bring it back. The one exception to uninstalling: an app the owner installed (`HomeMode.mayUninstall`:
   not `FLAG_SYSTEM`, not an updated system app, not this app, `mayTurnOff`), only after the owner confirms it in the
   dialog on the TV, never from a script or a background job, and never one that saved a Wi-Fi network (`wifiOwners`).
+  *App options* → *Clear data…* follows the same rule: only an app the owner installed, confirmed on the TV.
 - Don't change the TV's picture, sound, network or account settings.
 - Keep the way back working: the *Original* mode and the watchdog.
 - Every Enhanced feature is documented and tested, because upstream knows nothing about it: a row in ENHANCED.md's
@@ -799,19 +800,23 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   `sync-settings.sh`, which copies everything from one TV to another over adb (`SyncSettings`, authority
   `io.freemytv.sync`). Home Settings is Enhanced's: groups (`SettingsActivity.buildRows`), rows numbered by the full
   list; a new row gets a number, a label, a value, an icon and a place in a group.
-- App options (`AppActions`; Google TV and Android TV, the ADB ones only where `Capabilities.adb`): *Home Settings* →
-  *App options* (`Prefs.appOptions`: `off`, the default, `apps` or `all`). Off, holding OK does what it always did; on,
-  it opens the app's menu in All Apps (with Folders in All Apps off too), and with `all` on the shelf too, where the
-  menu also has Move and Take off the shelf (else the hold lifts the app to move). *Force stop* (`am force-stop`)
+- App options (`AppActions`; Google TV and Android TV, only where `Capabilities.adb`): *Home Settings* → *App options*
+  (`Prefs.appOptions`: `off`, the default, `apps` or `all`). On, the held app's glass menu (All Apps, a folder) gets one
+  row, *App options*, that opens a second menu (`HomeView.M_OPTIONS`: one menu of everything wouldn't fit the screen, and
+  `menuOptions` holds 12). `all` also gives a shelf app a menu (`M_SHELF`) instead of lifting it; inputs and folders there
+  still lift. *Force stop* (`am force-stop`)
   and *Clear cache* (`pm clear --cache-only` on Android 14+, before it `CacheTool`, run as the shell with `app_process` as `BtTool` is, calling
   `deleteApplicationCacheFiles`) follow `HomeMode.mayStop`; *Clear data…* (`pm clear`) only for apps the person
-  installed (never a system app or an updated one), after an in-app dialog with Cancel focused. Stop and clear data
+  installed (never a system app or an updated one), after a dialog with Cancel focused. Stop and clear data
   refuse, as Recent Apps does, an enabled accessibility service's app, the keyboard and what `neededByTv` keeps;
   clear data also refuses an app in `HomeMode.wifiOwners` (or any app while the Wi-Fi service doesn't answer). Each
-  runs on its own thread and ends in a toast. *Uninstall…* needs no ADB (any mode, Fire TV too): `ACTION_DELETE` to
-  Android's own confirmation, with `REQUEST_DELETE_PACKAGES`, only for apps the person installed (not an updated
-  preinstalled app, where it would offer to remove the updates) and never ourselves (`AppActions.mayUninstall`).
-  Where nothing but the shelf is on offer, the hold still toggles the shelf at once.
+  runs on its own thread and ends in a toast. *Uninstall* is Enhanced's (`HomeMode.uninstall`, through ADB); without ADB,
+  one app goes to Android's own confirmation (`ACTION_DELETE`, `REQUEST_DELETE_PACKAGES`).
+- *Thick focus frame* (`Prefs.thickFocus`) only makes Enhanced's ring wider (`HomeView.ringW`, `focusRing`): upstream's own
+  second frame was left out. The open pick's ring is drawn through four clips: they follow `ringW`.
+- *Background blur: Off* (`Backdrop.SHARP`): `Recs` keys a built backdrop by `Look` (blur and card focus), never by the two
+  apart. Performance mode Light shows it as Low (`Prefs.shownBlur`). `powerOn` = `input` names this TV's own port
+  (`BackupRules.ownInput`): `sync-settings.sh` never sends it to another TV.
 - What's playing (`NowPlaying`) comes from the apps' media sessions, which Android hands only to an allowed notification
   listener. A listener could read every notification, so ours follows Home Settings' *Now Playing widget* (off by
   default): turning it on allows it through ADB (`HomeMode.nowPlayingAccess`, `cmd notification allow_listener`; the
