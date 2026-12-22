@@ -45,6 +45,7 @@ final class WatchNext {
         final String pictureKey, bannerKey;
         /** Read from Plex itself (Plex.java), not from what Plex shares on the TV: its own limit per app. */
         boolean fromPlex;
+        boolean clip;                   // [custom] a YouTube video or another clip: not a title TMDB knows
         private final String picture;
         final Uri posterUri;            // [custom] the tall card's picture: the poster before the thumbnail
         final String posterKey;
@@ -275,6 +276,7 @@ final class WatchNext {
                 TvContract.WatchNextPrograms.COLUMN_BROWSABLE,
                 TvContract.WatchNextPrograms.COLUMN_TITLE,
                 TvContract.WatchNextPrograms.COLUMN_PACKAGE_NAME,
+                TvContract.WatchNextPrograms.COLUMN_TYPE,
                 TvContract.WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER,
                 TvContract.WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER,
                 TvContract.WatchNextPrograms.COLUMN_EPISODE_TITLE,
@@ -315,6 +317,9 @@ final class WatchNext {
                 it.position = number(cur, TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS);
                 it.engaged = number(cur, TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS);
                 it.intent = text(cur, TvContract.WatchNextPrograms.COLUMN_INTENT_URI);
+                // [custom] By its link too: SmartTube calls its History's videos movies.
+                it.clip = number(cur, TvContract.WatchNextPrograms.COLUMN_TYPE) == TvContract.WatchNextPrograms.TYPE_CLIP
+                        || it.intent != null && (it.intent.contains("//www.youtube.com/") || it.intent.contains("//youtu.be/"));
                 out.add(it);
             }
         } catch (RuntimeException e) {   // a provider that refuses (no permission on some firmware) means nothing to show

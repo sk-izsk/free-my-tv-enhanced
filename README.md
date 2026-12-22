@@ -44,7 +44,7 @@ uninstalled, and one button brings the factory home screen back.
 - **Open trailers with** the YouTube app you like, or any other app
 - **Badges on every card:** runtime or seasons, rating, the year (a show's span, like *2022–26*), the genre and the streaming app's own icon; a long *Because you loved …* title scrolls
 - **Continue Watching and genre rows** under the shelf, with the same badges; OK on a Continue Watching card asks
-  which app to open it in (its own, or your Nuvio apps)
+  which app to open it in (its own, or your Nuvio apps); a YouTube video shows its length and opens at once
 - **A weather icon in the conditions' colors**, a card that pops up when focused, and a livelier screensaver
 - **Remote buttons that fix themselves:** when the TV closes the app at standby, its remote button helper comes back by
   itself

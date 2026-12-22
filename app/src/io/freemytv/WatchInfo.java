@@ -42,7 +42,7 @@ final class WatchInfo {
 
     /** {rating, length, year} (each may be null), or null when not known (yet). Memory only: safe while drawing. */
     static String[] get(WatchNext.Item it) {
-        if (it.title == null) return null;
+        if (it.title == null || it.clip) return null;   // a clip isn't a film or a show, whatever its title matches
         String[] v = CACHE.get(key(it));
         return v == NONE ? null : v;
     }
@@ -50,7 +50,7 @@ final class WatchInfo {
     /** Looks up what the cache lacks, then runs `done` (on the lookup thread) if anything new arrived. */
     static void load(Context c, List<WatchNext.Item> items, Runnable done) {
         final List<WatchNext.Item> todo = new ArrayList<>();
-        for (WatchNext.Item it : items) if (it.title != null && !CACHE.containsKey(key(it))) todo.add(it);
+        for (WatchNext.Item it : items) if (it.title != null && !it.clip && !CACHE.containsKey(key(it))) todo.add(it);
         if (todo.isEmpty()) return;
         final SharedPreferences sp = c.getApplicationContext().getSharedPreferences("watchinfo", Context.MODE_PRIVATE);
         IO.execute(() -> {

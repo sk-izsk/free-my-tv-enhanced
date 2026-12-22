@@ -703,8 +703,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (Prefs.titlePage() && canRate()) hold();
             return menuOpen ? "menu open" : "no menu";
         }
-        if (step.equals("title")) {
-            if (zone != Z_CARDS && zone != Z_GENRE) zone = Z_CARDS;
+        if (step.equals("title")) {   // OK on a pick, or on a Continue Watching card after "next row"
+            if (zone != Z_CARDS && zone != Z_GENRE && zone != Z_WATCH) zone = Z_CARDS;
             activate();
             return "title";
         }
@@ -6240,6 +6240,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             // a badge only where the data is known.
             String[] info = WatchInfo.get(it);
             String len = info == null || info[1] == null || info[1].isEmpty() ? null : info[1];
+            if (it.clip && it.duration > 0) len = Recs.runtime(Math.max(1, Math.round(it.duration / 60_000f)));   // its app says how long it is
             String rate = info == null || info[0] == null || info[0].isEmpty() ? null : info[0];
             watchYear[i] = info == null || info[2] == null || info[2].isEmpty() ? null : info[2];
             watchLeft[i] = len;
@@ -6727,10 +6728,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      * [custom] OK on a Continue Watching card: the picks' chooser with the card's own app first ("default"), then the apps
      * of Home Settings > Continue Watching opens with, which open the title's Nuvio link (the TMDB id WatchInfo found).
      * With no TMDB match (no title link) the chooser still opens, headed "Open with (search manually)": the other apps open
-     * at their home. False, and the card just opens as before, only when no other app is chosen.
+     * at their home. False, and the card just opens as before, when no other app is chosen or for a clip (a YouTube video).
      */
     private boolean showWatchWith(WatchNext.Item it) {
-        if (menuOpen || menuTitlePaint == null) return false;
+        if (it.clip || menuOpen || menuTitlePaint == null) return false;
         String[] ref = WatchInfo.ref(it);   // null: no TMDB match (or no key, or not looked up yet): no title link to hand over
         List<String[]> apps = new ArrayList<>();
         for (String[] a : OpenWith.chosen(activity)) if (!a[0].equals(it.pkg)) apps.add(a);   // its own app is option 0

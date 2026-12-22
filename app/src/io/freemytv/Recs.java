@@ -1366,7 +1366,7 @@ final class Recs {
         return false;
     }
 
-    private static String runtime(int minutes) {
+    static String runtime(int minutes) {
         if (minutes <= 0) return null;
         return minutes >= 60 ? Ui.trf("{h}h {m}m", "h", minutes / 60, "m", minutes % 60) : Ui.trf("{m}m", "m", minutes);
     }
