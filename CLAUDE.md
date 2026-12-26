@@ -419,7 +419,7 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   process. The sleep timer's overlay (`SleepOverlay`) runs alone in `:sleep`, so its foreground service doesn't keep
   the home screen in memory under the app in front; the remote's key service lives in `:keys` (below).
   `Watchdog` goes back to the stock home screen after 3 crashes in 5 minutes.
-  `Updates` (the release APK updating itself) runs there too: the check every 4 hours (Home Settings, `Prefs.autoUpdates`,
+  `Updates` (the release APK updating itself) runs there too: the check every 4 hours (Settings > About, `Prefs.autoUpdates`,
   on by default; an orange dot on the Settings button says something newer is out) and Settings' OK are `ModeJob`s, one at
   a time, and they write `update.json`, which Settings only reads. The download must be this repository's release
   asset (its size and SHA-256 as GitHub lists them), newer than the app (versionName and versionCode) and signed with
@@ -823,6 +823,22 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   of its own): three FLAC files each in `app/assets/remote-sounds`, kept uncompressed by `build.sh` (`openFd`). Free My TV's
   `sounds` switch still says on or off; `soundName` is only which one. A screen that plays them hands `Click.key` every key
   (a held arrow is quieter) and calls `move`, `open` or `back`; the first one in a turn of the main thread is the only one heard.
+- *Our keyboard* (Enhanced's, after Z-Tube's): anything typed on the TV goes through `TypeView` (`TypeView.ask`, a dialog over
+  the screen; `SearchActivity`'s page extends it), never an `EditText` in an AlertDialog; PINs keep the number pad. `KeyPlan`
+  has the keys, the arrows, Shift and the held letter's pad, without Android (`tools/test-keyboard.sh`). `TypePage` is the
+  phone's page, as `KeyPage`: the home network's private address only, a random token, open until that screen is left, 10
+  minutes at most; what's typed is never logged.
+- *Search* (Enhanced's: `SearchActivity`, `Recs.search`): TMDB answers nothing with one letter wrong, so under three titles
+  `Fuzzy.probes` asks for up to 7 shorter pieces and `Fuzzy.far` keeps the nearest names (tested on real titles in
+  `tests/FuzzyTest.java`). What no piece brings ("wensday") comes from the ~750 best-known titles and people, fetched once a month
+  (`Recs.learnKnown`, `well-known-<lang>.json` in the cache). A person under popularity 1 only shows when no title is near. Each letter drops the requests of the one before (`request`). The names over the cards (`layNames`, `Fuzzy.begun`) ask nobody: that saved list's titles, then the last search's. Only TMDB is asked. Recent searches
+  are in their own file (`searches`), so no export or sync carries them. The tab is `HomeView.SEARCH`, never the chosen one.
+- *Buttons that open to their name* (Enhanced's: `Unfold`, `HomeView.layoutTop`): only the tabs' layer or the status layer is
+  drawn again, by which half moved; at rest nothing is. A new top button needs an icon, since its name shows only in focus.
+- *Search in Settings* (Enhanced's: `SettingsSearch`, over Settings as `TypeView.ask`'s pages; `Fuzzy.find` does the matching, tested in
+  `tests/FuzzyTest.java`): `allSettings` puts each page in place and reads its own labels, values and choices, so a new row is found
+  without a line of code; give it other words to answer to in `addRows`. A new page of rows is added in `allSettings`. The Search
+  button is `finding`, never a row (`focus` keeps the row under it). About's rows are a group (`INFO`): updates go there.
 - *Lists for every choice* (Enhanced's): OK on a Settings row with three values or more opens them (`openValues`). A new such
   row gets its names in `valueNames`, in the order `adjust` steps through them: the pick is applied as that many steps, so what the
   row does after a change stays in `adjust` alone, which must take any `dir`, not only 1 and -1.

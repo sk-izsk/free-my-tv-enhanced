@@ -37,6 +37,7 @@ if [ "$what" = all ] || [ "$what" = android ]; then
   bash tools/test-home-extras.sh
   bash tools/test-notes.sh
   bash tools/test-sounds.sh
+  bash tools/test-keyboard.sh
 fi
 
 if [ "$what" = all ] || [ "$what" = web ]; then

@@ -18,6 +18,17 @@ final class Glide {
     float stretch;
     private final RectF from = new RectF(), to = new RectF();
     private long since;
+    private final PathInterpolator curve;
+    private final float ms;
+
+    Glide() {
+        this(SNAP, MS);
+    }
+
+    Glide(PathInterpolator curve, float ms) {
+        this.curve = curve;
+        this.ms = ms;
+    }
 
     /** There at once. */
     void place(RectF r) {
@@ -36,7 +47,7 @@ final class Glide {
             since = now - 16;   // it leaves on this very frame
         }
         if (at.equals(to)) return false;
-        float t = Math.min(1, (now - since) / MS), e = SNAP.getInterpolation(t);
+        float t = Math.min(1, (now - since) / ms), e = curve.getInterpolation(t);
         if (t >= 1) {
             at.set(to);
             stretch = 0;

@@ -234,6 +234,7 @@ public class HomeActivity extends Activity {
             hideSplash();
             AppLog.w("at power-on: Home came first, no Live TV");
         }
+        TypeView.dismiss();   // [custom]
         if (home == null) return;
         if (wantsAllApps(intent)) {
             home.showAllApps();

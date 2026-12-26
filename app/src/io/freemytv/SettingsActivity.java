@@ -2,9 +2,11 @@ package io.freemytv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -21,7 +23,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.text.InputType;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -32,8 +33,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.animation.AnimationUtils;
-import android.view.inputmethod.EditorInfo;
-import android.widget.EditText;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -78,6 +77,22 @@ public class SettingsActivity extends Activity {
 
     private SettingsView view;
     static int[] perfPage;   // [custom] set by the home screen's adb-only test step (HomeView.perfStep): group, row
+    /** [custom] The checks' steps ("settings down", "settings type wifi"), as SearchActivity's: adb's shell only, and no key goes to the TV. */
+    private final BroadcastReceiver perf = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent intent) {
+            String step = String.valueOf(intent.getStringExtra("do"));
+            if (view == null || !step.startsWith("settings ")) return;
+            step = step.substring(9);
+            int code = TypeView.stepKey(step);
+            if (!TypeView.stepOpen(step)) {
+                if (code == 0) return;
+                view.onKey(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+                view.onKey(new KeyEvent(KeyEvent.ACTION_UP, code));
+            }
+            String typing = TypeView.saidOpen();
+            if (isOrderedBroadcast()) setResultData(typing != null ? typing : view.said());
+        }
+    };
     private DreamView preview;   // "Screensaver": the screensaver right here, without changing the system setting
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -92,6 +107,7 @@ public class SettingsActivity extends Activity {
         setContentView(view);
         if (perfPage != null) view.showPage(perfPage[0], perfPage[1]);   // [custom]
         perfPage = null;
+        registerReceiver(perf, new IntentFilter(HomeView.PERF), android.Manifest.permission.DUMP, null);   // [custom]
     }
 
     /**
@@ -140,11 +156,13 @@ public class SettingsActivity extends Activity {
     // [custom] Home (or another app) took the screen: close, so the next open starts on the main page, not a deep one
     @Override protected void onStop() {
         super.onStop();
+        TypeView.dismiss();
         if (!isChangingConfigurations()) finish();
     }
 
     @Override protected void onDestroy() {
         if (view != null) view.stopKeyPage();
+        if (view != null) unregisterReceiver(perf);   // [custom] as registered: not on Fire TV's way to the home screen
         if (view != null && view.click != null) view.click.release();   // [custom]
         super.onDestroy();
     }
@@ -317,7 +335,7 @@ public class SettingsActivity extends Activity {
                 updates = Updates.state(getContext());
                 updateNews = Updates.news(updates, installed);   // [custom]
                 readNotes();
-                if (screen == HOME_SETTINGS && curRow() == updatesRow() && !updatesWas.equals(updatesValue())) {
+                if (screen == ABOUT && !finding && curRow() == updatesRow() && !updatesWas.equals(updatesValue())) {
                     spoken.focusMoved();   // TalkBack reads the Updates row's new value
                 }
                 boolean nowBusy = !busyText().isEmpty();
@@ -375,18 +393,23 @@ public class SettingsActivity extends Activity {
             readNotes();
             // TalkBack: one item per row, id = row + 1.
             spoken = new Spoken(this, new Spoken.Source() {
-                @Override public void items(List<Integer> out) { for (int i = 1; i <= rowCount(); i++) out.add(i); }
-                @Override public String text(int id) { return id >= 1 && id <= rowCount() ? rowText(id - 1) : ""; }
+                @Override public void items(List<Integer> out) {
+                    if (canFind()) out.add(FIND);   // [custom]
+                    for (int i = 1; i <= rowCount(); i++) out.add(i);
+                }
+                @Override public String text(int id) { return id == FIND ? Ui.tr("Search") : id >= 1 && id <= rowCount() ? rowText(id - 1) : ""; }
                 @Override public boolean bounds(int id, Rect out) {
-                    if (id < 1 || id > rowCount()) return false;
-                    rowBox(id - 1).round(out);
+                    if (id != FIND && (id < 1 || id > rowCount())) return false;
+                    (id == FIND ? findAt : rowBox(id - 1)).round(out);
+                    if (screen == ABOUT) out.offset(0, -Math.round(aboutScroll * k));   // [custom]
                     out.offset(burnX, Math.round(OFF * k) + burnY);   // [custom] where it is drawn
                     return true;
                 }
-                @Override public int focused() { return focus + 1; }
+                @Override public int focused() { return finding ? FIND : focus + 1; }
                 @Override public void focus(int id) {
                     if (screen == HOME_SETTINGS && curRow() == TOP_ROW && id - 1 != focus) commitWatch();
-                    focus = id - 1;
+                    finding = id == FIND;   // [custom]
+                    if (!finding) focus = id - 1;
                     invalidate();
                 }
                 @Override public void click(int id) { activate(); }
@@ -425,6 +448,7 @@ public class SettingsActivity extends Activity {
                     return name + (inUse ? Ui.tr(". In use") : "") + ", " + Ui.trf("{i} of {n}", "i", row + 1, "n", 2);
                 }
                 case HOME_SETTINGS:
+                case ABOUT:   // [custom]
                 case REMOTE_KEYS:
                 case PICKS:
                 case QUOTES:
@@ -494,7 +518,10 @@ public class SettingsActivity extends Activity {
                 focusBox.set(LIST_X * k, ABOUT_VIEW_T * k, LIST_R * k, ABOUT_VIEW_B * k);
                 return focusBox;
             }
-            if (screen == MAIN) {
+            if (screen == ABOUT) {   // [custom] where it is before the page scrolls
+                top = ABOUT_ROWS + row * (LIST_ROW_H + LIST_ROW_GAP);
+                height = LIST_ROW_H;
+            } else if (screen == MAIN) {
                 top = MAIN_TOP + row * (ROW_H + MAIN_GAP) + (row == 9 ? 12 : 0);
                 height = ROW_H;
             } else if (screen == HOME_CHOICE) {
@@ -685,7 +712,7 @@ public class SettingsActivity extends Activity {
         private int rowCount() {
             switch (screen) {
                 case MAIN: return 10;
-                case ABOUT: return 0;
+                case ABOUT: return gRows.length;   // [custom] what's about updates
                 case HOME_CHOICE: return 2;
                 case HOME_SETTINGS: return Math.min(SETTINGS_VISIBLE, gRows.length);
                 case PICKER: return Math.min(PICK_VISIBLE, pickLabels.size());
@@ -714,12 +741,15 @@ public class SettingsActivity extends Activity {
             boolean moving = screen == MAIN && busy(); // Only the main list draws the switch spinner.
             clampHomeScroll();
             followPicks();
-            boolean lit = rowCount() > 0 && screen != NOTES;   // About and What's new have no rows
+            boolean lit = rowCount() > 0 && screen != NOTES;   // What's new has no rows
             boolean samePage = page() == hlPage;
+            find.set(0, finding, !samePage, now);   // [custom]
+            moving |= find.step(now) != 0;
             moving |= stepPage(now, samePage);
             moving |= stepScroll(now, samePage) | stepNudge(now);
             if (lit) moving |= stepHighlight(now, page());
             else hlPage = page();
+            if (screen == ABOUT) lit = false;   // [custom] its rows scroll with the page: drawAbout has the highlight
             lastFrame = moving ? now : 0;   // [custom] a movement after a rest starts with one normal frame
             if (screen == NOTES) moving |= notesScroll.step(dt);
             // Frames only while something moves; whatever changes the screen calls invalidate(), which starts them again.
@@ -912,15 +942,17 @@ public class SettingsActivity extends Activity {
         private void drawHighlight(Canvas c) {
             float r = 18 * k;
             tmp.set(LIST_X * k, hlTop + 10 * k, LIST_R * k, hlBottom + 10 * k);
-            shadow.setColor(Ui.alpha(0xFF000000, 0.4f * enter));
+            float there = enter * (1 - find.open[0]);   // [custom] it goes as the Search button opens
+            if (there <= 0) return;
+            shadow.setColor(Ui.alpha(0xFF000000, 0.4f * there));
             shadows.draw(c, tmp, r, 22 * k, shadow);
             tmp.offset(0, -10 * k);
-            accent.pill(c, tmp, r, white, 0xFFF5F5F7, enter);   // [custom] Accent color
+            accent.pill(c, tmp, r, white, 0xFFF5F5F7, there);   // [custom] Accent color
         }
 
         /** How much of this row the highlight covers (0 to 1): its text turns dark as the highlight reaches it. */
         private float covered(RectF row) {
-            return Ui.clamp((Math.min(row.bottom, hlBottom) - Math.max(row.top, hlTop)) / row.height());
+            return Ui.clamp((Math.min(row.bottom, hlBottom) - Math.max(row.top, hlTop)) / row.height()) * (1 - find.open[0]);
         }
 
         // MARK: - [custom] The glass panel (Weatherglass TV's settings look)
@@ -1012,14 +1044,44 @@ public class SettingsActivity extends Activity {
             c.drawRoundRect(panel, r, r, rim);
         }
 
+        // [custom] Search, at the right of the title on the first page and all over Home Settings: a round button that opens
+        // to its name when it has the focus (▲ from the first row), as the home screen's.
+        private static final int FIND = 90;   // its id for TalkBack
+        private final Unfold find = new Unfold(1, 1);
+        private final RectF findAt = new RectF();
+        private boolean finding;   // it has the focus; `focus` keeps the row to go back to
+
+        private boolean canFind() {
+            return screen == MAIN || screen == HOME_SETTINGS;
+        }
+
+        private void drawFind(Canvas c) {
+            float cy = 106 * k, r = 28 * k, right = (LIST_R - 6) * k, open = find.open[0];
+            String word = Ui.tr("Search");
+            findAt.set(right - 2 * r - open * (rowLabel.measureText(word) + 24 * k), cy - r, right, cy + r);
+            glass.setColor(0x24FFFFFF);
+            c.drawRoundRect(findAt, r, r, glass);
+            glass.setColor(0x9E0B0B0D);
+            if (open > 0) accent.pill(c, findAt, r, white, 0xFFF5F5F7, open);
+            Symbols.draw(getContext(), c, "search", findAt.left + r, cy, 30 * k, blend(0xF2FFFFFF, INK, open));
+            if (find.name[0] <= 0) return;
+            rowLabel.setColor(Ui.alpha(INK, find.name[0]));
+            c.save();
+            c.clipRect(findAt);
+            c.drawText(word, findAt.left + 2 * r, cy + Ui.halfCap(rowLabel), rowLabel);
+            c.restore();
+        }
+
+        private boolean overFind(float x, float y) {
+            return canFind() && findAt.contains(x - burnX, y - OFF * k - burnY);
+        }
+
         /** The title: "Settings" on the first page; inside, a round back arrow and the page's name. */
         private void drawHeading(Canvas c, String text) {
             float cy = 106 * k;
             if (text == null) {
                 c.drawText(Ui.tr("Settings"), (LIST_X + 14) * k, cy + Ui.halfCap(heading), heading);
-                version.setTextAlign(Paint.Align.RIGHT);
-                c.drawText("Free My TV Enhanced " + installed, (LIST_R - 14) * k, cy + Ui.halfCap(version), version);
-                version.setTextAlign(Paint.Align.CENTER);
+                drawFind(c);   // [custom] was the version (About has it)
                 return;
             }
             float bx = (LIST_X + 30) * k;
@@ -1030,8 +1092,13 @@ public class SettingsActivity extends Activity {
             c.scale(-1, 1, bx, cy);
             Symbols.draw(getContext(), c, "chevron_right", bx, cy, 22 * k, 0xFFFFFFFF);
             c.restore();
-            c.drawText(fit(text, headingFit, (LIST_R - LIST_X - 100) * k),
+            boolean search = canFind();   // [custom] a long name goes under the open button
+            if (search) drawFind(c);
+            c.save();
+            if (search) c.clipRect(0, 0, findAt.left - 14 * k, h);
+            c.drawText(fit(text, headingFit, (LIST_R - LIST_X - (search ? 164 : 100)) * k),
                     (LIST_X + 76) * k, cy + Ui.halfCap(heading), heading);
+            c.restore();
         }
 
         /** A list longer than its window shows where it is: a thin track at the panel's right with a thumb, and an arrow where more is hidden. */
@@ -1087,15 +1154,32 @@ public class SettingsActivity extends Activity {
             c.clipRect(DX * k, ABOUT_VIEW_T * k, DR * k, ABOUT_VIEW_B * k);
             c.translate(0, -aboutScroll * k);
             float cx = (DX + DR) / 2f * k;
-            Symbols.draw(getContext(), c, "sparkles", cx, 226 * k, 80 * k, 0xEBFFFFFF);
+            Symbols.draw(getContext(), c, "sparkles", cx, 196 * k, 64 * k, 0xEBFFFFFF);
             title.setTextSize(44 * k);
-            c.drawText("Free My TV Enhanced", cx, 316 * k, title);
-            c.drawText("By iZsk", cx, 356 * k, subtitle);
-            c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 392 * k, subtitle);
-            c.drawText(versionName(getContext()), cx, 428 * k, version);
+            c.drawText("Free My TV Enhanced", cx, 274 * k, title);
+            c.drawText("By iZsk", cx, 310 * k, subtitle);
+            c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 342 * k, subtitle);
+            c.drawText(versionName(getContext()), cx, 374 * k, version);
+            // [custom] Updates, its switch and What's new first; the rest under them, as the page scrolls.
+            if (fresh || shownLabels == null) {
+                shownLabels = settingLabels();
+                shownValues = settingValues();
+            }
+            drawHighlight(c);
+            int rows = Math.min(gRows.length, shownLabels.length);
+            for (int i = 0; i < rows; i++) {
+                float top = (ABOUT_ROWS + i * (LIST_ROW_H + LIST_ROW_GAP)) * k;
+                drawListRow(c, i, i, top, shownLabels, shownValues);
+            }
+            float under = ABOUT_ROWS + rows * (LIST_ROW_H + LIST_ROW_GAP);
+            int row = curRow();
+            hintBlock(c, row == autoRow() ? Ui.tr("An orange dot on Settings says something new is out.")
+                    : row == NOTES_ROW ? Ui.tr("OK opens it.")
+                    : Updates.ready(updates, installed) ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."),
+                    LIST_X * k + 30 * k, (under + 32) * k);
             c.drawText(learned == null ? Ui.tr("Press a button on the remote to see its code.")   // [custom] button learning
-                    : Ui.trf("Last button: {key}", "key", learned), cx, 470 * k, version);
-            float y = drawComparison(c, 520 * k);   // [custom] was 490
+                    : Ui.trf("Last button: {key}", "key", learned), cx, (under + 112) * k, version);
+            float y = drawComparison(c, (under + 162) * k);   // [custom] was 490
             y = drawRecs(c, y + 26 * k);
             drawNotices(c, y + 40 * k);
             c.restore();
@@ -1103,7 +1187,12 @@ public class SettingsActivity extends Activity {
             aboutScroll = Math.max(0, Math.min(aboutScroll, Math.max(0, aboutH - ABOUT_VIEW_B)));
         }
 
-        private static final float ABOUT_VIEW_T = 150, ABOUT_VIEW_B = 892;
+        private static final float ABOUT_VIEW_T = 150, ABOUT_VIEW_B = 892, ABOUT_ROWS = 400;   // [custom] ABOUT_ROWS
+
+        /** [custom] The focused row still shows: OK does nothing on one that scrolled away. */
+        private boolean aboutRowShows() {
+            return ABOUT_ROWS + focus * (LIST_ROW_H + LIST_ROW_GAP) - aboutScroll >= ABOUT_VIEW_T - LIST_ROW_H / 2;
+        }
 
         private void scrollAbout(int dir) {
             aboutScroll = Math.max(0, Math.min(aboutScroll + dir * 90, Math.max(0, aboutH - ABOUT_VIEW_B)));
@@ -1174,15 +1263,22 @@ public class SettingsActivity extends Activity {
             }
         }
 
+        private static String[] mainLabels() {
+            return new String[] {Ui.tr("Home Screen"), Ui.tr("Screensaver"),
+                    Ui.tr("Home Settings"), Ui.tr("Shelf"), Ui.tr("Top Buttons"), Ui.tr("Inputs"),
+                    Ui.tr("Remote Buttons"), Ui.tr("Sleep Timer"), Ui.tr("TV Settings"), Ui.tr("About")};
+        }
+
+        private String[] mainValues() {
+            return new String[] {busy() ? "" : freeActive() ? "Free My TV Enhanced" : Ui.tr("Original"), Ui.tr("Preview"), "", "", "", "", "", "", "", ""};
+        }
+
         private void drawMain(Canvas c, float seconds) {
             boolean working = busy();
             String busyText = busyText();
-            String mode = freeActive() ? "Free My TV Enhanced" : Ui.tr("Original");
             if (fresh || shownLabels == null) {   // [custom] kept while something moves
-                shownLabels = new String[] {Ui.tr("Home Screen"), Ui.tr("Screensaver"),
-                    Ui.tr("Home Settings"), Ui.tr("Shelf"), Ui.tr("Top Buttons"), Ui.tr("Inputs"),
-                    Ui.tr("Remote Buttons"), Ui.tr("Sleep Timer"), Ui.tr("TV Settings"), Ui.tr("About")};
-                shownValues = new String[] {working ? "" : mode, Ui.tr("Preview"), "", "", "", "", "", "", "", ""};
+                shownLabels = mainLabels();
+                shownValues = mainValues();
             }
             String[] labels = shownLabels, values = shownValues;
             for (int i = 0; i < labels.length; i++) {
@@ -1202,7 +1298,7 @@ public class SettingsActivity extends Activity {
                 rowLabel.setColor(ink);
                 float base = cy + Ui.halfCap(rowLabel);
                 c.drawText(labels[i], rowRect.left + 76 * k, base, rowLabel);
-                if (updateNews && i == 2) drawNews(c, rowRect.left + 76 * k, labels[i]);   // [custom] Home Settings leads to it
+                if (updateNews && i == labels.length - 1) drawNews(c, rowRect.left + 76 * k, labels[i]);   // [custom] About leads to it
                 float right = rowRect.right - 30 * k;
                 if (off) {
                     rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
@@ -1433,7 +1529,11 @@ public class SettingsActivity extends Activity {
                 case MotionEvent.ACTION_UP:
                     if (Math.hypot(e.getX() - touchX, e.getY() - touchY) < 24 * k) {
                         int row = rowAt(e.getX(), e.getY());
-                        if (row >= 0) {
+                        if (overFind(e.getX(), e.getY())) {   // [custom]
+                            finding = true;
+                            activate();
+                            invalidate();
+                        } else if (row >= 0) {
                             leaveTopRow(row);
                             focus = row - pickScroll;
                             activate();
@@ -1457,6 +1557,12 @@ public class SettingsActivity extends Activity {
                 int row = rowAt(e.getX(), e.getY()), at = row - pickScroll, code = row < 0 ? -1 : screen * 1000 + row;
                 boolean entered = code != hoveredRow;
                 hoveredRow = code;
+                if (overFind(e.getX(), e.getY()) != finding && (row >= 0 || !finding)) {   // [custom]
+                    finding = !finding;
+                    if (finding && screen == HOME_SETTINGS && curRow() == TOP_ROW) commitWatch();
+                    invalidate();
+                    spoken.focusMoved();
+                }
                 if (entered && row >= 0 && at != focus) {
                     leaveTopRow(row);
                     focus = at;
@@ -1482,6 +1588,10 @@ public class SettingsActivity extends Activity {
         private int rowAt(float x, float y) {
             x -= burnX;   // the rows are drawn that far from their resting places (BurnIn)
             y -= OFF * k + burnY;   // [custom] and the panel sits OFF lower
+            if (screen == ABOUT) {   // [custom] its rows scroll with the page
+                if (y < ABOUT_VIEW_T * k || y > ABOUT_VIEW_B * k) return -1;
+                y += aboutScroll * k;
+            }
             if (x < LIST_X * k || x > LIST_R * k) return -1;
             for (int i = 0; i < rowCount(); i++) {
                 if (screen == PICKS && (i < picksTop || i >= picksTop + SETTINGS_VISIBLE)) continue;   // off the window
@@ -1493,6 +1603,7 @@ public class SettingsActivity extends Activity {
 
         /** As the arrows and TalkBack do: leaving "Top of the screen" on Continue Watching asks for its permission. */
         private void leaveTopRow(int row) {
+            finding = false;   // [custom]
             if (screen == HOME_SETTINGS && curRow() == TOP_ROW && row != TOP_ROW) commitWatch();
         }
 
@@ -1506,6 +1617,7 @@ public class SettingsActivity extends Activity {
                 return;
             }
             int before = curRow();
+            finding = false;   // [custom]
             if (scrolling()) {
                 if (dir > 0 && pickScroll + rowCount() < listSize()) pickScroll++;
                 else if (dir < 0 && pickScroll > 0) pickScroll--;
@@ -1535,6 +1647,11 @@ public class SettingsActivity extends Activity {
 
         private final Glide.Pace pace = new Glide.Pace();   // [custom]
 
+        /** [custom] For the checks: what TalkBack would read. */
+        String said() {
+            return finding ? Ui.tr("Search") : focus < rowCount() ? rowText(focus) : "";
+        }
+
         boolean onKey(KeyEvent e) {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             if (screen == ABOUT && down && e.getRepeatCount() == 0) learn(e);   // [custom] then the key goes on as before
@@ -1546,20 +1663,28 @@ public class SettingsActivity extends Activity {
             int was = pickScroll + focus;   // [custom]
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
-                    if (screen == ABOUT) {
+                    if (finding) return true;   // [custom]
+                    if (screen == ABOUT && aboutScroll > 0) {   // [custom] back up to its rows first
                         if (down) scrollAbout(-1);
                         return true;
                     }
                     if (down && screen == HOME_SETTINGS && curRow() == TOP_ROW) commitWatch();
                     if (down && focus > 0) focus--;
                     else if (down && scrolling() && pickScroll > 0) pickScroll--;
+                    else if (down && e.getRepeatCount() == 0 && canFind()) finding = true;   // [custom] held, it stops on the first row
                     else if (down && e.getRepeatCount() == 0) nudge(-1);   // [custom]
                     hearFocused(was);   // [custom]
                     invalidate();
                     spoken.focusMoved();
                     return true;
                 case KeyEvent.KEYCODE_DPAD_DOWN:
-                    if (screen == ABOUT) {
+                    if (finding) {   // [custom] back to the row it came from
+                        if (down) finding = false;
+                        invalidate();
+                        spoken.focusMoved();
+                        return true;
+                    }
+                    if (screen == ABOUT && focus >= rowCount() - 1) {   // [custom] past its rows
                         if (down) scrollAbout(1);
                         return true;
                     }
@@ -1573,10 +1698,11 @@ public class SettingsActivity extends Activity {
                     return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT:
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    if (finding) return true;   // [custom]
                     if (down && screen == SHELF_EDIT) {
                         moveShelfApp(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                         spoken.focusMoved();   // TalkBack reads the new value or place
-                    } else if (down && (screen == HOME_SETTINGS || screen == REMOTE_KEYS || screen == POWER || screen == PICKS || screen == QUOTES
+                    } else if (down && (screen == HOME_SETTINGS || screen == ABOUT && aboutRowShows() || screen == REMOTE_KEYS || screen == POWER || screen == PICKS || screen == QUOTES
                             || screen == PICK_FROM)) {
                         adjust(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                     }
@@ -1602,6 +1728,7 @@ public class SettingsActivity extends Activity {
                         if (e.getRepeatCount() == 0) backDown = true;
                     } else {
                         if (backDown && !e.isCanceled()) {
+                            finding = false;   // [custom]
                             if (screen == HOME_SETTINGS) commitWatch();
                             if (screen == PICKER && pickFor == PICK_ALBUM) {
                                 openPhotoSources();
@@ -1800,18 +1927,17 @@ public class SettingsActivity extends Activity {
             return updatesRow() - 1;
         }
 
-        // [custom] Home Settings is a short page of groups (Look & feel, Home screen…), then Updates; a group opens its rows.
-        // The rows keep their numbers: `gRows` says which row each line of the page is (a group page: its rows; the top
-        // page: GROUP_MARK - g for group g, then Updates), `curRow()` the row under the focus.
+        // [custom] Home Settings is a short page of groups (Look & feel, Home screen…); a group opens its rows. What's about
+        // updates is in About. The rows keep their numbers: `gRows` says which row each line of the page is (a group page
+        // and About: their rows; the top page: GROUP_MARK - g for group g), `curRow()` the row under the focus.
         private static final int GROUP_MARK = -100, GROUPS = 8;
-        /** [custom] Search: its line on the top page (after the groups) and its page of matches, numbered as a group. */
-        private static final int SEARCH = GROUPS, SEARCH_MARK = GROUP_MARK - SEARCH;
-        private int[] searchRows = new int[0];
+        /** [custom] About's rows, numbered as a group: Updates, its switch and What's new. */
+        private static final int INFO = GROUPS;
         private int group = -1;
         private int[] gRows = new int[0];
 
         private String groupName(int g) {
-            if (g == SEARCH) return Ui.tr("Search");   // [custom]
+            if (g == INFO) return Ui.tr("About");   // [custom]
             switch (g) {
                 case 0: return Ui.tr("Look & feel");
                 case 1: return Ui.tr("Home screen");
@@ -1873,7 +1999,6 @@ public class SettingsActivity extends Activity {
         }
 
         private int[] buildRows(int g) {
-            if (g == SEARCH) return searchRows;   // [custom]
             java.util.ArrayList<Integer> r = new java.util.ArrayList<>();
             switch (g) {
                 case 0:
@@ -1897,12 +2022,13 @@ public class SettingsActivity extends Activity {
                 case 5: r.add(statusKeyRow()); r.add(remoteRow()); r.add(LIVE_BUTTON_ROW); r.add(POWER_ON_ROW); break;
                 case 6: r.add(keyRow()); r.add(watchmodeRow()); break;
                 case 7: r.add(exportRow()); r.add(importRow()); break;
-                default:
-                    for (int i = 0; i < GROUPS; i++) r.add(GROUP_MARK - i);
-                    r.add(SEARCH_MARK);   // [custom]
+                case INFO:
                     r.add(updatesRow());
                     r.add(autoRow());   // [custom]
                     if (!notes.isEmpty()) r.add(NOTES_ROW);   // once a check brought a release's notes
+                    break;
+                default:
+                    for (int i = 0; i < GROUPS; i++) r.add(GROUP_MARK - i);
             }
             int[] out = new int[r.size()];
             for (int i = 0; i < out.length; i++) out[i] = r.get(i);
@@ -1968,31 +2094,31 @@ public class SettingsActivity extends Activity {
             spoken.focusMoved();
         }
 
-        /** [custom] Guest Wi-Fi: the name and the password, typed with the TV's keyboard; an empty name forgets it. */
+        /** [custom] Guest Wi-Fi: the name, then the password. One that's set asks first whether to change it or forget it. */
         private void askGuestWifi() {
             String[] now = GuestWifiActivity.saved(getContext());
-            android.widget.LinearLayout box = new android.widget.LinearLayout(activity);
-            box.setOrientation(android.widget.LinearLayout.VERTICAL);
-            android.widget.EditText name = new android.widget.EditText(activity), pass = new android.widget.EditText(activity);
-            name.setSingleLine();
-            name.setHint(Ui.tr("Network name"));
-            pass.setSingleLine();
-            pass.setHint(Ui.tr("Password (empty: an open network)"));
-            pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-            if (now != null) {
-                name.setText(now[0]);
-                pass.setText(now[1]);
+            if (now == null) {
+                typeGuestWifi("", "");
+                return;
             }
-            box.addView(name);
-            box.addView(pass);
-            AlertDialog.Builder b = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(Ui.tr("Guest Wi-Fi"))
-                    .setView(box)
-                    .setPositiveButton(Ui.tr("OK"), (d, w) -> guestSaved(GuestWifiActivity.save(getContext(),
-                            name.getText().toString().trim(), pass.getText().toString())))
-                    .setNegativeButton(Ui.tr("Cancel"), null);
-            if (now != null) b.setNeutralButton(Ui.tr("Remove"), (d, w) -> guestSaved(GuestWifiActivity.save(getContext(), null, "")));
-            b.show();
+                    .setMessage(now[0])
+                    .setPositiveButton(Ui.tr("Change"), (d, w) -> typeGuestWifi(now[0], now[1]))
+                    .setNeutralButton(Ui.tr("Remove"), (d, w) -> guestSaved(GuestWifiActivity.save(getContext(), null, "")))
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .show();
+        }
+
+        private void typeGuestWifi(String was, String pass) {
+            TypeView.ask(activity, Ui.tr("Guest Wi-Fi"), Ui.tr("The network's name, as phones show it."), Ui.tr("Network name"), Ui.tr("Next"), was, name -> {
+                if (name.trim().isEmpty()) {   // forgets it, as an empty name always did
+                    guestSaved(GuestWifiActivity.save(getContext(), null, ""));
+                    return;
+                }
+                TypeView.ask(activity, name.trim(), Ui.tr("Its password. Leave it empty for an open network."), Ui.tr("Password"), Ui.tr("Save"), pass,
+                        typed -> guestSaved(GuestWifiActivity.save(getContext(), name.trim(), typed)));
+            });
         }
 
         private void guestSaved(String why) {
@@ -2003,52 +2129,104 @@ public class SettingsActivity extends Activity {
             spoken.focusMoved();
         }
 
-        /** [custom] Search: a word typed with the TV's keyboard; the rows whose name has it make a page. */
-        private void askSearch() {
-            android.widget.EditText field = new android.widget.EditText(activity);
-            field.setSingleLine();
-            field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-            AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle(Ui.tr("Search"))
-                    .setView(field)
-                    .setPositiveButton(Ui.tr("Search"), (d, which) -> search(field.getText().toString()))
-                    .setNegativeButton(Ui.tr("Cancel"), null)
-                    .create();
-            field.setOnEditorActionListener((v, action, e) -> {
-                dialog.dismiss();
-                search(field.getText().toString());
-                return true;
-            });
-            dialog.show();
+        /** [custom] Search: every setting, on a page with our keyboard (SettingsSearch). */
+        private void openFind() {
+            TypeView.show(new SettingsSearch(activity, allSettings()));
         }
 
-        private void search(String query) {
-            String q = query.trim().toLowerCase(Ui.locale());
-            if (q.isEmpty()) return;
-            String[] labels = allLabels();
-            java.util.ArrayList<Integer> found = new java.util.ArrayList<>();
-            for (int r = 0; r < labels.length; r++) {
-                boolean shown = groupOf(r) >= 0 || r == updatesRow() || r == autoRow() || r == NOTES_ROW && !notes.isEmpty();   // not a row this TV hides
-                boolean hit = labels[r].toLowerCase(Ui.locale()).contains(q);
-                if (r == QUOTES_ROW) for (String coin : quotesLabels()) hit |= coin.toLowerCase(Ui.locale()).contains(q);   // its coins are inside
-                if (shown && hit) found.add(r);
-            }
-            if (found.isEmpty()) {
-                Toast.makeText(getContext(), Ui.trf("No setting matches {word}.", "word", query.trim()), Toast.LENGTH_LONG).show();
-                return;
-            }
-            searchRows = new int[found.size()];
-            for (int i = 0; i < searchRows.length; i++) searchRows[i] = found.get(i);
-            setGroup(SEARCH);
+        /**
+         * Every row of every page, as that page would show it: each page is put in place for its labels and values, and at the
+         * end the one on screen comes back. Nothing is drawn meanwhile.
+         */
+        private List<SettingsSearch.Row> allSettings() {
+            List<SettingsSearch.Row> out = new ArrayList<>();
+            int wasScreen = screen, wasGroup = group, wasFocus = focus, wasScroll = pickScroll;
             pickScroll = 0;
-            focus = 0;
+            screen = MAIN;
+            String[] names = mainLabels(), values = mainValues();
+            boolean buttons = why(6) == null, timer = why(7) == null;
+            for (int i = 0; i < names.length; i++) {
+                final int at = i;
+                out.add(new SettingsSearch.Row(i < ICONS.length ? ICONS[i] : "sparkles", names[i], Ui.tr("Settings"),
+                        why(i) != null ? Ui.tr("Unavailable") : values[i], "", () -> goTo(MAIN, at)));
+            }
+            for (int g = 0; g <= INFO; g++) {
+                screen = g == INFO ? ABOUT : HOME_SETTINGS;
+                setGroup(g);
+                addRows(out, 0, groupName(g));
+                if (g == 3) {
+                    screen = PICKS;
+                    addRows(out, 0, groupName(g) + " › " + Ui.tr("Picks"));
+                } else if (g == 4) {
+                    screen = QUOTES;
+                    addRows(out, 1, groupName(g) + " › " + Ui.tr("Quotes widget"));   // its first row is the widget's own again
+                }
+            }
+            if (timer) {
+                screen = POWER;
+                addRows(out, 1, Ui.tr("Sleep Timer"));   // and so is this one's
+            }
+            if (buttons) {
+                screen = REMOTE_KEYS;
+                addRows(out, 0, Ui.tr("Remote Buttons"));
+            }
+            screen = wasScreen;
+            setGroup(wasGroup);
+            focus = wasFocus;
+            pickScroll = wasScroll;
+            whyRows = null;
+            return out;
+        }
+
+        /** The rows of the page in place, from row `first` on. */
+        private void addRows(List<SettingsSearch.Row> out, int first, String place) {
+            final int page = screen;
+            String[] names = listLabels(), values = page == REMOTE_KEYS ? new String[names.length] : listValues();   // naming their apps takes a while
+            for (int i = first; i < names.length; i++) {
+                final int at = i, row = page == HOME_SETTINGS || page == ABOUT ? gRows[i] : -1;
+                focus = i;
+                List<String> also = new ArrayList<>();
+                valueNames(also);
+                if (row == lockRow()) also.add("PIN");
+                if (row == fontRow()) for (String f : FONTS) also.add(fontName(f));
+                if (row == SOUNDS_ROW) for (String[] sound : soundChoices()) also.add(sound[1]);
+                if (row == autoRow() || row == NOTES_ROW) also.add(Ui.tr("Updates"));
+                String value = values[i] == null || values[i].equals("›") ? "" : values[i];
+                out.add(new SettingsSearch.Row(listIcon(i), names[i], place, why(i) != null ? Ui.tr("Unavailable") : value, String.join(" ", also),
+                        row >= 0 ? () -> goToRow(row) : () -> goTo(page, at)));
+            }
+        }
+
+        private void goToRow(int row) {
+            loadWatchApps();
+            showSettingsRow(row);
+            whyRows = null;   // another page's, maybe as long
             invalidate();
             spoken.focusMoved();
         }
 
-        /** The group a row belongs to (-1: the top page, for Updates). */
+        /** To row `at` of a page of its own; a row of the first page that opens one opens it. */
+        private void goTo(int page, int at) {
+            finding = false;
+            pickScroll = 0;
+            if (page == PICKS) {
+                countServicesOff();
+            } else if (page == REMOTE_KEYS) {   // as from the first page
+                screen = MAIN;
+                focus = 6;
+                activate();
+            }
+            screen = page;
+            focus = at;
+            if (page == MAIN && at >= 2) activate();
+            whyRows = null;
+            invalidate();
+            spoken.focusMoved();
+        }
+
+        /** The group a row belongs to (INFO: About's). */
         private int groupOf(int row) {
-            for (int g = 0; g < GROUPS; g++) for (int x : buildRows(g)) if (x == row) return g;
+            for (int g = 0; g <= INFO; g++) for (int x : buildRows(g)) if (x == row) return g;
             return -1;
         }
 
@@ -2058,7 +2236,7 @@ public class SettingsActivity extends Activity {
 
         /** The row under the focus, in the numbering of the rows (GROUP_MARK - g on the top page's group lines). */
         private int curRow() {
-            return screen == HOME_SETTINGS ? rowOf(pickScroll + focus) : pickScroll + focus;
+            return screen == HOME_SETTINGS || screen == ABOUT ? rowOf(pickScroll + focus) : pickScroll + focus;
         }
 
         private String[] settingLabels() {
@@ -2522,15 +2700,19 @@ public class SettingsActivity extends Activity {
                 whyDollar = d;
                 for (int r = scrolling() ? -1 : 0; r < (scrolling() ? n + 1 : n); r++) {
                     if (scrolling() && (pickScroll + r < 0 || pickScroll + r >= listSize())) continue;
-                    String need = need(r);
-                    whyRows[r + 1] = screen == HOME_SETTINGS && rowOf(pickScroll + r) == TINT_ROW && !accent.on()   // [custom]
-                            ? Ui.tr("Pick an accent color first.")
-                            : screen == QUOTES && r > 0 && !Prefs.quotes()
-                            ? Ui.tr("Turn on the Quotes widget to pick its coins.")
-                            : need == null ? null : Capabilities.missing(getContext(), need);
+                    whyRows[r + 1] = why(r);
                 }
             }
             return whyRows[i + 1];
+        }
+
+        private String why(int r) {
+            String need = need(r);
+            return screen == HOME_SETTINGS && rowOf(pickScroll + r) == TINT_ROW && !accent.on()   // [custom]
+                    ? Ui.tr("Pick an accent color first.")
+                    : screen == QUOTES && r > 0 && !Prefs.quotes()
+                    ? Ui.tr("Turn on the Quotes widget to pick its coins.")
+                    : need == null ? null : Capabilities.missing(getContext(), need);
         }
 
         /** OK on Export settings: writes the file and says where it is. */
@@ -3201,22 +3383,7 @@ public class SettingsActivity extends Activity {
 
         private void askCity() {
             if (Ui.tr("Searching…").equals(cityStatus)) return;
-            EditText field = new EditText(activity);
-            field.setSingleLine(true);
-            field.setHint(Ui.tr("Type the city's name"));
-            field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-            AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle(Ui.tr("City"))
-                    .setView(field)
-                    .setPositiveButton(Ui.tr("Search"), (d, which) -> searchCity(field.getText().toString()))
-                    .setNegativeButton(Ui.tr("Cancel"), null)
-                    .create();
-            field.setOnEditorActionListener((v, action, event) -> {
-                dialog.dismiss();
-                searchCity(field.getText().toString());
-                return true;
-            });
-            dialog.show();
+            TypeView.ask(activity, Ui.tr("City"), null, Ui.tr("Type the city's name"), Ui.tr("Search"), "", this::searchCity);   // [custom] our keyboard
         }
 
         // MARK: - Updates (GitHub's releases)
@@ -3284,7 +3451,10 @@ public class SettingsActivity extends Activity {
             notesUnread = !notes.isEmpty() && Updates.notesUnread(c, notesVersion, installed);
             notesLayout = null;
             whyRows = null;   // a row more, or less
-            if (screen == HOME_SETTINGS && group < 0) setGroup(-1);   // [custom]
+            if (screen == ABOUT) {   // [custom] its What's new row comes with them
+                setGroup(INFO);
+                focus = Math.min(focus, gRows.length - 1);
+            }
         }
 
         private void openNotes() {
@@ -3395,8 +3565,8 @@ public class SettingsActivity extends Activity {
          * Watching's rows, came back with the focus off screen (and the picker's scroll isn't this list's).
          */
         void showPage(int g, int at) {   // [custom] see perfPage
-            screen = HOME_SETTINGS;
-            setGroup(g >= 0 && g < GROUPS ? g : -1);
+            screen = g == INFO ? ABOUT : HOME_SETTINGS;
+            setGroup(g >= 0 && g <= INFO ? g : -1);
             int rows = gRows.length, visible = Math.min(SETTINGS_VISIBLE, rows);
             at = Math.max(0, Math.min(at, rows - 1));
             pickScroll = Math.max(0, Math.min(at - visible + 1, rows - visible));
@@ -3404,8 +3574,10 @@ public class SettingsActivity extends Activity {
         }
 
         private void showSettingsRow(int row) {
-            screen = HOME_SETTINGS;
-            setGroup(groupOf(row));   // [custom] its group's page (Updates: the top page)
+            finding = false;   // [custom]
+            setGroup(groupOf(row));   // [custom] its group's page (Updates: About)
+            screen = group == INFO ? ABOUT : HOME_SETTINGS;
+            aboutScroll = 0;
             int at = 0;
             for (int i = 0; i < gRows.length; i++) if (gRows[i] == row) at = i;
             int rows = gRows.length, visible = Math.min(SETTINGS_VISIBLE, rows);
@@ -3547,24 +3719,8 @@ public class SettingsActivity extends Activity {
         /** The fallback: the key typed with the remote (the on-screen keyboard), then checked as a phone's would be. */
         private void askKey() {
             if (keyChecking) return;
-            EditText field = new EditText(activity);
-            field.setSingleLine(true);
-            field.setHint(keyWatchmode ? Ui.tr("Watchmode key") : Ui.tr("API Read Access Token or API Key"));
-            field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                    | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            field.setImeOptions(EditorInfo.IME_ACTION_DONE);
-            AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle(keyWatchmode ? Ui.tr("Watchmode key") : Ui.tr("TMDB key"))
-                    .setView(field)
-                    .setPositiveButton(Ui.tr("Save"), (d, which) -> typedKey(field.getText().toString()))
-                    .setNegativeButton(Ui.tr("Cancel"), null)
-                    .create();
-            field.setOnEditorActionListener((v, action, event) -> {
-                dialog.dismiss();
-                typedKey(field.getText().toString());
-                return true;
-            });
-            dialog.show();
+            TypeView.ask(activity, keyWatchmode ? Ui.tr("Watchmode key") : Ui.tr("TMDB key"), null,   // [custom] our keyboard
+                    keyWatchmode ? Ui.tr("Watchmode key") : Ui.tr("API Read Access Token or API Key"), Ui.tr("Save"), "", this::typedKey);
         }
 
         private void typedKey(String text) {
@@ -3787,6 +3943,11 @@ public class SettingsActivity extends Activity {
         }
 
         /** Looks for the apps that can feed Continue Watching, in the background (only here, never on the home screen). */
+        private void loadWatchApps() {
+            watchApps = null;
+            scanWatchApps();
+        }
+
         private void scanWatchApps() {
             final int scan = ++watchScan;
             final Context c = getContext().getApplicationContext();
@@ -4275,6 +4436,43 @@ public class SettingsActivity extends Activity {
                     LIST_X * k + 30 * k, hy);
         }
 
+        /** [custom] One row of a list, for About's too: `at` in the labels and values, `i` as unavailable() counts. */
+        private void drawListRow(Canvas c, int at, int i, float y, String[] labels, String[] values) {
+            boolean keys = screen == REMOTE_KEYS, page = screen == HOME_SETTINGS || screen == ABOUT;
+            rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
+            float f = covered(rowRect);
+            rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
+            boolean watchRow = page && rowOf(at) == WATCH_ROW;   // [custom] was only `rowOf(at) == WATCH_ROW`: the Picks screen has a 9th row now
+            boolean locked = unavailable(i) != null, watchOff = watchRow && watchLocked();
+            if (locked) values[at] = Ui.tr("Unavailable");
+            rowValue.setColor(blend(locked ? 0x59FFFFFF : 0xB3FFFFFF, locked ? 0x591C1C1E : 0xB31C1C1E, f));
+            if (watchOff) rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
+            if (locked || watchOff) rowLabel.setColor(blend(0x73FFFFFF, 0x731C1C1E, f));
+            float base = rowRect.centerY() + Ui.halfCap(rowLabel);
+            float lx = rowRect.left + 76 * k;   // [custom] after the row's symbol
+            Symbols.draw(getContext(), c, listIcon(at), rowRect.left + 39 * k, rowRect.centerY(), 30 * k, rowLabel.getColor());
+            c.drawText(labels[at], lx, base, rowLabel);
+            if (updateNews && page && rowOf(at) == updatesRow()) {   // [custom]
+                drawNews(c, lx, labels[at]);
+            }
+            float right = rowRect.right - 30 * k;
+            boolean opens = watchRow || page && (rowOf(at) == QUOTES_ROW || rowOf(at) == NOTES_ROW);
+            if (!keys && !locked && opens) {
+                float cw = Symbols.width(getContext(), "chevron_right", 22 * k);
+                Symbols.draw(getContext(), c, "chevron_right", right - cw / 2, rowRect.centerY(), 22 * k,
+                        blend(watchOff ? 0x33FFFFFF : 0x66FFFFFF, watchOff ? 0x331C1C1E : 0x991C1C1E, f));
+                right -= cw + 16 * k;
+            }
+            if (notesUnread && page && rowOf(at) == NOTES_ROW) {
+                drawDot(c, right - 7 * k);
+                right -= 30 * k;
+            }
+            // A long value (an update that failed, a city) stops short of its label.
+            float room = right - lx - 40 * k - rowLabel.measureText(labels[at]);
+            c.drawText(fit(values[at], rowValueFit, room),
+                    right, base, rowValue);
+        }
+
         private void drawList(Canvas c) {
             boolean keys = screen == REMOTE_KEYS;
             if (fresh || shownLabels == null) {   // [custom] kept while something moves
@@ -4292,38 +4490,7 @@ public class SettingsActivity extends Activity {
             clipRows(c, rows);
             for (int i = firstRow(from), end = endRow(rows, from, Math.min(labels.length, values.length)); i < end; i++) {
                 float y = (LIST_TOP + 20 + (i + slide) * (LIST_ROW_H + LIST_ROW_GAP)) * k;
-                rowRect.set(LIST_X * k, y, LIST_R * k, y + LIST_ROW_H * k);
-                float f = covered(rowRect);
-                rowLabel.setColor(blend(0xF2FFFFFF, INK, f));
-                boolean watchRow = screen == HOME_SETTINGS && rowOf(from + i) == WATCH_ROW;   // [custom] was only `rowOf(from + i) == WATCH_ROW`: the Picks screen has a 9th row now
-                boolean locked = unavailable(picks ? from + i : i) != null, watchOff = !keys && watchRow && watchLocked();
-                if (locked) values[from + i] = Ui.tr("Unavailable");
-                rowValue.setColor(blend(locked ? 0x59FFFFFF : 0xB3FFFFFF, locked ? 0x591C1C1E : 0xB31C1C1E, f));
-                if (watchOff) rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
-                if (locked || watchOff) rowLabel.setColor(blend(0x73FFFFFF, 0x731C1C1E, f));
-                float base = rowRect.centerY() + Ui.halfCap(rowLabel);
-                float lx = rowRect.left + 76 * k;   // [custom] after the row's symbol
-                Symbols.draw(getContext(), c, listIcon(from + i), rowRect.left + 39 * k, rowRect.centerY(), 30 * k, rowLabel.getColor());
-                c.drawText(labels[from + i], lx, base, rowLabel);
-                if (updateNews && screen == HOME_SETTINGS && rowOf(from + i) == updatesRow()) {   // [custom]
-                    drawNews(c, lx, labels[from + i]);
-                }
-                float right = rowRect.right - 30 * k;
-                boolean opens = watchRow || screen == HOME_SETTINGS && (rowOf(from + i) == QUOTES_ROW || rowOf(from + i) == NOTES_ROW);
-                if (!keys && !locked && opens) {
-                    float cw = Symbols.width(getContext(), "chevron_right", 22 * k);
-                    Symbols.draw(getContext(), c, "chevron_right", right - cw / 2, rowRect.centerY(), 22 * k,
-                            blend(watchOff ? 0x33FFFFFF : 0x66FFFFFF, watchOff ? 0x331C1C1E : 0x991C1C1E, f));
-                    right -= cw + 16 * k;
-                }
-                if (notesUnread && screen == HOME_SETTINGS && rowOf(from + i) == NOTES_ROW) {
-                    drawDot(c, right - 7 * k);
-                    right -= 30 * k;
-                }
-                // A long value (an update that failed, a city) stops short of its label.
-                float room = right - lx - 40 * k - rowLabel.measureText(labels[from + i]);
-                c.drawText(fit(values[from + i], rowValueFit, room),
-                        right, base, rowValue);
+                drawListRow(c, from + i, picks ? from + i : i, y, labels, values);
             }
             c.restore();
             float hy = (LIST_TOP + 20 + rows * pitch + 36) * k;
@@ -4349,15 +4516,11 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && rowOf(from + focus) == importRow() ? Ui.tr("OK restores your choices from that file.")
                     : screen == HOME_SETTINGS && rowOf(from + focus) == statusKeyRow() ? Ui.tr("Press that button twice quickly: TV Status opens over any app.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == remoteRow() ? Ui.tr("Off: a held key repeats at once in every app, and the remote's app buttons work only on this home screen.")   // [custom]
-                    : screen == HOME_SETTINGS && rowOf(from + focus) == SEARCH_MARK ? Ui.tr("OK: type a word from the setting's name.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) <= GROUP_MARK ? Ui.tr("OK opens the group.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == fontRow() ? Ui.tr("OK picks the font. Only this app's text changes.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == SOUNDS_ROW ? Ui.tr("OK opens the list. ← → change the value.")   // [custom]
                     : screen == HOME_SETTINGS && rowOf(from + focus) == shortcutsRow() ? Ui.tr("OK picks which shortcuts the drawer shows.")   // [custom]
-                    : screen == HOME_SETTINGS && rowOf(from + focus) == autoRow() ? Ui.tr("An orange dot on Settings says something new is out.")   // [custom]
-                    : screen == HOME_SETTINGS && rowOf(from + focus) == updatesRow() ? (Updates.ready(updates, installed)
-                    ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
-                    : screen == HOME_SETTINGS && (rowOf(from + focus) == NOTES_ROW || rowOf(from + focus) == QUOTES_ROW) ? Ui.tr("OK opens it.")
+                    : screen == HOME_SETTINGS && rowOf(from + focus) == QUOTES_ROW ? Ui.tr("OK opens it.")
                     : hasValues() ? Ui.tr("OK opens the list. ← → change the value.")   // [custom]
                     : Ui.tr("OK or the arrows change the value."));
             }
@@ -4477,7 +4640,11 @@ public class SettingsActivity extends Activity {
 
         private void activate() {
             Context c = getContext();
-            if (screen == ABOUT || screen == NOTES) return;
+            if (finding) {   // [custom]
+                openFind();
+                return;
+            }
+            if (screen == NOTES || screen == ABOUT && !aboutRowShows()) return;
             if (tellWhy()) return;
             if (screen == HOME_CHOICE) {
                 boolean wantFree = focus == 0;
@@ -4543,8 +4710,6 @@ public class SettingsActivity extends Activity {
             } else if (screen == HOME_SETTINGS && curRow() == guestRow()) {   // [custom] Guest Wi-Fi
                 askGuestWifi();
                 return;
-            } else if (screen == HOME_SETTINGS && curRow() == SEARCH_MARK) {   // [custom] Search: type, then the matches
-                askSearch();
             } else if (screen == HOME_SETTINGS && curRow() <= GROUP_MARK) {   // [custom] opens the group
                 setGroup(GROUP_MARK - curRow());
                 pickScroll = 0;
@@ -4576,14 +4741,14 @@ public class SettingsActivity extends Activity {
             } else if (screen == HOME_SETTINGS && curRow() == importRow()) {
                 askImport();
                 return;
-            } else if (screen == HOME_SETTINGS && curRow() == updatesRow()) {
+            } else if (screen == ABOUT && curRow() == updatesRow()) {
                 updateNow();
                 return;
             } else if (screen == HOME_SETTINGS && curRow() == shortcutsRow()) {   // [custom]
                 openShortcutsEditor();
             } else if (screen == HOME_SETTINGS && (curRow() == keyRow() || curRow() == watchmodeRow())) {
                 openKeyScreen(curRow() == watchmodeRow());
-            } else if (screen == HOME_SETTINGS && curRow() == NOTES_ROW) {
+            } else if (screen == ABOUT && curRow() == NOTES_ROW) {
                 openNotes();
             } else if (screen == TMDB_KEY) {
                 activateKey();
@@ -4633,7 +4798,7 @@ public class SettingsActivity extends Activity {
                 adjust(1);
                 invalidate();
                 return;
-            } else if (screen == HOME_SETTINGS) {
+            } else if (screen == HOME_SETTINGS || screen == ABOUT) {
                 adjust(1);
                 invalidate();
                 return;
@@ -4650,8 +4815,7 @@ public class SettingsActivity extends Activity {
                 screen = HOME_SETTINGS;
                 focus = 0;
                 pickScroll = 0;
-                watchApps = null;
-                scanWatchApps();
+                loadWatchApps();
             } else if (focus == 3) {
                 openShelfEditor(false);
             } else if (focus == 4) {
@@ -4669,7 +4833,9 @@ public class SettingsActivity extends Activity {
                 focus = 0;
             } else if (focus == 9) {
                 screen = ABOUT;
+                setGroup(INFO);   // [custom]
                 aboutScroll = 0;
+                pickScroll = 0;
                 focus = 0;
             } else {
                 // As the drawer's TV Settings: where nothing answers the standard request (an HY300 Pro+ in Free My TV
