@@ -679,6 +679,7 @@ class TypeView extends FrameLayout {
     // MARK: - The TV's own keyboard
 
     private void startBox() {
+        stopPhone();   // one place to type at a time: the box wouldn't show what the phone sends
         box = new EditText(activity) {
             @Override public boolean onKeyPreIme(int code, KeyEvent e) {
                 if (code != KeyEvent.KEYCODE_BACK) return super.onKeyPreIme(code, e);
@@ -745,17 +746,22 @@ class TypeView extends FrameLayout {
                 say = phoneError = Ui.tr("The TV isn't on a network.");
             } else {
                 if (phone != null) phone.close();   // a new code each time: the last one's page may be about to end
-                phone = new TypePage(lan, title, action, plan.text, new TypePage.Listener() {
+                final TypePage[] mine = new TypePage[1];   // what an older page still says is dropped
+                phone = mine[0] = new TypePage(lan, title, action, plan.text, new TypePage.Listener() {
                     @Override public void typed(String text, boolean done) {
                         main.post(() -> {
-                            if (released || phone == null) return;
+                            if (released || phone == null || phone != mine[0]) return;
                             hideCode();   // the phone is there: what's beside the keys shows again, and it can go on typing
                             plan.closePad();
                             if (!text.equals(plan.text)) setText(text);
                             if (done) done(plan.text);
                         });
                     }
-                    @Override public void ended() { main.post(TypeView.this::stopPhone); }
+                    @Override public void ended() {
+                        main.post(() -> {
+                            if (phone == mine[0]) stopPhone();
+                        });
+                    }
                 });
                 qr = SettingsActivity.SettingsView.qrBitmap(Qr.encode(phone.url));
                 say = Ui.tr("On the same Wi-Fi, point your phone's camera at the code. What you type there shows here.");
