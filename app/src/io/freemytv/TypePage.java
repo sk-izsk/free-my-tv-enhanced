@@ -105,7 +105,7 @@ final class TypePage {
 
     private void handle(InputStream in, OutputStream out, long deadline) throws IOException {
         String head = KeyPage.readHead(in, deadline);
-        if (head == null) return;
+        if (head == null || closed) return;
         String[] line = head.substring(0, Math.max(0, head.indexOf("\r\n"))).split(" ");
         String method = line.length > 1 ? line[0] : "";
         if (line.length < 2 || !line[1].equals(path)) {

@@ -200,7 +200,8 @@ public class SearchActivity extends Activity {
             if (names.isEmpty() && near != null) for (Recs.Pick p : near) if (names.size() < KEPT && !names.contains(p.title)) names.add(p.title);
             begun.lay(names, SIDE_X * k, NAMES_Y * k, RIGHT * k, 1);
             if (zone == NAMES) {   // the focus stays on its name
-                begun.at = Math.max(0, begun.all.indexOf(was));
+                int to = begun.all.indexOf(was);
+                begun.at = to < begun.size() ? Math.max(0, to) : 0;   // it may be past the ones that fit
                 if (begun.size() == 0) toKeys();
             }
             spoken.readAgain();

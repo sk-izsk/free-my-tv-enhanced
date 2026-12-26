@@ -114,6 +114,8 @@ public final class KeyPlanTest {
         check(p.text.length() == KeyPlan.MAX, "no longer than MAX");
         p.type('b');
         check(p.text.length() == KeyPlan.MAX && !p.text.contains("b"), "and no letter past it");
+        p.set(new String(new char[KeyPlan.MAX - 1]).replace('\0', 'a') + "😀");
+        check(p.text.length() == KeyPlan.MAX - 1, "an emoji that doesn't fit goes whole");
         System.out.println("KeyPlan: ok");
     }
 }

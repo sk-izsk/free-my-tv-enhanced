@@ -1239,7 +1239,12 @@ final class Recs {
         if (out.titles.size() >= 3) return out;
         for (String probe : Fuzzy.probes(query)) {
             if (stale.getAsBoolean()) return out;
-            find(probe, all);
+            try {
+                find(probe, all);
+            } catch (IOException | org.json.JSONException e) {   // what came so far, and the known titles, still show
+                AppLog.w("search, nearer: " + e.getClass().getSimpleName());
+                break;
+            }
         }
         for (JSONObject o : wellKnown()) all.putIfAbsent(o.optString("media_type") + o.optInt("id"), o);
         final Map<JSONObject, Double> far = new HashMap<>();   // the better known of two as near comes first
@@ -1286,13 +1291,14 @@ final class Recs {
             "first_air_date", "genre_ids", "popularity", "known_for_department"};
     private static final java.util.concurrent.atomic.AtomicBoolean LEARNING = new java.util.concurrent.atomic.AtomicBoolean();
 
-    private File knownFile() {
-        return new File(context.getCacheDir(), "well-known-" + lang() + ".json");
+    private File knownFile(String lang) {
+        return new File(context.getCacheDir(), "well-known-" + lang + ".json");
     }
 
     /** Fetches them when they're a month old, on a thread of its own; it may fail, and the next time Search opens tries again. */
     void learnKnown() {
-        final File file = knownFile();
+        final String lang = lang();   // one for all its pages, whatever Settings changes meanwhile
+        final File file = knownFile(lang);
         long age = System.currentTimeMillis() - file.lastModified();
         if (!hasKey(context) || age >= 0 && age < KNOWN_FOR || !LEARNING.compareAndSet(false, true)) return;
         Thread t = new Thread(() -> {
@@ -1301,7 +1307,7 @@ final class Recs {
                 JSONArray all = new JSONArray();
                 for (String[] k : KNOWN) {
                     for (int page = 1; page <= Integer.parseInt(k[2]); page++) {
-                        JSONArray a = results(k[1] + "&language=" + lang() + "&page=" + page);
+                        JSONArray a = results(k[1] + "&language=" + lang + "&page=" + page);
                         for (int i = 0; i < a.length(); i++) {
                             JSONObject from = a.getJSONObject(i), o = new JSONObject().put("media_type", k[0]);
                             for (String f : KEPT) if (from.has(f)) o.put(f, from.get(f));
@@ -1325,7 +1331,7 @@ final class Recs {
     private List<JSONObject> wellKnown() {
         List<JSONObject> out = new ArrayList<>();
         try {
-            JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(knownFile().toPath()), StandardCharsets.UTF_8));
+            JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(knownFile(lang()).toPath()), StandardCharsets.UTF_8));
             for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i));
         } catch (IOException | org.json.JSONException e) {   // not fetched yet
             return out;

@@ -158,6 +158,6 @@ final class KeyPlan {
     }
 
     void set(String s) {
-        text = s.length() > MAX ? s.substring(0, MAX) : s;
+        text = s.length() <= MAX ? s : s.substring(0, Character.isHighSurrogate(s.charAt(MAX - 1)) ? MAX - 1 : MAX);   // never half an emoji
     }
 }
