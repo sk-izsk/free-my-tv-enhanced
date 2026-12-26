@@ -116,6 +116,11 @@ final class AccentPaint {
         draw(c, r, radius, p, over(dark ? nightRing : ring, r), alpha);
     }
 
+    /** Text in the accent's light shade, on dark; `plain` with the choice Off. */
+    int light(int plain) {
+        return stops == null ? plain : Accent.mix(stops[1], 0xFFFFFFFF, 0.5f);
+    }
+
     /** A selected pill, row or bar: bright enough for the dark text on it. */
     void pill(Canvas c, RectF r, float radius, Paint p, int plain, float alpha) {
         if (stops == null) {

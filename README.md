@@ -50,7 +50,7 @@ uninstalled, and one button brings the factory home screen back.
   itself
 - **Your drawer, your way:** choose which shortcuts and top buttons show, and their order
 - **Performance mode** (Auto, Full or Light) for slower TVs, and **High contrast** for brighter grey text
-- **Undo** for shelf and folder changes, and **Search** in Home Settings
+- **Undo** for shelf and folder changes
 - **Bedtime** (the TV turns off at a set time each day), **photos from your phone** by QR code, a **Guest Wi-Fi** QR
   code in the drawer, and remote button codes in About
 - **Remote buttons in apps** On or Off: Off keeps held keys repeating at once in every app (the remote's app buttons
@@ -66,6 +66,15 @@ uninstalled, and one button brings the factory home screen back.
   selected and (as much as you like) in the glass, with a faint streak of light on each selection
 - **Sounds:** ten sounds for the remote, each with its own for moving, OK and Back, in three volumes
 - **Lists in Settings:** a setting with three choices or more shows them all on OK, with a check on the one in use
+- **Search:** beside Shows on the home screen. Movies, shows and people from TMDB as you type, typos included, with the
+  names it may become over the cards (*tita*: Titanic, Titans) and
+  similar titles under them; OK opens a title's page, holding OK plays it in Nuvio, Stremio or whatever *Open picks
+  with* has
+- **Search in Settings:** a Search button at the top of Settings finds any setting as you type, typos included, and opens
+  its page on it. Updates and What's new are together in *About*.
+- **One keyboard for everything you type:** letters in order, OK held on a letter for delete, space, capital and
+  numbers, and a QR code to type on your phone instead
+- **Buttons that say their name:** the tabs and top buttons are icons that open to their name when you land on them
 - **Several TVs:** copy one TV's settings, folders and remote buttons to another
 
 ## Screenshots
@@ -140,7 +149,7 @@ Both are free and optional. Put them in `config.properties`, or type them on the
 Enhanced has its own version numbers (1.0.0 and up), and its own releases on
 [this repository](https://github.com/sk-izsk/free-my-tv-enhanced/releases).
 
-- **On the TV:** Home Settings → *Updates* checks this repository's releases. It tells you when a new Enhanced is
+- **On the TV:** Settings → *About* → *Updates* checks this repository's releases. It tells you when a new Enhanced is
   out, and also when Free My TV itself has a newer version. It also checks by itself every 4 hours (the switch is
   under that row, on by default), and an orange dot on the Settings button says something newer is out.
 - **To update:** you build it yourself, signed with your own key, so the TV can't install someone else's APK over it.

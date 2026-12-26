@@ -1199,6 +1199,235 @@ final class Recs {
         return t;
     }
 
+    /** [custom] What a search found (SearchActivity): the titles, and whose they are when a person was searched for. */
+    static final class Found {
+        final List<Pick> titles = new ArrayList<>();
+        String person;
+        /** Nothing was found as it was typed: these are the nearest names. */
+        boolean near;
+    }
+
+    /**
+     * [custom] The movies and shows TMDB finds, best match first, or a person's. It finds nothing with a letter wrong: then
+     * Fuzzy's shorter pieces are asked for, and the nearest names stay. `stale`: typed on meanwhile, stop. Not on the main thread.
+     */
+    Found search(String query, int max, java.util.function.BooleanSupplier stale) throws IOException, org.json.JSONException {
+        Found out = new Found();
+        Map<String, JSONObject> all = new LinkedHashMap<>();
+        JSONObject unknown = null;   // a person of that very name nobody looks for ("wensday"): only when no title is near
+        find(query, all);
+        String q = Fuzzy.plain(query);
+        List<Pick> first = knownFrom(q);
+        for (JSONObject o : all.values()) {
+            if (isPerson(o)) {   // "strang" is Stranger Things, not Harry Strang
+                if (!out.titles.isEmpty() || !first.isEmpty() || query.length() < 4 || Fuzzy.far(query, o.optString("name")) > 0.2f) continue;
+                if (o.optDouble("popularity", 0) < 1) {
+                    if (unknown == null) unknown = o;
+                    continue;
+                }
+                return theirs(o, max);
+            }
+            Pick p = found(o);
+            if (p != null && out.titles.size() < max) out.titles.add(p);
+        }
+        Set<String> ahead = new HashSet<>();
+        for (Pick p : first) ahead.add(key(p));
+        out.titles.removeIf(p -> ahead.contains(key(p)));
+        out.titles.addAll(0, first);
+        out.titles.sort((x, y) -> Boolean.compare(Fuzzy.plain(y.title).equals(q), Fuzzy.plain(x.title).equals(q)));   // that very name before all
+        while (out.titles.size() > max) out.titles.remove(out.titles.size() - 1);
+        if (out.titles.size() >= 3) return out;
+        for (String probe : Fuzzy.probes(query)) {
+            if (stale.getAsBoolean()) return out;
+            find(probe, all);
+        }
+        for (JSONObject o : wellKnown()) all.putIfAbsent(o.optString("media_type") + o.optInt("id"), o);
+        final Map<JSONObject, Double> far = new HashMap<>();   // the better known of two as near comes first
+        for (JSONObject o : all.values()) {
+            float f = Fuzzy.far(query, o.optString(o.has("title") ? "title" : "name"));
+            double known = o.optDouble("popularity", 0);
+            if (f <= Fuzzy.NEAR && (!isPerson(o) || known >= 1)) far.put(o, f - Math.min(0.08, known / 1500));
+        }
+        List<JSONObject> near = new ArrayList<>(far.keySet());
+        near.sort((x, y) -> Double.compare(far.get(x), far.get(y)));
+        if (out.titles.isEmpty() && !near.isEmpty() && isPerson(near.get(0))) {
+            Found f = theirs(near.get(0), max);
+            f.near = true;
+            return f;
+        }
+        if (out.titles.isEmpty() && near.isEmpty() && unknown != null) return theirs(unknown, max);
+        Set<String> seen = new HashSet<>();
+        for (Pick p : out.titles) seen.add(key(p));
+        out.near = out.titles.isEmpty();
+        for (JSONObject o : near) {
+            Pick p = isPerson(o) ? null : found(o);
+            if (p != null && seen.add(key(p)) && out.titles.size() < max) out.titles.add(p);
+        }
+        return out;
+    }
+
+    /** Three of the best known titles that begin with it, to go before TMDB's own first ones ("tita": "Ti-Ta Tovenaar"). */
+    private List<Pick> knownFrom(String q) {
+        List<Pick> out = new ArrayList<>();
+        if (q.isEmpty()) return out;
+        for (JSONObject o : wellKnown()) {
+            if (out.size() == 3) break;
+            Pick p = isPerson(o) || !Fuzzy.plain(o.optString(o.has("title") ? "title" : "name")).startsWith(q) ? null : found(o);
+            if (p != null) out.add(p);
+        }
+        return out;
+    }
+
+    // The best known titles and people, for the typos no shorter piece brings ("wensday"): names only, asked for once a month.
+    private static final long KNOWN_FOR = 30L * 24 * 3600_000;
+    private static final String[][] KNOWN = {{"tv", "/discover/tv?sort_by=vote_count.desc", "12"},
+            {"movie", "/discover/movie?sort_by=vote_count.desc", "15"}, {"person", "/person/popular?", "10"}};
+    private static final String[] KEPT = {"id", "title", "name", "poster_path", "backdrop_path", "vote_average", "release_date",
+            "first_air_date", "genre_ids", "popularity", "known_for_department"};
+    private static final java.util.concurrent.atomic.AtomicBoolean LEARNING = new java.util.concurrent.atomic.AtomicBoolean();
+
+    private File knownFile() {
+        return new File(context.getCacheDir(), "well-known-" + lang() + ".json");
+    }
+
+    /** Fetches them when they're a month old, on a thread of its own; it may fail, and the next time Search opens tries again. */
+    void learnKnown() {
+        final File file = knownFile();
+        long age = System.currentTimeMillis() - file.lastModified();
+        if (!hasKey(context) || age >= 0 && age < KNOWN_FOR || !LEARNING.compareAndSet(false, true)) return;
+        Thread t = new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            try {
+                JSONArray all = new JSONArray();
+                for (String[] k : KNOWN) {
+                    for (int page = 1; page <= Integer.parseInt(k[2]); page++) {
+                        JSONArray a = results(k[1] + "&language=" + lang() + "&page=" + page);
+                        for (int i = 0; i < a.length(); i++) {
+                            JSONObject from = a.getJSONObject(i), o = new JSONObject().put("media_type", k[0]);
+                            for (String f : KEPT) if (from.has(f)) o.put(f, from.get(f));
+                            all.put(o);
+                        }
+                    }
+                }
+                File part = new File(file.getPath() + ".part");
+                java.nio.file.Files.write(part.toPath(), all.toString().getBytes(StandardCharsets.UTF_8));
+                if (!part.renameTo(file)) AppLog.w("search: the known titles weren't saved");
+            } catch (Exception | OutOfMemoryError e) {
+                AppLog.w("search, known titles: " + e.getClass().getSimpleName());
+            } finally {
+                LEARNING.set(false);
+            }
+        }, "search-known");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private List<JSONObject> wellKnown() {
+        List<JSONObject> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(knownFile().toPath()), StandardCharsets.UTF_8));
+            for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i));
+        } catch (IOException | org.json.JSONException e) {   // not fetched yet
+            return out;
+        }
+        return out;
+    }
+
+    /** Their titles, for Search's suggestions: a show, a movie, a show… each best known first. Not on the main thread. */
+    List<String> knownTitles() {
+        List<String> shows = new ArrayList<>(), movies = new ArrayList<>(), out = new ArrayList<>();
+        for (JSONObject o : wellKnown()) if (!isPerson(o)) (o.has("title") ? movies : shows).add(o.optString(o.has("title") ? "title" : "name"));
+        for (int i = 0; i < Math.max(shows.size(), movies.size()); i++) {
+            if (i < shows.size()) out.add(shows.get(i));
+            if (i < movies.size()) out.add(movies.get(i));
+        }
+        return out;
+    }
+
+    private static boolean isPerson(JSONObject o) {
+        return o.optString("media_type").equals("person");
+    }
+
+    private void find(String query, Map<String, JSONObject> into) throws IOException, org.json.JSONException {
+        JSONArray a = results("/search/multi?include_adult=false&language=" + lang() + "&query=" + URLEncoder.encode(query, "UTF-8"));
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            into.putIfAbsent(o.optString("media_type") + o.optInt("id"), o);
+        }
+    }
+
+    private JSONArray results(String path) throws IOException, org.json.JSONException {
+        JSONArray a = get(path).optJSONArray("results");
+        return a == null ? new JSONArray() : a;
+    }
+
+    /** What a person is known for, as on their page (loadPerson). */
+    private Found theirs(JSONObject who, int max) throws IOException, org.json.JSONException {
+        Found out = new Found();
+        out.person = who.optString("name");
+        JSONObject credits = get("/person/" + who.optInt("id") + "/combined_credits?language=" + lang());
+        String job = who.optString("known_for_department");
+        JSONArray a = credits.optJSONArray(job.isEmpty() || job.equals("Acting") ? "cast" : "crew");
+        final Map<Pick, Double> fame = new HashMap<>();
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject c = a.getJSONObject(i);
+            String genres = String.valueOf(c.optJSONArray("genre_ids"));
+            if (CastRules.asSelf(c.optString("character")) || genres.contains("10767") || genres.contains("10763")) continue;
+            if (c.has("job") && !job.equals(c.optString("department"))) continue;   // a director's films, not all they produced
+            Pick p = found(c);
+            if (p == null || !seen.add(key(p))) continue;
+            fame.put(p, CastRules.fame(c.optInt("vote_count"), c.optInt("order"), c.optInt("episode_count"), p.kind.equals("movie")));
+            out.titles.add(p);
+        }
+        out.titles.sort((x, y) -> Double.compare(fame.get(y), fame.get(x)));
+        while (out.titles.size() > max) out.titles.remove(out.titles.size() - 1);
+        return out;
+    }
+
+    /** [custom] Titles like this one, without those already there. */
+    List<Pick> related(Pick to, List<Pick> there, int max) throws IOException, org.json.JSONException {
+        Set<String> seen = new HashSet<>();
+        for (Pick p : there) seen.add(key(p));
+        List<Pick> out = new ArrayList<>();
+        JSONArray a = results("/" + to.kind + "/" + to.id + "/recommendations?language=" + lang());
+        for (int i = 0; i < a.length() && out.size() < max; i++) {
+            JSONObject o = a.getJSONObject(i);
+            if (!o.has("media_type")) o.put("media_type", to.kind);
+            Pick p = found(o);
+            if (p != null && seen.add(key(p))) out.add(p);
+        }
+        return out;
+    }
+
+    private static Pick found(JSONObject o) {
+        String kind = o.optString("media_type");
+        boolean movie = kind.equals("movie");
+        if (!movie && !kind.equals("tv") || o.isNull("poster_path")) return null;
+        Pick p = new Pick();
+        p.id = o.optInt("id");
+        p.kind = kind;
+        p.title = o.optString(movie ? "title" : "name");
+        p.poster = o.optString("poster_path");
+        p.backdrop = o.isNull("backdrop_path") ? null : o.optString("backdrop_path");
+        p.overview = story(o, "overview");
+        p.rating = ratingText(o.optDouble("vote_average", 0));
+        String date = o.optString(movie ? "release_date" : "first_air_date", "");
+        if (date.length() >= 4 && !"null".equals(date)) p.year = date.substring(0, 4);
+        JSONArray genres = o.optJSONArray("genre_ids");
+        for (int i = 0; genres != null && i < genres.length() && p.genre == null; i++) p.genre = genreOf(genres.optInt(i), movie);
+        return p;
+    }
+
+    /** A genre's name from its TMDB id (lists bring only that); null for one we have no name for. */
+    private static String genreOf(int id, boolean movie) {
+        if (id == 10759) return genre("Action & Adventure");
+        if (id == 10765) return genre("Sci-Fi & Fantasy");
+        if (id == 10768) return genre("War & Politics");
+        for (String[] g : Taste.GENRES) if (g[movie ? 1 : 2].equals(String.valueOf(id))) return genre(g[0]);
+        return null;
+    }
+
     /** [custom] A cast member's page (TitleActivity): their story, and the titles they're known for, best known first. */
     TitleActivity.Page loadPerson(String[] person) throws IOException, org.json.JSONException {
         String path = "/person/" + Integer.parseInt(person[3]);

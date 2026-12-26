@@ -24,6 +24,10 @@ MAP = {
     "accessibility": ("accessibility_new", 0),
     "lightbulb": ("lightbulb", 1), "toggle": ("toggle_on", 1), "fan": ("mode_fan", 1), "blinds": ("blinds", 1),
     "bolt": ("bolt", 1), "smart_button": ("smart_button", 1),
+    # [custom] the top row and the keyboard
+    "explore": ("explore", 1), "movie": ("movie", 1), "shows": ("tv_gen", 1), "search": ("search", 1),
+    "backspace": ("backspace", 1), "shift": ("arrow_upward", 1), "capslock": ("keyboard_capslock", 1), "space": ("space_bar", 1),
+    "keyboard": ("keyboard", 1), "qr": ("qr_code_2", 1),
 }
 
 

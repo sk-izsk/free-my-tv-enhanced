@@ -53,6 +53,22 @@ final class Shadows {
         }
     }
 
+    /** [custom] Under a pill that opens and closes: the circle's shadow with its middle column stretched, one bitmap for every width. */
+    void pill(Canvas c, RectF shape, float blur, Paint paint) {
+        if (Ui.lite) return;
+        int radius = Math.max(1, Math.round(shape.height() / 2)), b = Math.max(1, Math.round(blur));
+        int m = (int) Math.ceil(b * 1.8f) + 1, half = radius + m, size = 2 * half + 1;
+        Bitmap mask = mask(radius, b, m, size, size, dither);
+        tint.setColor(paint.getColor());
+        tint.setFilterBitmap(!dither);
+        float left = shape.left - m, right = shape.right + m;
+        for (int j = 0; j < 3; j++) {
+            src.set(j == 0 ? 0 : j == 1 ? half : half + 1, 0, j == 0 ? half : j == 1 ? half + 1 : size, size);
+            dst.set(j == 0 ? left : j == 1 ? left + half : right - half, shape.top - m, j == 0 ? left + half : j == 1 ? right - half : right, shape.bottom + m);
+            if (dst.width() > 0) c.drawBitmap(mask, src, dst, tint);
+        }
+    }
+
     /**
      * One axis from `from` to `to`: long enough, three slices (corner, 1 px stretched, corner); too short for that, the
      * whole length in one slice, its size rounded to 8 px so a growing shape reuses a few bitmaps. Returns the size.

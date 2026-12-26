@@ -74,6 +74,8 @@ final class HomeApps {
     static final int BLUETOOTH = 10;
     /** [custom] A folder of apps (Folders): its key is "folder:<id>", its tile the 2×2 preview. */
     static final int FOLDER = 20;
+    /** [custom] Search's page (SearchActivity; the home screen opens it). */
+    static final int SEARCH = 21;
     /** Image size of each card (16:9; on screen it shows up to ~330 px wide). */
     static final int TILE_W = 384, TILE_H = 216;
 
@@ -352,9 +354,10 @@ final class HomeApps {
     static final String TOP_APPS = "apps";   // [custom] All Apps as a top button (the owner's request)
     static final String TOP_STATUS = "status";   // [custom] TV Status (TvStatusActivity)
     static final String TOP_TV = "tvsettings";   // [custom] TV Settings too: the top buttons offer what the drawer's shortcuts do
+    static final String TOP_SEARCH = "search";   // [custom] Search, where the tabs with it aren't on top
     static final List<String> TOP_DEFAULT = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS));
     /** What can be a top button: the default three, and Recent Apps and App Store for whoever adds them. */
-    static final List<String> TOP_ALL = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS, TOP_RECENTS, TOP_STORE, TOP_BLUETOOTH, TOP_APPS, TOP_TV, TOP_STATUS));   // [custom] TOP_APPS, TOP_TV, TOP_STATUS
+    static final List<String> TOP_ALL = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS, TOP_RECENTS, TOP_STORE, TOP_BLUETOOTH, TOP_APPS, TOP_TV, TOP_STATUS, TOP_SEARCH));   // [custom] TOP_APPS, TOP_TV, TOP_STATUS, TOP_SEARCH
     static final int MAX_TOP = TOP_ALL.size();
 
     /** The keys of the top buttons, in order (Settings > Top Buttons; by default Live TV, HDMI Inputs, Settings). */
@@ -467,6 +470,7 @@ final class HomeApps {
             case TOP_STORE: return action(APP, TOP_STORE, Ui.tr("App Store"), "store");
             case TOP_APPS: return action(ALL_APPS, TOP_APPS, Ui.tr("All Apps"), "apps");   // [custom]
             case TOP_TV: return action(ANDROID_SETTINGS, TOP_TV, Ui.tr("TV Settings"), "tv_settings");   // [custom]
+            case TOP_SEARCH: return action(SEARCH, TOP_SEARCH, Ui.tr("Search"), "search");   // [custom]
             case TOP_STATUS: {   // [custom]
                 Item it = action(DEVICE, TOP_STATUS, Ui.tr("TV Status"), "bolt");
                 it.intent = statusIntent();
