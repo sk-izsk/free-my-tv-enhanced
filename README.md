@@ -50,6 +50,7 @@ uninstalled, and one button brings the factory home screen back.
   itself
 - **Your drawer, your way:** choose which shortcuts and top buttons show, and their order
 - **Performance mode** (Auto, Full or Light) for slower TVs, and **High contrast** for brighter grey text
+- **Clear all** in Recent Apps: ▼, then OK, closes every open app at once
 - **Undo** for shelf and folder changes
 - **Bedtime** (the TV turns off at a set time each day), **photos from your phone** by QR code, a **Guest Wi-Fi** QR
   code in the drawer, and remote button codes in About
