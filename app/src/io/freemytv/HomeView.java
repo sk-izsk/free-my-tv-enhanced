@@ -5763,7 +5763,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void a11yItems(List<Integer> out) {
         if (recentsOpen()) {   // it covers the screen: only its cards are read (or, with none, its message)
-            for (int i = 0; i < Math.max(1, recents.count()); i++) out.add(a11yId(RECENT_CARDS, i));
+            for (int i = 0; i < Math.max(1, recents.nodes()); i++) out.add(a11yId(RECENT_CARDS, i));
             return;
         }
         if (menuOpen) {

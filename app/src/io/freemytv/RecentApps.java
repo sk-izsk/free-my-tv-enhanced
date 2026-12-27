@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 
 /**
  * Recent Apps: the apps that are open, as big cards over the blurred home screen. ← → pick one, OK opens it, ▲ closes
- * it (the TV's own ADB stops the app) and ▼ or Back leave.
+ * it (the TV's own ADB stops the app), ▼ goes to Clear all (closes every card ▲ could) and ▼ again or Back leave.
  * HomeView draws it on a layer of its own and sends it the keys. The numbers are in the 1920 × 1080 space and come
  * from measuring the tvOS Launcher's switcher.
  */
@@ -56,6 +56,8 @@ final class RecentApps {
     private final Matrix matrix = new Matrix();
     private Bitmap backdrop;
     private boolean open, loading;
+    private boolean onQuit;   // [custom] the focus is on Clear all
+    private final RectF quit = new RectF();   // [custom]
     private int focus;
     private String message;
     /** Each open() starts a load; only the newest one's list is kept. */
@@ -100,6 +102,7 @@ final class RecentApps {
     void open() {
         cards.clear();
         focus = 0;
+        onQuit = false;
         scroll.snap(0);
         loading = true;
         message = null;
@@ -139,16 +142,31 @@ final class RecentApps {
         out.set((CENTER_X - 500) * k, (CENTER_Y - 40) * k, (CENTER_X + 500) * k, (CENTER_Y + 20) * k);
     }
 
+    /** [custom] What TalkBack reads: the cards, then Clear all when it shows. */
+    int nodes() {
+        return count() + (count() > 0 && canQuit() ? 1 : 0);
+    }
+
+    /** The focused card, or count() on Clear all. */
     int focus() {
-        return focus;
+        return onQuit ? cards.size() : focus;
     }
 
     void setFocus(int i) {
-        if (i >= 0 && i < cards.size()) focus = i;
+        if (i < 0 || i >= nodes()) return;
+        onQuit = i == cards.size();
+        if (!onQuit) focus = i;
+    }
+
+    /** [custom] A card is left that may be closed. */
+    private boolean canQuit() {
+        for (Card c : cards) if (c.stoppable && !c.closing) return true;
+        return false;
     }
 
     String spoken(int i) {
-        if (i >= cards.size()) return "";
+        if (i == cards.size()) return canQuit() ? Ui.tr("Clear all") : "";
+        if (i > cards.size()) return "";
         Card c = cards.get(i);
         return c.item.label + ", " + Ui.trf("{i} of {n}", "i", i + 1, "n", cards.size())
                 + (c.stoppable ? ". " + Ui.tr("Press ▲ on an app to close it") : "");
@@ -156,6 +174,10 @@ final class RecentApps {
 
     /** OK on the focused card (TalkBack's click too). */
     void openFocused() {
+        if (onQuit) {
+            quitAll();
+            return;
+        }
         if (focus >= cards.size()) return;
         HomeApps.Item item = cards.get(focus).item;
         close();
@@ -253,21 +275,35 @@ final class RecentApps {
     }
 
     void closeFocused() {
-        if (focus >= cards.size()) return;
-        final Card c = cards.get(focus);
-        if (c.closing) return;
-        final String pkg = c.item.pkg;
-        if (!c.stoppable) return;
-        c.closing = true;
-        c.gone.target = 1;
+        if (onQuit || focus >= cards.size()) return;
+        Card c = cards.get(focus);
+        if (c.stoppable && !c.closing) stop(java.util.Collections.singletonList(c));
+    }
+
+    /** [custom] Every card ▲ could close; the ones it couldn't (keyboard, accessibility, inputs) stay. */
+    private void quitAll() {
+        List<Card> all = new ArrayList<>();
+        for (Card c : cards) if (c.stoppable && !c.closing) all.add(c);
+        onQuit = false;
+        stop(all);
+    }
+
+    private void stop(List<Card> closing) {
+        if (closing.isEmpty()) return;
+        final List<String> pkgs = new ArrayList<>();
+        for (Card c : closing) {
+            c.closing = true;
+            c.gone.target = 1;
+            pkgs.add(c.item.pkg);
+        }
         new Thread(() -> {
             try (Adb adb = Adb.connect(activity.getApplicationContext(), 10_000, null)) {
-                adb.shell("am force-stop " + pkg);
+                for (String pkg : pkgs) adb.shell("am force-stop " + pkg);
             } catch (IOException | RuntimeException e) {
                 AppLog.w("close app: " + e);
             }
             try { Thread.sleep(900); } catch (InterruptedException ignored) { }
-            activity.runOnUiThread(host::repaint);   // the card has gone by then: TalkBack reads the ones left
+            activity.runOnUiThread(host::repaint);   // the cards have gone by then: TalkBack reads the ones left
         }, "close-app").start();
     }
 
@@ -284,6 +320,7 @@ final class RecentApps {
             if (c.closing && c.gone.value > 0.97f) {
                 cards.remove(i);
                 if (focus >= cards.size()) focus = Math.max(0, cards.size() - 1);
+                if (!canQuit()) onQuit = false;
                 scroll.target = focus;
                 moving = true;
             }
@@ -318,12 +355,35 @@ final class RecentApps {
                 drawCard(c, cards.get(i), i - at, a);
             }
         }
-        if (focus < count && cards.get(focus).stoppable) label(c, Ui.tr("Press ▲ on an app to close it"), CENTER_X * k, 975 * k, Ui.alpha(0xFFFFFFFF, 0.55f * a), 22 * k, Paint.Align.CENTER);
+        if (canQuit()) drawQuit(c, a);   // [custom]
+        if (!onQuit && focus < count && cards.get(focus).stoppable) label(c, Ui.tr("Press ▲ on an app to close it"), CENTER_X * k, 975 * k, Ui.alpha(0xFFFFFFFF, 0.55f * a), 22 * k, Paint.Align.CENTER);
+    }
+
+    /** [custom] The Clear all pill under the cards: white while focused. */
+    private void drawQuit(Canvas c, float a) {
+        String s = Ui.tr("Clear all");
+        quitBounds(quit, s);
+        float rad = quit.height() / 2;
+        fill.setShader(null);
+        fill.setColor(Ui.alpha(0xFFFFFFFF, (onQuit ? 1 : 0.16f) * a));
+        c.drawRoundRect(quit, rad, rad, fill);
+        label(c, s, quit.centerX(), quit.centerY() + 9 * k, Ui.alpha(onQuit ? 0xFF000000 : 0xFFFFFFFF, a), 26 * k, Paint.Align.CENTER);
+    }
+
+    private void quitBounds(RectF out, String s) {
+        text.setTextSize(26 * k);
+        float half = text.measureText(s) / 2 + 44 * k;
+        out.set(CENTER_X * k - half, 838 * k, CENTER_X * k + half, 902 * k);
     }
 
     /** Where card `i` is on screen now (TalkBack). */
     boolean bounds(int i, RectF out) {
-        if (!open || i >= cards.size()) return false;
+        if (!open) return false;
+        if (i == cards.size() && canQuit()) {
+            quitBounds(out, Ui.tr("Clear all"));
+            return true;
+        }
+        if (i >= cards.size()) return false;
         place(cards.get(i), i - scroll.value, out);
         return true;
     }
@@ -344,7 +404,7 @@ final class RecentApps {
         float s = place(card, d, r);
         float alpha = a * (1 - Ui.clamp(card.gone.value));
         float rad = 30 * k * s;
-        if (ad < 0.5f && card.glowShader != null) {   // the app's color, soft, behind the focused card
+        if (ad < 0.5f && !onQuit && card.glowShader != null) {   // the app's color, soft, behind the focused card
             float gl = (1 - ad * 2) * alpha;
             fill.setShader(card.glowShader);
             fill.setAlpha(Math.round(255 * 0.75f * gl));
@@ -369,7 +429,7 @@ final class RecentApps {
             fill.setColor(Ui.alpha(0xFF2C2C2E, alpha));
             c.drawRoundRect(r, rad, rad, fill);
         }
-        if (ad < 0.5f) {
+        if (ad < 0.5f && !onQuit) {
             if (open && focus < cards.size() && cards.get(focus) == card) accent.glow(c, r, rad, 1 + focus);   // [custom]
             accent.ring(c, r, rad, rim, 0xFFFFFFFF, (accent.on() ? 1 : 0.5f) * alpha * (1 - ad * 2), true);   // [custom]
         }
@@ -395,20 +455,29 @@ final class RecentApps {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (down && focus > 0) focus--;
+                if (down && !onQuit && focus > 0) focus--;
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (down && focus < cards.size() - 1) focus++;
+                if (down && !onQuit && focus < cards.size() - 1) focus++;
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (down && e.getRepeatCount() == 0) closeFocused();   // one app a press: held, it went on to the next
+                if (down && e.getRepeatCount() == 0) {
+                    if (onQuit) onQuit = false;
+                    else closeFocused();   // one app a press: held, it went on to the next
+                }
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 if (down && e.getRepeatCount() == 0) openFocused();
                 return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
+            case KeyEvent.KEYCODE_DPAD_DOWN:   // [custom] first to Clear all, then out
+                if (!onQuit && canQuit()) {
+                    if (down && e.getRepeatCount() == 0) onQuit = true;
+                    return true;
+                }
+                if (down && e.getRepeatCount() == 0) close();
+                return true;
             case KeyEvent.KEYCODE_BACK:
             case KeyEvent.KEYCODE_ESCAPE:
             case KeyEvent.KEYCODE_APP_SWITCH:
